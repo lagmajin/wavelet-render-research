@@ -1859,3 +1859,30 @@ export function runExpRTransferProbe({ N = 8 } = {}) {
   }
   return { N, rows };
 }
+
+// Entrywise comparison of restrictYZ(fine) with 0.5 * P^T fine, where P^T is
+// written explicitly as r[2R] + 0.5 (r[2R-1] + r[2R+1]) along y.
+export function runExpRAdjointEntrywise({ N = 8 } = {}) {
+  const fine = Float64Array.from({ length: N * N * N }, (_, i) => Math.sin(i * 0.7) + 0.3 * Math.cos(i * 0.13));
+  const Rr = restrictYZ(fine, N, N, N, false);
+  const PT = new Float64Array(Rr.length);
+  const M = N >> 1;
+  for (let k = 0; k < N; k++) {
+    for (let R = 0; R < M; R++) {
+      for (let c = 0; c < N; c++) {
+        const g = (r) => fine[(k * N + ((r + N) % N)) * N + c];
+        PT[(k * M + R) * N + c] = 0.5 * g(2 * R) + 0.25 * g(2 * R - 1) + 0.25 * g(2 * R + 1);
+      }
+    }
+  }
+  let maxDiff = 0;
+  let where = -1;
+  for (let i = 0; i < Rr.length; i++) {
+    const d = Math.abs(Rr[i] - PT[i]);
+    if (d > maxDiff) {
+      maxDiff = d;
+      where = i;
+    }
+  }
+  return { N, maxDiff, where, Rr0: Rr[where], PT0: PT[where] };
+}
