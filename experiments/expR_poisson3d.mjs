@@ -814,6 +814,21 @@ function smoothGalerkinRow(u, f, level, chain, nu) {
 function vcycleGalerkin(u, f, level, chain, opts) {
   const [nk, nr, nc] = chain.dims[level];
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
+  const logIt = (tag) => {
+    if (!opts.debugLog) return;
+    const Au = chain.apply(level, u);
+    let un = 0;
+    let rn = 0;
+    for (let i = 0; i < u.length; i++) {
+      un += u[i] * u[i];
+      rn += (f[i] - Au[i]) ** 2;
+    }
+    let dmax = 0;
+    const dd = chain.diags ? chain.diags[level] : null;
+    for (let i = 0; i < u.length; i++) dmax = Math.max(dmax, Math.abs(dd ? dd[i] : diag));
+    opts.debugLog.push({ level, tag, un: Math.sqrt(un), rn: Math.sqrt(rn), dmax });
+  };
+  logIt("enter");
   if (nr <= 4) {
     for (let it = 0; it < 60; it++) {
       const Au = chain.apply(level, u);
