@@ -539,6 +539,28 @@ for (const field of ["scene", "smooth"]) {
   );
 }
 
+// Experiment H: keyframe re-initialization for the recursive chain.
+for (const v of [0.005, 0.02]) {
+  const row = H.rows.find((r) => r.velocity === v && r.bank === "haar");
+  writeFileSync(
+    `${OUT}/figH_keyframes_v${String(v).replace(".", "")}.svg`,
+    lineChart({
+      title: `H: keyframe re-initialization -- pan speed ${v}/frame (Haar)`,
+      xLabel: "fraction of coefficients recomputed per frame",
+      yLabel: "mean relative L2 error",
+      logX: true,
+      logY: true,
+      series: [1, 2, 4, 8].map((k, i) => ({
+        name: k === 1 ? "k=1 (independent)" : k === 8 ? "k=8 (pure reuse)" : `k=${k}`,
+        points: row.fractions.map((p, j) => [p, row.keyframed[j].intervals.find((x) => x.interval === k).error]),
+        color: ["#dc2626", "#f59e0b", "#16a34a", "#2563eb"][i],
+      })),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -664,6 +686,20 @@ const hTable = table(
         f2(row.independent[i] / row.anchored[i]),
       ];
     }),
+  ),
+);
+
+const kfError = (velocity, bank, p, interval) => {
+  const row = H.rows.find((r) => r.velocity === velocity && r.bank === bank);
+  const i = row.fractions.indexOf(p);
+  return row.keyframed[i].intervals.find((k) => k.interval === interval).error;
+};
+const hKfTable = table(
+  ["pan/frame", "基底", "fraction", "k=1 (独立)", "k=2", "k=4", "k=8 (再利用)"],
+  [0.005, 0.02].flatMap((v) =>
+    [0.02, 0.05, 0.1].flatMap((p) =>
+      ["haar", "d4"].map((bank) => [v, bank, p, ...[1, 2, 4, 8].map((k) => sci(kfError(v, bank, p, k)))]),
+    ),
   ),
 );
 
@@ -891,6 +927,18 @@ ${hTable}
 - recursive は anchored よりやや悪いが同傾向。8 フレーム程度では誤差の蓄積は限定的。
 - 含意: 残差レンダリングは時間的コヒーレンスが高い場面 (小さなカメラ移動、静的なライティング) で有効。動きが大きい場面ではキーフレーム再初期化や動き補償と組み合わせる必要がある。
 
+### キーフレーム再初期化 (recursive 連鎖)
+
+k フレームごとに独立レンダリングでリセットし、それ以外は前フレームの再構成 + 残差で更新した。
+
+${hKfTable}
+
+**読み取り**:
+- 遅い動きでは再利用が最良で、キーフレームは害 (5%: k=8 の ${sci(kfError(0.005, "haar", 0.05, 8))} に対し k=1 は ${sci(kfError(0.005, "haar", 0.05, 1))})。
+- 速い動きでは逆で、キーフレームが回帰を解消する (5%: k=8 の ${sci(kfError(0.02, "haar", 0.05, 8))} → k=2 で ${sci(kfError(0.02, "haar", 0.05, 2))}、k=1 で ${sci(kfError(0.02, "haar", 0.05, 1))})。
+- ただし速い動きでは k=1 (再利用しない) が最良で、k=2 でも独立には届かない。最適な間隔は動きと係数予算に依存する。
+- 含意: キーフレームは「回帰を消す」が「再利用の利得も消す」トレードオフである。動きに応じて k を選ぶ適応的な間隔決定が次の課題。
+
 ## I. Wavelet × Multigrid (周期 2D ポアソン)
 
 −Δu = f を周期トーラス上で 5 点差分により N=128 で解いた (f = A u*、零平均部分空間)。相対残差 1e-8 で停止。
@@ -1008,7 +1056,7 @@ ${oTable}
 5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らかな周期場: Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} / D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 2 / 4)、エッジ: ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1))。ウェーブレット次数と場の正則性の関係が直接見える。
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
-8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。
+8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す (最適 k は動き依存)。
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。

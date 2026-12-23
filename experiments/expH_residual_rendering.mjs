@@ -13,7 +13,7 @@
 // Slow motion should make the residual sparse (most of the change is a small
 // displacement), fast motion or a cut should destroy the advantage.
 
-import { HAAR, D4, dwt2, idwt2, rankDetails, approxMask } from "../src/wavelets.mjs";
+import { HAAR, D4, dwt2, idwt2, rankDetails, composeKept, approxMask } from "../src/wavelets.mjs";
 import { sceneField } from "../src/fields.mjs";
 
 const frac = (v) => v - Math.floor(v);
@@ -58,6 +58,7 @@ export function runExpH({
   frames = 8,
   velocities = [0.005, 0.02],
   fractions = FRACTIONS,
+  keyframeIntervals = [1, 2, 4, 8],
 } = {}) {
   const K = N >> levels;
   const totalDetails = N * N - K * K;
@@ -74,6 +75,7 @@ export function runExpH({
       const independent = [];
       const anchored = [];
       const recursive = [];
+      const keyframedAll = [];
       for (const p of fractions) {
         const M = Math.round(p * totalDetails);
 
@@ -101,11 +103,34 @@ export function runExpH({
         }
         anchored.push(eAnch / (frames - 1));
         recursive.push(eRec / (frames - 1));
+
+        // Keyframe re-initialization for the recursive chain: every k-th
+        // frame is rendered independently (a keyframe), the others reuse the
+        // previous reconstruction plus the significant residual.
+        const keyframed = keyframeIntervals.map((k) => {
+          let err = 0;
+          let prev = coefs[0];
+          for (let t = 1; t < frames; t++) {
+            let mixed;
+            if (t % k === 0) {
+              const rankedT = rankDetails(coefs[t], N, levels);
+              mixed = composeKept(coefs[t], N, levels, rankedT, M);
+            } else {
+              const dRec = Float64Array.from(coefs[t], (c, i) => c - prev[i]);
+              const rankedRec = rankDetails(dRec, N, levels);
+              mixed = mixCoefs(coefs[t], prev, rankedRec, M, mask);
+            }
+            err += relError(motion[t], idwt2(mixed, N, levels, bank.h));
+            prev = mixed;
+          }
+          return { interval: k, error: err / (frames - 1) };
+        });
+        keyframedAll.push({ fraction: p, intervals: keyframed });
       }
 
-      rows.push({ velocity: v, bank: bankName, frames, fractions, independent, anchored, recursive });
+      rows.push({ velocity: v, bank: bankName, frames, fractions, independent, anchored, recursive, keyframed: keyframedAll });
     }
   }
 
-  return { N, levels, frames, fractions, rows };
+  return { N, levels, frames, fractions, keyframeIntervals, rows };
 }
