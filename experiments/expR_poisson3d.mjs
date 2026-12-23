@@ -2301,6 +2301,7 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
       for (let i = 0; i < n; i++) uu[i] += (2 / 3) * ((ff[i] - Au2[i]) / dg[i]);
     }
   };
+  let mgResult = null;
   for (let it = 1; it <= maxIter; it++) {
     vc(u, f, 0);
     const r = applyA3Var(u, N, new Float64Array(u.length), ax0, ay0, az0);
@@ -2311,7 +2312,56 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
       fn += f[i] * f[i];
     }
     const res = Math.sqrt(rn / fn);
-    if (res < tol) return { N, strong, iterations: it, converged: true, finalResidual: res };
-    if (it === maxIter) return { N, strong, iterations: it, converged: false, finalResidual: res };
+    if (res < tol) {
+      mgResult = { iterations: it, converged: true, finalResidual: res };
+      break;
+    }
+    if (it === maxIter) mgResult = { iterations: it, converged: false, finalResidual: res };
   }
+
+  // CG versus PCG with the x-semicoarsening V-cycle as preconditioner.
+  const solveCG = (usePrecond) => {
+    const n = N * N * N;
+    const x = new Float64Array(n);
+    const r = Float64Array.from(f);
+    const mkZ = () => {
+      if (!usePrecond) return Float64Array.from(r);
+      const t = new Float64Array(n);
+      vc(t, r, 0);
+      return t;
+    };
+    const z = mkZ();
+    const p = Float64Array.from(z);
+    let rz = 0;
+    for (let i = 0; i < n; i++) rz += r[i] * z[i];
+    let nf = 0;
+    for (const v of f) nf += v * v;
+    nf = Math.sqrt(nf);
+    for (let it = 1; it <= 200; it++) {
+      const Ap = apply(0, p);
+      let pAp = 0;
+      for (let i = 0; i < n; i++) pAp += p[i] * Ap[i];
+      const al = rz / pAp;
+      for (let i = 0; i < n; i++) {
+        x[i] += al * p[i];
+        r[i] -= al * Ap[i];
+      }
+      let rn = 0;
+      for (const v of r) rn += v * v;
+      rn = Math.sqrt(rn);
+      if (rn / nf < tol) return { iterations: it, converged: true, finalResidual: rn / nf };
+      const zNew = mkZ();
+      let rzN = 0;
+      for (let i = 0; i < n; i++) rzN += r[i] * zNew[i];
+      const be = rzN / rz;
+      rz = rzN;
+      for (let i = 0; i < n; i++) p[i] = zNew[i] + be * p[i];
+    }
+    let rn = 0;
+    for (const v of r) rn += v * v;
+    return { iterations: 200, converged: false, finalResidual: Math.sqrt(rn) / nf };
+  };
+
+  // Top-level fields keep the earlier report table working.
+  return { N, strong, iterations: mgResult.iterations, converged: mgResult.converged, finalResidual: mgResult.finalResidual, mg: mgResult, cg: solveCG(false), pcg: solveCG(true) };
 }
