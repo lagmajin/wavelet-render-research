@@ -20,28 +20,37 @@ export const D4 = {
 };
 
 // Quadrature-mirror high-pass: g[k] = (-1)^k h[L-1-k].
+const highPassCache = new Map();
 export function highPass(h) {
+  const key = h.join(",");
+  const cached = highPassCache.get(key);
+  if (cached) return cached;
   const L = h.length;
   const g = new Array(L);
   for (let k = 0; k < L; k++) g[k] = (k % 2 === 0 ? 1 : -1) * h[L - 1 - k];
+  highPassCache.set(key, g);
   return g;
 }
 
 // One analysis step on a periodic 1D signal of even length.
-export function dwt1(x, h) {
+// Optional aOut/dOut reuse caller buffers (same arithmetic, no allocation).
+export function dwt1(x, h, aOut = null, dOut = null) {
   const N = x.length;
   const L = h.length;
   const g = highPass(h);
   const half = N >> 1;
-  const a = new Float64Array(half);
-  const d = new Float64Array(half);
+  const a = aOut ?? new Float64Array(half);
+  const d = dOut ?? new Float64Array(half);
   for (let n = 0; n < half; n++) {
     let sa = 0;
     let sd = 0;
+    let idx = 2 * n;
     for (let k = 0; k < L; k++) {
-      const xi = x[(2 * n + k) % N];
+      const xi = x[idx];
       sa += h[k] * xi;
       sd += g[k] * xi;
+      idx++;
+      if (idx === N) idx = 0;
     }
     a[n] = sa;
     d[n] = sd;
@@ -51,16 +60,26 @@ export function dwt1(x, h) {
 
 // One synthesis step. For an orthonormal bank this is the exact inverse
 // (and equals the adjoint of dwt1 with periodic extension).
-export function idwt1(a, d, h) {
+export function idwt1(a, d, h, xOut = null) {
   const half = a.length;
   const N = half << 1;
   const L = h.length;
   const g = highPass(h);
-  const x = new Float64Array(N);
+  let x;
+  if (xOut) {
+    x = xOut;
+    x.fill(0);
+  } else {
+    x = new Float64Array(N);
+  }
   for (let n = 0; n < half; n++) {
+    const an = a[n];
+    const dn = d[n];
+    let m = 2 * n;
     for (let k = 0; k < L; k++) {
-      const m = (2 * n + k) % N;
-      x[m] += h[k] * a[n] + g[k] * d[n];
+      x[m] += h[k] * an + g[k] * dn;
+      m++;
+      if (m === N) m = 0;
     }
   }
   return x;
@@ -72,14 +91,18 @@ export function idwt1(a, d, h) {
 export function dwt2(img, N, levels, h) {
   const out = Float64Array.from(img);
   const tmp = new Float64Array(N);
+  const aBuf = new Float64Array(N >> 1);
+  const dBuf = new Float64Array(N >> 1);
   for (let lev = 0; lev < levels; lev++) {
     const M = N >> lev;
     const half = M >> 1;
+    const a = aBuf.subarray(0, half);
+    const d = dBuf.subarray(0, half);
     // Rows.
     for (let r = 0; r < M; r++) {
       const off = r * N;
       for (let c = 0; c < M; c++) tmp[c] = out[off + c];
-      const { a, d } = dwt1(tmp.subarray(0, M), h);
+      dwt1(tmp.subarray(0, M), h, a, d);
       for (let c = 0; c < half; c++) {
         out[off + c] = a[c];
         out[off + half + c] = d[c];
@@ -88,7 +111,7 @@ export function dwt2(img, N, levels, h) {
     // Columns.
     for (let c = 0; c < M; c++) {
       for (let r = 0; r < M; r++) tmp[r] = out[r * N + c];
-      const { a, d } = dwt1(tmp.subarray(0, M), h);
+      dwt1(tmp.subarray(0, M), h, a, d);
       for (let r = 0; r < half; r++) {
         out[r * N + c] = a[r];
         out[(half + r) * N + c] = d[r];
@@ -102,20 +125,21 @@ export function dwt2(img, N, levels, h) {
 export function idwt2(coefs, N, levels, h) {
   const out = Float64Array.from(coefs);
   const tmp = new Float64Array(N);
+  const xBuf = new Float64Array(N);
   for (let lev = levels - 1; lev >= 0; lev--) {
     const M = N >> lev;
     const half = M >> 1;
     // Columns.
     for (let c = 0; c < M; c++) {
       for (let r = 0; r < M; r++) tmp[r] = out[r * N + c];
-      const x = idwt1(tmp.subarray(0, half), tmp.subarray(half, M), h);
+      const x = idwt1(tmp.subarray(0, half), tmp.subarray(half, M), h, xBuf.subarray(0, M));
       for (let r = 0; r < M; r++) out[r * N + c] = x[r];
     }
     // Rows.
     for (let r = 0; r < M; r++) {
       const off = r * N;
       for (let c = 0; c < M; c++) tmp[c] = out[off + c];
-      const x = idwt1(tmp.subarray(0, half), tmp.subarray(half, M), h);
+      const x = idwt1(tmp.subarray(0, half), tmp.subarray(half, M), h, xBuf.subarray(0, M));
       for (let c = 0; c < M; c++) out[off + c] = x[c];
     }
   }
