@@ -128,6 +128,34 @@ export function runExpM({
         }
         eRes /= frames - 1;
 
+        // ---- mask reuse with periodic value refresh ----
+        const refreshed = [1, 2, 4, 8].map((k) => {
+          let prevSetR = new Uint8Array(N * N);
+          const carriedR = new Float64Array(N * N);
+          let err = 0;
+          let recomputed = 0;
+          for (let t = 0; t < frames; t++) {
+            const set = new Uint8Array(N * N);
+            for (let j = 0; j < M; j++) set[rankings[t][j].i] = 1;
+            const mix = new Float64Array(N * N);
+            for (let i = 0; i < mix.length; i++) if (mask[i]) mix[i] = coefs[t][i];
+            const refresh = t > 0 && t % k === 0;
+            for (let i = 0; i < mix.length; i++) {
+              if (!set[i]) continue;
+              if (prevSetR[i] && !refresh) {
+                mix[i] = carriedR[i];
+              } else {
+                mix[i] = coefs[t][i];
+                recomputed++;
+              }
+            }
+            for (let i = 0; i < mix.length; i++) if (set[i]) carriedR[i] = mix[i];
+            err += relError(motion[t], idwt2(mix, N, levels, bank.h));
+            prevSetR = set;
+          }
+          return { interval: k, error: err / frames, meanRecomputed: recomputed / frames };
+        });
+
         rows.push({
           velocity: v,
           bank: bankName,
@@ -138,6 +166,7 @@ export function runExpM({
           independent: eInd,
           mask: eMask,
           residual: eRes,
+          refreshed,
         });
       }
     }

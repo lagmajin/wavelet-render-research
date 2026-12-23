@@ -18,7 +18,29 @@
       "newFraction": 0.36019163763066203,
       "independent": 0.11552465900268014,
       "mask": 0.13957439592816026,
-      "residual": 0.05934739571755897
+      "residual": 0.05934739571755897,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.11552465900268014,
+          "meanRecomputed": 328
+        },
+        {
+          "interval": 2,
+          "error": 0.12338994875470062,
+          "meanRecomputed": 223.75
+        },
+        {
+          "interval": 4,
+          "error": 0.130511853407904,
+          "meanRecomputed": 169.875
+        },
+        {
+          "interval": 8,
+          "error": 0.13957439592816026,
+          "meanRecomputed": 144.375
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -29,7 +51,29 @@
       "newFraction": 0.2808302808302808,
       "independent": 0.0465724745747506,
       "mask": 0.124851454970236,
-      "residual": 0.01611941296832355
+      "residual": 0.01611941296832355,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.0465724745747506,
+          "meanRecomputed": 819
+        },
+        {
+          "interval": 2,
+          "error": 0.07229652836830883,
+          "meanRecomputed": 520.125
+        },
+        {
+          "interval": 4,
+          "error": 0.09693378224065702,
+          "meanRecomputed": 376.75
+        },
+        {
+          "interval": 8,
+          "error": 0.124851454970236,
+          "meanRecomputed": 303.625
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -40,7 +84,29 @@
       "newFraction": 0.20739577882435026,
       "independent": 0.018313927341595725,
       "mask": 0.1437809142645513,
-      "residual": 0.003921082321099984
+      "residual": 0.003921082321099984,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.018313927341595725,
+          "meanRecomputed": 1638
+        },
+        {
+          "interval": 2,
+          "error": 0.05994054638112374,
+          "meanRecomputed": 985
+        },
+        {
+          "interval": 4,
+          "error": 0.09946637391753711,
+          "meanRecomputed": 661.625
+        },
+        {
+          "interval": 8,
+          "error": 0.1437809142645513,
+          "meanRecomputed": 502
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -51,7 +117,29 @@
       "newFraction": 0.08683062968777255,
       "independent": 0.003876877953578316,
       "mask": 0.19587786440616778,
-      "residual": 0.00030792799187340816
+      "residual": 0.00030792799187340816,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.003876877953578316,
+          "meanRecomputed": 4095
+        },
+        {
+          "interval": 2,
+          "error": 0.06570231282228739,
+          "meanRecomputed": 2220.625
+        },
+        {
+          "interval": 4,
+          "error": 0.13075576234272762,
+          "meanRecomputed": 1286.75
+        },
+        {
+          "interval": 8,
+          "error": 0.19587786440616778,
+          "meanRecomputed": 823
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -62,7 +150,29 @@
       "newFraction": 0.3236062717770035,
       "independent": 0.12625607241328615,
       "mask": 0.15149070392035416,
-      "residual": 0.07460199952848999
+      "residual": 0.07460199952848999,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.12625607241328615,
+          "meanRecomputed": 328
+        },
+        {
+          "interval": 2,
+          "error": 0.13227653761797753,
+          "meanRecomputed": 215.875
+        },
+        {
+          "interval": 4,
+          "error": 0.14303081617797472,
+          "meanRecomputed": 161.625
+        },
+        {
+          "interval": 8,
+          "error": 0.15149070392035416,
+          "meanRecomputed": 133.875
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -73,7 +183,29 @@
       "newFraction": 0.2796092796092796,
       "independent": 0.06596277638250132,
       "mask": 0.17004370598556076,
-      "residual": 0.03428199593561285
+      "residual": 0.03428199593561285,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.06596277638250132,
+          "meanRecomputed": 819
+        },
+        {
+          "interval": 2,
+          "error": 0.10135476704825105,
+          "meanRecomputed": 519.375
+        },
+        {
+          "interval": 4,
+          "error": 0.14085498473006053,
+          "meanRecomputed": 377
+        },
+        {
+          "interval": 8,
+          "error": 0.17004370598556076,
+          "meanRecomputed": 302.75
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -84,7 +216,29 @@
       "newFraction": 0.1958834815977673,
       "independent": 0.027485142399859257,
       "mask": 0.20744099022630463,
-      "residual": 0.010375366522282827
+      "residual": 0.010375366522282827,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.027485142399859257,
+          "meanRecomputed": 1638
+        },
+        {
+          "interval": 2,
+          "error": 0.09063955195702884,
+          "meanRecomputed": 974.5
+        },
+        {
+          "interval": 4,
+          "error": 0.15425168927881053,
+          "meanRecomputed": 644.5
+        },
+        {
+          "interval": 8,
+          "error": 0.20744099022630463,
+          "meanRecomputed": 485.5
+        }
+      ]
     },
     {
       "velocity": 0.005,
@@ -95,7 +249,29 @@
       "newFraction": 0.09140066282923427,
       "independent": 0.0013127094075422365,
       "mask": 0.23976325646376642,
-      "residual": 0.00030505491075881843
+      "residual": 0.00030505491075881843,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.0013127094075422365,
+          "meanRecomputed": 4095
+        },
+        {
+          "interval": 2,
+          "error": 0.08316006175527128,
+          "meanRecomputed": 2228
+        },
+        {
+          "interval": 4,
+          "error": 0.16353482379571158,
+          "meanRecomputed": 1297.875
+        },
+        {
+          "interval": 8,
+          "error": 0.23976325646376642,
+          "meanRecomputed": 839.375
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -106,7 +282,29 @@
       "newFraction": 0.7086236933797909,
       "independent": 0.1186963916572308,
       "mask": 0.1900847372850835,
-      "residual": 0.17077393354081258
+      "residual": 0.17077393354081258,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.1186963916572308,
+          "meanRecomputed": 328
+        },
+        {
+          "interval": 2,
+          "error": 0.13854921400091397,
+          "meanRecomputed": 279.75
+        },
+        {
+          "interval": 4,
+          "error": 0.16132749285325468,
+          "meanRecomputed": 255.625
+        },
+        {
+          "interval": 8,
+          "error": 0.1900847372850835,
+          "meanRecomputed": 244.375
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -117,7 +315,29 @@
       "newFraction": 0.560788417931275,
       "independent": 0.04822051041138084,
       "mask": 0.20744462616998588,
-      "residual": 0.06901594264264532
+      "residual": 0.06901594264264532,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.04822051041138084,
+          "meanRecomputed": 819
+        },
+        {
+          "interval": 2,
+          "error": 0.11185831049428696,
+          "meanRecomputed": 640.125
+        },
+        {
+          "interval": 4,
+          "error": 0.15918883769003933,
+          "meanRecomputed": 549.5
+        },
+        {
+          "interval": 8,
+          "error": 0.20744462616998588,
+          "meanRecomputed": 504.25
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -128,7 +348,29 @@
       "newFraction": 0.4431362288505146,
       "independent": 0.018953739842240674,
       "mask": 0.23350799487655244,
-      "residual": 0.021902188046384517
+      "residual": 0.021902188046384517,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.018953739842240674,
+          "meanRecomputed": 1638
+        },
+        {
+          "interval": 2,
+          "error": 0.10820950043351496,
+          "meanRecomputed": 1182.875
+        },
+        {
+          "interval": 4,
+          "error": 0.16927674498138012,
+          "meanRecomputed": 953.875
+        },
+        {
+          "interval": 8,
+          "error": 0.23350799487655244,
+          "meanRecomputed": 839.875
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -139,7 +381,29 @@
       "newFraction": 0.2135705564276993,
       "independent": 0.003956875464505139,
       "mask": 0.2877253702549001,
-      "residual": 0.001603100790554104
+      "residual": 0.001603100790554104,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.003956875464505139,
+          "meanRecomputed": 4095
+        },
+        {
+          "interval": 2,
+          "error": 0.1264552498925408,
+          "meanRecomputed": 2488.875
+        },
+        {
+          "interval": 4,
+          "error": 0.20564347347562453,
+          "meanRecomputed": 1682.75
+        },
+        {
+          "interval": 8,
+          "error": 0.2877253702549001,
+          "meanRecomputed": 1277.125
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -150,7 +414,29 @@
       "newFraction": 0.6154181184668989,
       "independent": 0.12734103036390632,
       "mask": 0.21746440203872347,
-      "residual": 0.17215626360064804
+      "residual": 0.17215626360064804,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.12734103036390632,
+          "meanRecomputed": 328
+        },
+        {
+          "interval": 2,
+          "error": 0.15797562382144156,
+          "meanRecomputed": 268.25
+        },
+        {
+          "interval": 4,
+          "error": 0.18583924180381187,
+          "meanRecomputed": 235.125
+        },
+        {
+          "interval": 8,
+          "error": 0.21746440203872347,
+          "meanRecomputed": 217.625
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -161,7 +447,29 @@
       "newFraction": 0.5979417407988837,
       "independent": 0.06666408973839572,
       "mask": 0.2323049585795447,
-      "residual": 0.1055662894903908
+      "residual": 0.1055662894903908,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.06666408973839572,
+          "meanRecomputed": 819
+        },
+        {
+          "interval": 2,
+          "error": 0.1375924892723701,
+          "meanRecomputed": 657.5
+        },
+        {
+          "interval": 4,
+          "error": 0.18659889406304506,
+          "meanRecomputed": 571.875
+        },
+        {
+          "interval": 8,
+          "error": 0.2323049585795447,
+          "meanRecomputed": 530.875
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -172,7 +480,29 @@
       "newFraction": 0.4638932496075353,
       "independent": 0.027795849105011452,
       "mask": 0.2752844876746064,
-      "residual": 0.04643756815750864
+      "residual": 0.04643756815750864,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.027795849105011452,
+          "meanRecomputed": 1638
+        },
+        {
+          "interval": 2,
+          "error": 0.1404892120637231,
+          "meanRecomputed": 1208.625
+        },
+        {
+          "interval": 4,
+          "error": 0.21242471069851157,
+          "meanRecomputed": 975.25
+        },
+        {
+          "interval": 8,
+          "error": 0.2752844876746064,
+          "meanRecomputed": 869.625
+        }
+      ]
     },
     {
       "velocity": 0.02,
@@ -183,7 +513,29 @@
       "newFraction": 0.2515262515262515,
       "independent": 0.0013556035261444665,
       "mask": 0.3141776717218072,
-      "residual": 0.0032403625124691224
+      "residual": 0.0032403625124691224,
+      "refreshed": [
+        {
+          "interval": 1,
+          "error": 0.0013556035261444665,
+          "meanRecomputed": 4095
+        },
+        {
+          "interval": 2,
+          "error": 0.1454912543827061,
+          "meanRecomputed": 2573.625
+        },
+        {
+          "interval": 4,
+          "error": 0.23218246369589535,
+          "meanRecomputed": 1796.375
+        },
+        {
+          "interval": 8,
+          "error": 0.3141776717218072,
+          "meanRecomputed": 1413.125
+        }
+      ]
     }
   ]
 }

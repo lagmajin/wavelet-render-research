@@ -914,7 +914,21 @@ const lTable = table(
 );
 
 const mRow = (velocity, bank, p) => M.rows.find((r) => r.velocity === velocity && r.bank === bank && r.fraction === p);
-const mTable = table(
+const mRefresh = (velocity, bank, p, k) =>
+  M.rows.find((r) => r.velocity === velocity && r.bank === bank && r.fraction === p).refreshed.find((x) => x.interval === k);
+const mRefreshTable = table(
+  ["pan/frame", "基底", "fraction", "mask (no refresh)", "refresh k=2 (再計算)", "refresh k=4 (再計算)", "independent", "residual"],
+  [0.005, 0.02].flatMap((v) =>
+    [0.05, 0.25].flatMap((p) =>
+      ["haar", "d4"].map((bank) => {
+        const row = M.rows.find((r) => r.velocity === v && r.bank === bank && r.fraction === p);
+        const r2 = mRefresh(v, bank, p, 2);
+        const r4 = mRefresh(v, bank, p, 4);
+        return [v, bank, p, sci(row.mask), `${sci(r2.error)} (${r2.meanRecomputed.toFixed(0)})`, `${sci(r4.error)} (${r4.meanRecomputed.toFixed(0)})`, sci(row.independent), sci(row.residual)];
+      }),
+    ),
+  ),
+);const mTable = table(
   ["pan/frame", "基底", "fraction", "Jaccard", "新規率", "independent", "mask", "residual"],
   M.rows.map((r) => [r.velocity, r.bank, r.fraction, f3(r.jaccard), f3(r.newFraction), sci(r.independent), sci(r.mask), sci(r.residual)]),
 );
@@ -1243,6 +1257,16 @@ ${mTable}
 - 残差再利用は遅い動きで独立より良い (5%: ${sci(mRow(0.005, "haar", 0.05).residual)} vs ${sci(mRow(0.005, "haar", 0.05).independent)}) が、速い動きの小予算では負ける (2%: ${sci(mRow(0.02, "haar", 0.02).residual)} vs ${sci(mRow(0.02, "haar", 0.02).independent)})。
 - 結論: 時間的コヒーレンスは「どの係数を残すか (支持)」ではなく「値をどう更新するか (残差)」として使うべき。支持集合の安定性は値の安定性を意味しない。
 
+### 周期的リフレッシュを入れると差は縮まるか
+
+マスク再利用で k フレームごとに保持値を再計算した (k=1 は毎フレーム全再計算 = 独立レンダリング)。
+
+${mRefreshTable}
+
+- リフレッシュはマスク再利用を単調に改善する (k=2 で再計算は約半分、遅い動き 5%: 0.125 → 0.072)。
+- しかし上限は k=1 (独立レンダリング) で、それでも残差再利用 (遅い動き 5%: 0.016) には届かない。**差は閉じない**。
+- 理由: マスク再利用は「支持が同じでも値が変わる」誤差を保持し続ける。リフレッシュはそれを減らすだけで、値そのものを残差で更新する方式には構造的に勝てない。
+
 ## N. Wavelet × Low Rank
 
 各ウェーブレット部分帯域の係数行列を SVD で低ランク近似し、同じ係数予算 K で M 項近似と比較した (近似部分帯域は両者とも全保持、低ランクのコストは r(2n+1))。
@@ -1321,7 +1345,7 @@ ${qEstTable}
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
-13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
+13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。周期的リフレッシュで改善しても上限は独立レンダリングで、残差方式 (${sci(mRow(0.005, "haar", 0.05).residual)}) には届かない。時間的コヒーレンスは支持ではなく値の残差として使うべき。
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
