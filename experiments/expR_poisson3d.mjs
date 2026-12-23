@@ -874,7 +874,9 @@ function vcycleGalerkin(u, f, level, chain, opts) {
           break;
         }
       }
-      opts.debugLog.push({ level, tag: `${tag} BAD`, un: Math.sqrt(un), rn: NaN, dmax, badIdx, fv: badIdx >= 0 ? f[badIdx] : 0, uv: badIdx >= 0 ? u[badIdx] : 0 });
+      let badU = -1;
+      for (let i = 0; i < u.length; i++) if (!Number.isFinite(u[i])) { badU = i; break; }
+      opts.debugLog.push({ level, tag: `${tag} BAD`, un: Math.sqrt(un), rn: NaN, dmax, badIdx, fv: badIdx >= 0 ? f[badIdx] : 0, uv: badIdx >= 0 ? u[badIdx] : 0, badU });
       return;
     }
     opts.debugLog.push({ level, tag, un: Math.sqrt(un), rn: Math.sqrt(rn), dmax });
@@ -905,8 +907,11 @@ function vcycleGalerkin(u, f, level, chain, opts) {
   const ec = new Float64Array(rc.length);
   vcycleGalerkin(ec, rc, level + 1, chain, opts);
   const e = prolongYZ(ec, nk, nr, nc);
+  logIt("after-coarse-solve");
   for (let i = 0; i < u.length; i++) u[i] += e[i];
+  logIt("after-corrected");
   smoothGalerkin(u, f, level, chain, opts.nu2, 2 / 3, opts.smoother);
+  logIt("after-postsmooth");
 }
 
 export function runExpRSemiGalerkin({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {

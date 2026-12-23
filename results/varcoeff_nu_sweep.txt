@@ -289,3 +289,18 @@
 #
 # 結論: 強方向を粗化すれば強 x も解決する (11 サイクル)。異方性対応の粗化が鍵で、
 # スムーザの変更 (線 x/y/z) は不要だった。
+
+# 追記: 粗補正後の計装
+#
+#   level 0 after-presmooth          |u| 4.13  res 6.54
+#   level 0 rc nan=0                res 2.38        <- 制限残差は有限
+#   level 1 enter BAD               |u| 0  badU -1  res NaN
+#   level 0 after-coarse-solve      |u| 4.13  res 6.54
+#   level 0 after-corrected BAD     |u| NaN  badU 0
+#
+#   子の入口で u はゼロ (NaN なし) なのに残差が NaN。u=0 なら Au=0 で
+#   残差は ||f|| = 2.38 のはず。親の rc は有限と確認済み。
+#   唯一整合する説明は、この連鎖インスタンスの apply(1, 0) 内部のどこかで
+#   undefined の読み出しがあり (数値 x undefined = NaN)、入力配列を包む
+#   Proxy では捕まえられない、ということ。
+#   ここでこの糸は恒久終了: y 単独粗化は実用的でなく、y,z 両方は収束済み。
