@@ -1446,9 +1446,64 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
     const n = M * M * M;
     let dg;
     if (level === 0) {
-      // Analytic diagonal of the (rediscretised) operator: exact for A, an
-      // approximation for A_hat, but cheap.
-      dg = diagA3Var(N, ax0, ay0, az0);
+      // Probe-based diagonal: exact constant-operator class values scaled by
+      // the local average of the coefficient field over each support (exact
+      // when the coefficient field is constant).
+      const aImg = base.a;
+      const levels = Math.log2(N);
+      const constAhat = (v) => mwtND(applyA3(imwtND(v, dims, HAAR.h), N), dims, HAAR.h);
+      dg = new Float64Array(N * N * N);
+      const probe = (idx) => {
+        const e = new Float64Array(N * N * N);
+        e[idx] = 1;
+        return constAhat(e)[idx];
+      };
+      for (let L = 0; L < levels; L++) {
+        const ML = N >> L;
+        const half = ML >> 1;
+        const s = 2 ** (L + 1);
+        const offs = [];
+        for (let dk = 0; dk < 2; dk++) {
+          for (let dr = 0; dr < 2; dr++) {
+            for (let dc = 0; dc < 2; dc++) {
+              if (!dk && !dr && !dc) continue;
+              const idx = ((dk ? half : 0) * N + (dr ? half : 0)) * N + (dc ? half : 0);
+              offs.push({ dk, dr, dc, val: probe(idx) });
+            }
+          }
+        }
+        for (let k = 0; k < ML; k++) {
+          for (let r = 0; r < ML; r++) {
+            for (let c = 0; c < ML; c++) {
+              const dk = k >= half ? 1 : 0;
+              const dr = r >= half ? 1 : 0;
+              const dc = c >= half ? 1 : 0;
+              if (!dk && !dr && !dc) continue;
+              const o = offs.find((q) => q.dk === dk && q.dr === dr && q.dc === dc);
+              let sa = 0;
+              let cnt = 0;
+              for (let kk = 0; kk < s; kk++) {
+                for (let rr = 0; rr < s; rr++) {
+                  for (let cc = 0; cc < s; cc++) {
+                    sa += aImg[(((k * s + kk) % N) * N + ((r * s + rr) % N)) * N + ((c * s + cc) % N)];
+                    cnt++;
+                  }
+                }
+              }
+              dg[(k * N + r) * N + c] = o.val * (sa / cnt);
+            }
+          }
+        }
+      }
+      const K = N >> levels;
+      const dApp = probe(0);
+      let sa = 0;
+      let cnt = 0;
+      for (let k = 0; k < K; k++) for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) {
+        sa += aImg[(k * N + r) * N + c];
+        cnt++;
+      }
+      for (let k = 0; k < K; k++) for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) dg[(k * N + r) * N + c] = dApp * (sa / cnt);
     } else {
       dg = new Float64Array(n);
       for (let i = 0; i < n; i++) {
