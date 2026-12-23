@@ -1013,6 +1013,11 @@ export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60, omegas 
           e[i] = 1;
           out[i] = chain.apply(l, e)[i];
         }
+        // The constant nullspace mode has a zero diagonal; clamp like the WMG
+        // preconditioner does or the Jacobi divides by zero.
+        let mx = 0;
+        for (const v of out) mx = Math.max(mx, Math.abs(v));
+        for (let i = 0; i < n; i++) out[i] = Math.max(Math.abs(out[i]), 1e-8 * mx);
         return out;
       });
     }
