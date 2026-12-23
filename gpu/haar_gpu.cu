@@ -89,6 +89,51 @@ __global__ void haar_fused_vec4(const float *in, float *out, int N, int M) {
   *reinterpret_cast<float2 *>(&out[(half + r) * N + half + 2 * t]) = hh;
 }
 
+// Shared-memory tiled kernel: a block owns a pair of rows and a chunk of
+// column pairs. Rows are transformed into shared memory, then columns are
+// transformed from shared memory, so the intermediate never touches global
+// memory. C is the number of column pairs per chunk; shared = 8C floats.
+__global__ void haar_shared(const float *in, float *out, int N, int C) {
+  extern __shared__ float smem[];
+  float *A0 = smem;
+  float *A1 = smem + 2 * C;
+  float *B0 = smem + 4 * C;
+  float *B1 = smem + 6 * C;
+  int rp = blockIdx.y;      // row pair
+  int q0 = blockIdx.x * C;   // first column pair of this chunk
+  int r0 = 2 * rp;
+  int half = N >> 1;
+
+  for (int c = threadIdx.x; c < 2 * C; c += blockDim.x) {
+    A0[c] = in[r0 * N + 2 * q0 + c];
+    A1[c] = in[(r0 + 1) * N + 2 * q0 + c];
+  }
+  __syncthreads();
+
+  for (int p = threadIdx.x; p < C; p += blockDim.x) {
+    float x0 = A0[2 * p];
+    float x1 = A0[2 * p + 1];
+    float y0 = A1[2 * p];
+    float y1 = A1[2 * p + 1];
+    B0[p] = (x0 + x1) * S;
+    B0[C + p] = (x0 - x1) * S;
+    B1[p] = (y0 + y1) * S;
+    B1[C + p] = (y0 - y1) * S;
+  }
+  __syncthreads();
+
+  for (int j = threadIdx.x; j < C; j += blockDim.x) {
+    float x0 = B0[j];
+    float x1 = B1[j];
+    out[rp * N + q0 + j] = (x0 + x1) * S;
+    out[(half + rp) * N + q0 + j] = (x0 - x1) * S;
+    float y0 = B0[C + j];
+    float y1 = B1[C + j];
+    out[rp * N + half + q0 + j] = (y0 + y1) * S;
+    out[(half + rp) * N + half + q0 + j] = (y0 - y1) * S;
+  }
+}
+
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
   int half = M >> 1;
@@ -185,6 +230,19 @@ int main() {
     double maxErrVec4 = 0;
     for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, fabs((double)ref[i] - got[i]));
 
+    // ---- shared-memory tiled, one level ----
+    int C = 256;
+    dim3 gridShared((N / 2 + C - 1) / C, N / 2);
+    size_t sharedBytes = 8 * C * sizeof(float);
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float sharedTile = timeMs([&] {
+      haar_shared<<<gridShared, threads, sharedBytes>>>(dA, dB, N, C);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
+    double maxErrShared = 0;
+    for (size_t i = 0; i < count; i++) maxErrShared = fmax(maxErrShared, fabs((double)ref[i] - got[i]));
+
     // ---- fused multilevel (vectorized) ----
     int levels = 0;
     for (int M = N; M >= 4; M >>= 1) levels++;
@@ -218,8 +276,8 @@ int main() {
     for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
 
     double gbVec4 = (2.0 * (double)bytes) / (vec4 * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f multi_ms=%.5f vec4_GBps=%6.1f maxErrVec4=%.2e maxErrMulti=%.2e\n",
-           N, naive, fused, vec4, multi, gbVec4, maxErrVec4, maxErrMulti);
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f shared_ms=%.5f multi_ms=%.5f vec4_GBps=%6.1f maxErrVec4=%.2e maxErrShared=%.2e maxErrMulti=%.2e\n",
+           N, naive, fused, vec4, sharedTile, multi, gbVec4, maxErrVec4, maxErrShared, maxErrMulti);
 
     free(h);
     free(ref);
