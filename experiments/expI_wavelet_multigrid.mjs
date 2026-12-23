@@ -892,5 +892,17 @@ export function runExpIWMGPCG({ N = 32, tol = 1e-8, maxIter = 100, nu = 2, omega
     }
     return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
   };
-  return { N, rows: [{ method: "cg", ...solve(false) }, { method: "wmg-pcg", ...solve(true) }] };
+  // Warm-up so the timings are not dominated by JIT.
+  {
+    const u = new Float64Array(N * N);
+    vc(u, Float64Array.from(fHat), 0);
+    Ahat(fHat);
+  }
+  const t0 = performance.now();
+  const cg = solve(false);
+  const cgMs = performance.now() - t0;
+  const t1 = performance.now();
+  const pcg = solve(true);
+  const pcgMs = performance.now() - t1;
+  return { N, rows: [{ method: "cg", ...cg, ms: cgMs }, { method: "wmg-pcg", ...pcg, ms: pcgMs }] };
 }
