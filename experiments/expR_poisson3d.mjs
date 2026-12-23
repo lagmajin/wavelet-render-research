@@ -837,10 +837,20 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     return;
   }
   smoothGalerkin(u, f, level, chain, opts.nu1, 2 / 3, opts.smoother);
+  logIt("after-presmooth");
   const Au = chain.apply(level, u);
   const r = new Float64Array(u.length);
   for (let i = 0; i < r.length; i++) r[i] = f[i] - Au[i];
   const rc = restrictYZ(r, nk, nr, nc);
+  if (opts.debugLog) {
+    let rcn = 0;
+    let nan = 0;
+    for (const v of rc) {
+      rcn += v * v;
+      if (!Number.isFinite(v)) nan++;
+    }
+    opts.debugLog.push({ level, tag: `rc nan=${nan}`, un: 0, rn: Math.sqrt(rcn), dmax: 0 });
+  }
   const ec = new Float64Array(rc.length);
   vcycleGalerkin(ec, rc, level + 1, chain, opts);
   const e = prolongYZ(ec, nk, nr, nc);
