@@ -13,7 +13,7 @@ import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_mul
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft } from "./experiments/expK2_soft_visibility.mjs";
-import { runExpL } from "./experiments/expL_transport.mjs";
+import { runExpL, runExpLRD } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
@@ -100,6 +100,8 @@ console.log("exp K: soft shadows ...");
 const KS = runExpKSoft();
 console.log("exp L: wavelet transport ...");
 const L = runExpL();
+console.log("exp L: rate-distortion allocation ...");
+const RD = runExpLRD();
 console.log("exp M: temporal coherence ...");
 const M = runExpM();
 console.log("exp N: low rank subbands ...");
@@ -119,7 +121,7 @@ writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS }, null, 2));
-writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
+writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
@@ -1038,6 +1040,11 @@ const kTable = table(
 );
 
 const lRow = (bank, p) => L.rows.find((r) => r.bank === bank && r.fraction === p);
+const rdRow = (seq, B) => RD.rows.find((r) => r.sequence === seq && r.totalRate === B);
+const rdTable = table(
+  ["系列", "総レート B", "均等配分", "RD 配分", "gain"],
+  RD.rows.map((r) => [r.sequence, r.totalRate, sci(r.uniform), sci(r.rateDistortion), f3(r.gain)]),
+);
 const lTable = table(
   ["基底", "fraction", "保持係数", "adaptive 誤差", "posthoc 誤差", "adaptive/posthoc"],
   L.rows
@@ -1410,6 +1417,18 @@ ${lTable}
 - 1% では適応は full の約 ${f2(lRow("haar", 0.01).adaptiveError / lRow("haar", 1).adaptiveError)} 倍 (Haar)。
 - 含意: 「フレームの圧縮性」と「時間発展中の剪定誤差の蓄積」は別の量として評価する必要がある。
 
+### レート歪み配分 (時間方向)
+
+均等配分 (各フレーム B/T 係数) と、全フレームの二乗係数を大きい順に B 個配る RD 配分を比較した。
+
+${rdTable}
+
+**読み取り**:
+- 均質なパン列では gain ≈ ${f3(rdRow("pan", 8192).gain)}。フレーム統計が同じなので均等配分がすでに最適。
+- 異種内容 (前半 scene、後半 checker) では gain が ${f3(rdRow("mixed", 8192).gain)} (B=8192) まで増える。RD は難しいフレームに約 4–5 倍の係数を割り当てる (例: B=8192 で ${Math.min(...rdRow("mixed", 8192).counts)} vs ${Math.max(...rdRow("mixed", 8192).counts)})。
+- 注意: 指標は RD の目的関数と同じ全体相対二乗誤差。フレームごとの相対誤差で評価すると RD は逆に悪く見える (難しいフレームに集中するため) ことも確認した。
+- 含意: レート歪み配分はフレーム間で複雑さが違うときに効く。時間方向の適応は「均質かどうか」で決めるべき。
+
 ## M. Wavelet × Temporal Coherence
 
 8 フレームのパン映像で、有意係数集合 S_t (上位 M 個) の時間安定性と、集合を再利用したときの誤差を測った。同じ M で independent (毎フレーム M 項近似)、mask (S_{t−1} の値を再利用し、新規有意係数だけ再計算)、residual (実験 H の残差方式) を比較する。
@@ -1570,7 +1589,7 @@ ${tTable}
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では点スムーザ MG が破綻するが、線スムーザを入れると ${ivcRow("anisotropic 1:1e-3", "mg-line-haar").iterations} 反復で収束する。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。ソフトシャドウでは厳密な保守的上界により τ=0 で誤差 0、τ=0.1 で省略 ${(100 * ksRow(0.1).skippedFraction).toFixed(1)}%・誤差 ${sci(ksRow(0.1).relError)}。
-12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
+12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。時間方向の RD 配分は均質な列では gain ${f3(rdRow("pan", 8192).gain)}、異種内容では ${f3(rdRow("mixed", 8192).gain)} まで改善する。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。周期的リフレッシュで改善しても上限は独立レンダリングで、残差方式 (${sci(mRow(0.005, "haar", 0.05).residual)}) には届かない。時間的コヒーレンスは支持ではなく値の残差として使うべき。
 19. 2D 半粗格子化の cross-repo 検証: provable-skips が報告する発散 (ρ 13–95) は標準スムーザでは再現せず、4 構成すべて収束した (ρ ${f3(tRow("both", "point").rho)}–${f3(tRow("y", "line-y").rho)})。彼らのスムーザは記号ベースの近似で、発散はその定義に由来する可能性が高い。
 18. 時空間 3D 変換は遅い動きで全予算フレーム独立より良い (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)}) が、速い動きでは大きい予算で負ける (${f2(sRow(0.02, 4096).gain)})。時間的コヒーレンスの恩恵は動きと予算が小さい領域に集中する。

@@ -1,4 +1,4 @@
-// Experiment L -- Wavelet Transport.
+﻿// Experiment L -- Wavelet Transport.
 //
 // Advection on the torus:  du/dt + v . grad u = 0,  exact solution
 // u(x, t) = u0(x - v t). Time stepping uses a semi-Lagrangian update
@@ -16,7 +16,7 @@
 //   full      -- no thresholding (fraction = 1)
 
 import { HAAR, D4, dwt2, idwt2, rankDetails, composeKept, approxMask } from "../src/wavelets.mjs";
-import { sceneField } from "../src/fields.mjs";
+import { sceneField, checkerField } from "../src/fields.mjs";
 
 const frac = (v) => v - Math.floor(v);
 
@@ -133,4 +133,63 @@ export function runExpL({
   }
 
   return { N, levels, T, dt, steps, vx, vy, rows };
+}
+
+// Rate-distortion allocation across frames: at a fixed total coefficient
+// budget B, compare keeping B/T coefficients per frame (rate uniform) with
+// allocating B coefficients to the globally largest squared coefficients
+// (RD-optimal greedy allocation). Two sequences are used:
+//   pan   -- a pure translation (statistically homogeneous frames)
+//   mixed -- the first half is the scene field, the second half the harder
+//            checkerboard (heterogeneous frames, where allocation can pay off)
+export function runExpLRD({
+  N = 128,
+  levels = 6,
+  T = 8,
+  vx = 0.01,
+  vy = 0.006,
+  sequences = ["pan", "mixed"],
+  totalRates = [128, 512, 2048, 8192],
+} = {}) {
+  const rows = [];
+  for (const sequence of sequences) {
+    const seq = [];
+    for (let t = 0; t < T; t++) {
+      const fn = sequence === "mixed" && t >= T / 2 ? checkerField : sceneField;
+      seq.push(sampleField((x, y) => fn(frac(x - vx * t), frac(y - vy * t)), N));
+    }
+    const coefs = seq.map((f) => dwt2(f, N, levels, HAAR.h));
+    const ranked = coefs.map((c) => rankDetails(c, N, levels));
+
+    const entries = [];
+    for (let t = 0; t < T; t++) {
+      for (let k = 0; k < ranked[t].length; k++) entries.push({ gain: ranked[t][k].v ** 2, t, k });
+    }
+    entries.sort((a, b) => b.gain - a.gain);
+
+    let energy = 0;
+    for (const f of seq) for (const v of f) energy += v * v;
+
+    for (const B of totalRates) {
+      const perFrame = Math.max(0, Math.floor(B / T));
+      let numU = 0;
+      for (let t = 0; t < T; t++) {
+        const rec = idwt2(composeKept(coefs[t], N, levels, ranked[t], perFrame), N, levels, HAAR.h);
+        for (let i = 0; i < rec.length; i++) numU += (seq[t][i] - rec[i]) ** 2;
+      }
+      const eUniform = numU / energy;
+
+      const counts = new Array(T).fill(0);
+      for (let j = 0; j < Math.min(B, entries.length); j++) counts[entries[j].t]++;
+      let numRD = 0;
+      for (let t = 0; t < T; t++) {
+        const rec = idwt2(composeKept(coefs[t], N, levels, ranked[t], counts[t]), N, levels, HAAR.h);
+        for (let i = 0; i < rec.length; i++) numRD += (seq[t][i] - rec[i]) ** 2;
+      }
+      const eRD = numRD / energy;
+
+      rows.push({ sequence, totalRate: B, uniform: eUniform, rateDistortion: eRD, gain: eUniform / eRD, counts });
+    }
+  }
+  return { N, T, totalRates, rows };
 }
