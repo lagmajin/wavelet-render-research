@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">O: coefficient-wise importance sampling -- scene</text>
+<line x1="78" y1="46" x2="78" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="432" text-anchor="middle" font-size="11" fill="#4b5563">6.55e4</text>
+<line x1="324" y1="46" x2="324" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="324" y="432" text-anchor="middle" font-size="11" fill="#4b5563">9.27e4</text>
+<line x1="570" y1="46" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="570" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1.31e5</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.043</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.167</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.65</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,64.96 L570.00,108.80" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="64.95557332954758" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="108.80186955576363" r="2.8" fill="#dc2626"/>
+<path d="M78.00,107.89 L570.00,120.14" fill="none" stroke="#f59e0b" stroke-width="2"/>
+<circle cx="78" cy="107.8941222871033" r="2.8" fill="#f59e0b"/>
+<circle cx="570" cy="120.14396271869657" r="2.8" fill="#f59e0b"/>
+<path d="M78.00,46.00 L570.00,77.17" fill="none" stroke="#9333ea" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#9333ea"/>
+<circle cx="570" cy="77.17446589433598" r="2.8" fill="#9333ea"/>
+<path d="M78.00,407.76 L570.00,412.00" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="407.75898418137945" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="412" r="2.8" fill="#2563eb"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">sample budget N</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">RMSE</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">is-all</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#f59e0b" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">is-threshold</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#9333ea" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">is-oracle</text>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">adaptive quadtree</text>
+</svg>

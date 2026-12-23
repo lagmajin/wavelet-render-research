@@ -15,6 +15,7 @@ import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpL } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
+import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -49,6 +50,8 @@ console.log("exp M: temporal coherence ...");
 const M = runExpM();
 console.log("exp N: low rank subbands ...");
 const Nres = runExpN();
+console.log("exp O: coefficient importance sampling ...");
+const O = runExpO();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -65,6 +68,7 @@ writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null
 writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
+writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -508,6 +512,33 @@ for (const field of ["scene", "smooth"]) {
   );
 }
 
+// Experiment O: coefficient-wise importance sampling vs adaptive sampling.
+for (const field of ["scene", "smooth"]) {
+  const rowsO = O.rows.filter((r) => r.field === field);
+  writeFileSync(
+    `${OUT}/figO_coefficient_is_${field}.svg`,
+    lineChart({
+      title: `O: coefficient-wise importance sampling -- ${field}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: [
+        ["is-all", "isAll", "#dc2626"],
+        ["is-threshold", "isThreshold", "#f59e0b"],
+        ["is-oracle", "isOracle", "#9333ea"],
+        ["adaptive quadtree", "adaptive", "#2563eb"],
+      ].map(([name, key, color]) => ({
+        name,
+        points: rowsO.map((r) => [r.budget, r[key]]),
+        color,
+      })),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -708,6 +739,12 @@ const nTable = table(
     ),
   ),
 );
+
+const oTable = table(
+  ["場", "N", "is-all", "is-threshold", "is-oracle", "adaptive", "adaptive/is-threshold"],
+  O.rows.map((r) => [r.field, r.budget, sci(r.isAll), sci(r.isThreshold), sci(r.isOracle), sci(r.adaptive), f2(r.adaptive / r.isThreshold)]),
+);
+const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 
 const sceneB = B.find((b) => b.field === "scene");
 const smoothB = B.find((b) => b.field === "smooth");
@@ -950,6 +987,18 @@ ${nTable}
 - 小予算では低ランクは不利 (1 ランクのコスト 2n+1 が大きい)。
 - 含意: 低ランクは「滑らかで相関の強い部分帯域 × 高予算」で有効で、スパース性とは相補的。ハイブリッド (M 項 + 低ランク) の余地がある。
 
+## O. Wavelet × Monte Carlo: 係数ごとの重点サンプリング
+
+各係数を q_λ ∝ |ψ_λ| で推定し、分散最適配分 n_λ ∝ σ_λ でサンプルを配分した (128², Haar, ||ψ_λ||₁ = s)。同じ総予算で適応クアッドツリーと比較する。
+
+${oTable}
+
+**読み取り**:
+- 係数ごとの IS は適応法に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。16k 個の係数すべてに触る必要があり、各係数の推定雑音が大きい。
+- 有意係数だけに配分しても (is-threshold)、真の上位集合を使っても (is-oracle: ${sci(oRow("scene", 65536).isOracle)})、改善は限定的。2 サンプルのパイロットでは選択自体が雑で、オラクル支持でも値の推定雑音が支配する。
+- 分散最適配分 n_λ ∝ σ_λ は意図どおり働いているが、推定器クラス (係数ごとに独立推定) がボトルネックである。適応分割は「必要ない係数を推定しない」ことで勝っている。
+- 含意: ウェーブレット × MC で効くのは係数空間の重点サンプリングよりも階層的な分割・再利用 (実験 B) であり、重点サンプリングは係数ではなく積分のサンプル分布に対して使うべき (実験 J)。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -966,6 +1015,7 @@ ${nTable}
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
 14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
+15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
 ## 限界と今後
 
