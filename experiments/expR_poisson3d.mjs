@@ -1160,3 +1160,200 @@ export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60, nu = 2, omeg
   return { N, rows };
 }
 
+
+// Diagnostic re-implementation of the 3D variable-coefficient semicoarsening
+// V-cycle: prints per-level norms and operator scale so the NaN can be located.
+export function runExpRSemiVCDebug({ N = 16, azScale = 1e-2 } = {}) {
+  const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
+  const base = faceFields3(N, aFn);
+  const levels = [];
+  {
+    let axL = base.ax;
+    let ayL = base.ay;
+    let azL = Float64Array.from(base.az, (v) => v * azScale);
+    let nk = N;
+    let nr = N;
+    let nc = N;
+    for (;;) {
+      levels.push({ Nk: nk, Nr: nr, Nc: nc, ax: axL, ay: ayL, az: azL });
+      if (nr <= 4) break;
+      const Mk = nk >> 1;
+      const Mr = nr >> 1;
+      const axc = new Float64Array(Mk * Mr * nc);
+      const ayc = new Float64Array(Mk * Mr * nc);
+      const azc = new Float64Array(Mk * Mr * nc);
+      for (let K = 0; K < Mk; K++) {
+        for (let R = 0; R < Mr; R++) {
+          for (let C = 0; C < nc; C++) {
+            let sx = 0;
+            let sy = 0;
+            let sz = 0;
+            for (let dk = 0; dk < 2; dk++) {
+              for (let dr = 0; dr < 2; dr++) {
+                sx += axL[((2 * K + dk) * nr + 2 * R + dr) * nc + C];
+              }
+            }
+            // x is not coarsened: the y/z faces at coarse column C are the
+            // fine faces at the same column C.
+            for (let dk = 0; dk < 2; dk++) sy += ayL[((2 * K + dk) * nr + 2 * R + 1) * nc + C];
+            for (let dr = 0; dr < 2; dr++) sz += azL[((2 * K + 1) * nr + 2 * R + dr) * nc + C];
+            const i = (K * Mr + R) * nc + C;
+            axc[i] = sx / 4;
+            ayc[i] = sy / 2;
+            azc[i] = sz / 2;
+          }
+        }
+      }
+      axL = axc;
+      ayL = ayc;
+      azL = azc;
+      nk = Mk;
+      nr = Mr;
+    }
+  }
+
+  const applyAt = (level, u) => {
+    if (level === 0) return applyAVCDims(u, N, N, N, new Float64Array(u.length), base.ax, base.ay, Float64Array.from(base.az, (v) => v * azScale));
+    const L = levels[level - 1];
+    const P = prolongYZ(u, L.Nk, L.Nr, L.Nc);
+    const AP = applyAt(level - 1, P);
+    return restrictYZ(AP, L.Nk, L.Nr, L.Nc);
+  };
+
+  const norm = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0));
+
+  const x0 = new Float64Array(N * N * N);
+  for (let k = 0; k < N; k++) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) x0[(k * N + r) * N + c] = Math.sin((2 * Math.PI * (c + 0.5)) / N) * Math.cos((2 * Math.PI * (r + 0.5)) / N) + 0.5 * Math.sin((4 * Math.PI * (k + 0.5)) / N);
+  const f = applyAt(0, x0);
+
+  let logging = true;
+  const log = [];
+  {
+    const bad = (a) => {
+      let cnt = 0;
+      let first = -1;
+      for (let i = 0; i < a.length; i++) {
+        if (!Number.isFinite(a[i])) {
+          cnt++;
+          if (first < 0) first = i;
+        }
+      }
+      return `${cnt}${first >= 0 ? "@" + first : ""}`;
+    };
+    for (let l = 0; l < levels.length; l++) {
+      const L = levels[l];
+      log.push({ level: l, tag: `facesNaN ax=${bad(L.ax)} ay=${bad(L.ay)} az=${bad(L.az)} dims=${L.Nk}x${L.Nr}x${L.Nc}`, u: 0, Au: 0, scale: 0 });
+    }
+  }
+  const report = (level, tag, uu) => {
+    const Au = applyAt(level, uu);
+    const un = norm(uu);
+    const an = norm(Au);
+    if (logging) log.push({ level, tag, u: un, Au: an, scale: an / Math.max(un, 1e-300) });
+    if (!Number.isFinite(un) || !Number.isFinite(an)) return false;
+    return true;
+  };
+
+  const vc = (uu, ff, level) => {
+    const L = levels[level];
+    if (!report(level, "enter", uu)) return;
+    if (L.Nr <= 4) return;
+    // one x-line sweep using the level faces and the rediscretised row
+    {
+      const { Nk, Nr, Nc, ax, ay, az } = L;
+      const lower = new Float64Array(Nc);
+      const dg = new Float64Array(Nc);
+      const upper = new Float64Array(Nc);
+      const rhs = new Float64Array(Nc);
+      let shown = false;
+      for (let k = 0; k < Nk; k++) {
+        for (let r = 0; r < Nr; r++) {
+          for (let c = 0; c < Nc; c++) {
+            const i = (k * Nr + r) * Nc + c;
+            const cm = (c - 1 + Nc) % Nc;
+            const iL = (k * Nr + r) * Nc + cm;
+            const iU = (k * Nr + ((r + 1) % Nr)) * Nc + c;
+            const iD = (k * Nr + ((r - 1 + Nr) % Nr)) * Nc + c;
+            const iF = (((k + 1) % Nk) * Nr + r) * Nc + c;
+            const iB = (((k - 1 + Nk) % Nk) * Nr + r) * Nc + c;
+            lower[c] = -ax[iL];
+            upper[c] = -ax[i];
+            dg[c] = ax[i] + ax[iL] + ay[i] + ay[iD] + az[i] + az[iB];
+            rhs[c] = ff[i] + ay[i] * uu[iU] + ay[iD] * uu[iD] + az[i] * uu[iF] + az[iB] * uu[iB];
+          }
+          const x = solveCyclicTridiagonal(lower, dg, upper, rhs);
+          if (!shown && Number.isNaN(x[0])) {
+            shown = true;
+            console.log("  NaN row at k=" + k + " r=" + r);
+            console.log("   lower", Array.from(lower).map((v) => v.toFixed(3)).join(","));
+            console.log("   diag ", Array.from(dg).map((v) => v.toFixed(3)).join(","));
+            console.log("   upper", Array.from(upper).map((v) => v.toFixed(3)).join(","));
+            console.log("   rhs  ", Array.from(rhs).map((v) => v.toExponential(1)).join(","));
+          }
+          for (let c = 0; c < Nc; c++) uu[(k * Nr + r) * Nc + c] = x[c];
+        }
+      }
+    }
+    if (!report(level, "smoothed", uu)) return;
+    const Au = applyAt(level, uu);
+    const r = new Float64Array(uu.length);
+    for (let i = 0; i < r.length; i++) r[i] = ff[i] - Au[i];
+    const rc = restrictYZ(r, L.Nk, L.Nr, L.Nc);
+    const ec = new Float64Array(rc.length);
+    vc(ec, rc, level + 1);
+    const e = prolongYZ(ec, L.Nk, L.Nr, L.Nc);
+    for (let i = 0; i < uu.length; i++) uu[i] += e[i];
+    if (!report(level, "corrected", uu)) return;
+  };
+
+  const u = new Float64Array(N * N * N);
+  const residuals = [];
+  for (let cyc = 0; cyc < 60; cyc++) {
+    vc(u, f, 0);
+    logging = false;
+    const Au = applyAt(0, u);
+    let rn = 0;
+    let fn2 = 0;
+    for (let i = 0; i < u.length; i++) {
+      rn += (f[i] - Au[i]) ** 2;
+      fn2 += f[i] * f[i];
+    }
+    residuals.push(Math.sqrt(rn / fn2));
+  }
+  const itersToTol = residuals.findIndex((r) => r < 1e-8) + 1;
+  return {
+    N,
+    levels: levels.map((L) => [L.Nk, L.Nr, L.Nc]),
+    log,
+    residualsAt: residuals.filter((_, i) => i % 10 === 0),
+    itersToTol: itersToTol || null,
+  };
+}
+
+function applyAVCDims(u, Nk, Nr, Nc, out, ax, ay, az) {
+  for (let k = 0; k < Nk; k++) {
+    const km = (k - 1 + Nk) % Nk;
+    const kp = (k + 1) % Nk;
+    for (let r = 0; r < Nr; r++) {
+      const rm = (r - 1 + Nr) % Nr;
+      const rp = (r + 1) % Nr;
+      for (let c = 0; c < Nc; c++) {
+        const i = (k * Nr + r) * Nc + c;
+        const cm = (c - 1 + Nc) % Nc;
+        const cp = (c + 1) % Nc;
+        const iL = (k * Nr + r) * Nc + cm;
+        const iR = (k * Nr + r) * Nc + cp;
+        const iU = (k * Nr + rp) * Nc + c;
+        const iD = (k * Nr + rm) * Nc + c;
+        const iB = (km * Nr + r) * Nc + c;
+        const iF = (kp * Nr + r) * Nc + c;
+        out[i] =
+          (ax[i] + ax[iL] + ay[i] + ay[iD] + az[i] + az[iB]) * u[i] -
+          ax[i] * u[iR] - ax[iL] * u[iL] -
+          ay[i] * u[iU] - ay[iD] * u[iD] -
+          az[i] * u[iF] - az[iB] * u[iB];
+      }
+    }
+  }
+  return out;
+}
