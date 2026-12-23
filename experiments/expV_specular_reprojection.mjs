@@ -493,3 +493,110 @@ export function runExpVResampling({ dxPixels = 2, dyPixels = 1 } = {}) {
     fractional: { dx: dxF, dy: dyF, relResidual: Math.sqrt(fracRes.total / frameF), ...fracRes },
   };
 }
+
+// Ideal resampling: Fourier shift. The periodic image is band-limited
+// interpolated exactly, so its residual isolates the genuine motion mismatch
+// from the interpolation error of the bilinear warp.
+function fft1(re, im, inverse) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = ((inverse ? 2 : -2) * Math.PI) / len;
+    const wr = Math.cos(ang);
+    const wi = Math.sin(ang);
+    for (let i = 0; i < n; i += len) {
+      let cr = 1;
+      let ci = 0;
+      for (let k = 0; k < len / 2; k++) {
+        const ur = re[i + k];
+        const ui = im[i + k];
+        const j2 = i + k + len / 2;
+        const vr = re[j2] * cr - im[j2] * ci;
+        const vi = re[j2] * ci + im[j2] * cr;
+        re[i + k] = ur + vr; im[i + k] = ui + vi;
+        re[j2] = ur - vr; im[j2] = ui - vi;
+        const ncr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr;
+        cr = ncr;
+      }
+    }
+  }
+  if (inverse) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+function fft2(re, im, M, inverse) {
+  const rowR = new Float64Array(M), rowI = new Float64Array(M);
+  for (let y = 0; y < M; y++) {
+    for (let x = 0; x < M; x++) { rowR[x] = re[y * M + x]; rowI[x] = im[y * M + x]; }
+    fft1(rowR, rowI, inverse);
+    for (let x = 0; x < M; x++) { re[y * M + x] = rowR[x]; im[y * M + x] = rowI[x]; }
+  }
+  const colR = new Float64Array(M), colI = new Float64Array(M);
+  for (let x = 0; x < M; x++) {
+    for (let y = 0; y < M; y++) { colR[y] = re[y * M + x]; colI[y] = im[y * M + x]; }
+    fft1(colR, colI, inverse);
+    for (let y = 0; y < M; y++) { re[y * M + x] = colR[y]; im[y * M + x] = colI[y]; }
+  }
+}
+function fourierShift(img, sx, sy) {
+  const re = Float64Array.from(img);
+  const im = new Float64Array(img.length);
+  fft2(re, im, N, false);
+  for (let y = 0; y < N; y++) {
+    const ky = y <= N / 2 ? y : y - N;
+    for (let x = 0; x < N; x++) {
+      const kx = x <= N / 2 ? x : x - N;
+      const phase = (-2 * Math.PI * (kx * sx + ky * sy)) / N;
+      const c = Math.cos(phase);
+      const s = Math.sin(phase);
+      const i = y * N + x;
+      const r2 = re[i] * c - im[i] * s;
+      const i2 = re[i] * s + im[i] * c;
+      re[i] = r2;
+      im[i] = i2;
+    }
+  }
+  fft2(re, im, N, true);
+  return re;
+}
+
+export function runExpVFourierWarp({ dx = 0.01, dy = 0.006 } = {}) {
+  const f1 = render(0, 0);
+  const f2 = render(dx, dy);
+  const bands = (res) => {
+    const coefs = dwt2(res, N, LEVELS, HAAR.h);
+    const out = [];
+    for (let lev = 0; lev < LEVELS; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      let e = 0;
+      for (let r = half; r < M; r++) for (let c = 0; c < half; c++) e += coefs[r * N + c] ** 2;
+      for (let r = 0; r < half; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      for (let r = half; r < M; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      out.push(e);
+    }
+    let total = 0;
+    for (const v of res) total += v * v;
+    return { total, bandEnergy: out, bandFraction: out.map((e) => e / Math.max(total, 1e-30)) };
+  };
+  let frameEnergy = 0;
+  for (const v of f2) frameEnergy += v * v;
+  const resB = Float64Array.from(f2, (v, i) => v - shiftImage(f1, -dx * N, -dy * N)[i]);
+  const warpF = fourierShift(f1, -dx * N, -dy * N);
+  const resF = Float64Array.from(f2, (v, i) => v - warpF[i]);
+  const b = bands(resB);
+  const q = bands(resF);
+  return {
+    dx,
+    dy,
+    bilinear: { relResidual: Math.sqrt(b.total / frameEnergy), ...b },
+    fourier: { relResidual: Math.sqrt(q.total / frameEnergy), ...q },
+  };
+}
