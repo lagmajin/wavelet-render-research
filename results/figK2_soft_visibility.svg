@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="720" height="440" fill="#ffffff"/>
+<text x="304" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">K: soft-shadow visibility -- skipped fraction and error vs tolerance</text>
+<line x1="78" y1="46" x2="78" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="402" text-anchor="middle" font-size="11" fill="#4b5563">0</text>
+<line x1="168.39999999999998" y1="46" x2="168.39999999999998" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="168.39999999999998" y="402" text-anchor="middle" font-size="11" fill="#4b5563">0.02</text>
+<line x1="258.79999999999995" y1="46" x2="258.79999999999995" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="258.79999999999995" y="402" text-anchor="middle" font-size="11" fill="#4b5563">0.04</text>
+<line x1="349.2" y1="46" x2="349.2" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="349.2" y="402" text-anchor="middle" font-size="11" fill="#4b5563">0.06</text>
+<line x1="439.59999999999997" y1="46" x2="439.59999999999997" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="439.59999999999997" y="402" text-anchor="middle" font-size="11" fill="#4b5563">0.08</text>
+<line x1="530" y1="46" x2="530" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="530" y="402" text-anchor="middle" font-size="11" fill="#4b5563">0.1</text>
+<line x1="78" y1="382" x2="530" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="386" text-anchor="end" font-size="11" fill="#4b5563">1e-16</text>
+<line x1="78" y1="359.7955892092733" x2="530" y2="359.7955892092733" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="363.7955892092733" text-anchor="end" font-size="11" fill="#4b5563">1e-15</text>
+<line x1="78" y1="337.5911784185466" x2="530" y2="337.5911784185466" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="341.5911784185466" text-anchor="end" font-size="11" fill="#4b5563">1e-14</text>
+<line x1="78" y1="315.38676762781984" x2="530" y2="315.38676762781984" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="319.38676762781984" text-anchor="end" font-size="11" fill="#4b5563">1e-13</text>
+<line x1="78" y1="293.18235683709315" x2="530" y2="293.18235683709315" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="297.18235683709315" text-anchor="end" font-size="11" fill="#4b5563">1e-12</text>
+<line x1="78" y1="270.97794604636647" x2="530" y2="270.97794604636647" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="274.97794604636647" text-anchor="end" font-size="11" fill="#4b5563">1e-11</text>
+<line x1="78" y1="248.77353525563973" x2="530" y2="248.77353525563973" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="252.77353525563973" text-anchor="end" font-size="11" fill="#4b5563">1e-10</text>
+<line x1="78" y1="226.56912446491302" x2="530" y2="226.56912446491302" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="230.56912446491302" text-anchor="end" font-size="11" fill="#4b5563">1e-9</text>
+<line x1="78" y1="204.3647136741863" x2="530" y2="204.3647136741863" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="208.3647136741863" text-anchor="end" font-size="11" fill="#4b5563">1e-8</text>
+<line x1="78" y1="182.1603028834596" x2="530" y2="182.1603028834596" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="186.1603028834596" text-anchor="end" font-size="11" fill="#4b5563">1e-7</text>
+<line x1="78" y1="159.95589209273288" x2="530" y2="159.95589209273288" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="163.95589209273288" text-anchor="end" font-size="11" fill="#4b5563">1e-6</text>
+<line x1="78" y1="137.75148130200614" x2="530" y2="137.75148130200614" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="141.75148130200614" text-anchor="end" font-size="11" fill="#4b5563">1e-5</text>
+<line x1="78" y1="115.54707051127946" x2="530" y2="115.54707051127946" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="119.54707051127946" text-anchor="end" font-size="11" fill="#4b5563">1e-4</text>
+<line x1="78" y1="93.34265972055272" x2="530" y2="93.34265972055272" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="97.34265972055272" text-anchor="end" font-size="11" fill="#4b5563">0.001</text>
+<line x1="78" y1="71.13824892982603" x2="530" y2="71.13824892982603" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="75.13824892982603" text-anchor="end" font-size="11" fill="#4b5563">0.01</text>
+<line x1="78" y1="48.933838139099294" x2="530" y2="48.933838139099294" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="52.933838139099294" text-anchor="end" font-size="11" fill="#4b5563">0.1</text>
+<rect x="78" y="46" width="452" height="336" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,49.30 L123.20,48.57 L304.00,47.20 L530.00,46.00" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="49.30217036684451" r="2.8" fill="#2563eb"/>
+<circle cx="123.19999999999999" cy="48.56658570105958" r="2.8" fill="#2563eb"/>
+<circle cx="304" cy="47.195697651320984" r="2.8" fill="#2563eb"/>
+<circle cx="530" cy="46" r="2.8" fill="#2563eb"/>
+<path d="M78.00,382.00 L123.20,120.29 L304.00,79.90 L530.00,68.41" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="382" r="2.8" fill="#dc2626"/>
+<circle cx="123.19999999999999" cy="120.2872510199337" r="2.8" fill="#dc2626"/>
+<circle cx="304" cy="79.8971073783706" r="2.8" fill="#dc2626"/>
+<circle cx="530" cy="68.40743163463895" r="2.8" fill="#dc2626"/>
+<text x="304" y="426" text-anchor="middle" font-size="12" fill="#374151">tolerance tau</text>
+<text transform="translate(20 214) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">fraction</text>
+<line x1="548" y1="60" x2="572" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="578" y="64" font-size="11" fill="#374151">skipped area</text>
+<line x1="548" y1="80" x2="572" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="578" y="84" font-size="11" fill="#374151">relative image error</text>
+</svg>

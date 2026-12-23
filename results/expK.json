@@ -40,5 +40,38 @@
     12,
     3
   ],
-  "occludedFraction": 0.1812744140625
+  "occludedFraction": 0.1812744140625,
+  "softShadow": {
+    "N": 128,
+    "rows": [
+      {
+        "tau": 0,
+        "skippedFraction": 0.09625244140625,
+        "shadedEvaluations": 14807,
+        "blockTests": 19957,
+        "relError": 0
+      },
+      {
+        "tau": 0.01,
+        "skippedFraction": 0.1038818359375,
+        "shadedEvaluations": 14682,
+        "blockTests": 19793,
+        "relError": 0.00006116750560325262
+      },
+      {
+        "tau": 0.05,
+        "skippedFraction": 0.1197509765625,
+        "shadedEvaluations": 14422,
+        "blockTests": 19473,
+        "relError": 0.004032136265340954
+      },
+      {
+        "tau": 0.1,
+        "skippedFraction": 0.13555908203125,
+        "shadedEvaluations": 14163,
+        "blockTests": 19157,
+        "relError": 0.01327349690267274
+      }
+    ]
+  }
 }

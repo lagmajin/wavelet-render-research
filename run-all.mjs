@@ -12,6 +12,7 @@ import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
+import { runExpKSoft } from "./experiments/expK2_soft_visibility.mjs";
 import { runExpL } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
@@ -88,6 +89,8 @@ try {
 }
 console.log("exp K: visibility ...");
 const K = runExpK();
+console.log("exp K: soft shadows ...");
+const KS = runExpKSoft();
 console.log("exp L: wavelet transport ...");
 const L = runExpL();
 console.log("exp M: temporal coherence ...");
@@ -108,7 +111,7 @@ writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
-writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null, 2));
+writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
@@ -754,6 +757,22 @@ writeFileSync(
     }),
   );
 }
+// Experiment K2: soft-shadow visibility.
+writeFileSync(
+  `${OUT}/figK2_soft_visibility.svg`,
+  lineChart({
+    title: "K: soft-shadow visibility -- skipped fraction and error vs tolerance",
+    xLabel: "tolerance tau",
+    yLabel: "fraction",
+    logY: true,
+    series: [
+      { name: "skipped area", points: KS.rows.map((r) => [r.tau, Math.max(r.skippedFraction, 1e-16)]), color: "#2563eb" },
+      { name: "relative image error", points: KS.rows.map((r) => [r.tau, Math.max(r.relError, 1e-16)]), color: "#dc2626" },
+    ],
+    width: 720,
+    height: 440,
+  }),
+);
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -983,6 +1002,11 @@ const BOX = "box (dyadic pixel)";
 const GAUSS = "Gaussian (sigma=1/32)";
 
 const kRow = (name) => K.rows.find((r) => r.method === name);
+const ksTable = table(
+  ["tau", "省略率", "シェーディング評価", "ブロックテスト", "相対誤差"],
+  KS.rows.map((r) => [r.tau, `${(100 * r.skippedFraction).toFixed(1)}%`, r.shadedEvaluations, r.blockTests, r.relError === 0 ? "0" : sci(r.relError)]),
+);
+const ksRow = (tau) => KS.rows.find((r) => r.tau === tau);
 const kTable = table(
   ["手法", "V テスト", "シェーディング評価", "省略率", "相対誤差"],
   K.rows.map((r) => [
@@ -1320,6 +1344,18 @@ ${kTable}
 - 5 点サンプリングはこの場面では偶然 0 誤差だが保証はなく、V テストも削減できない (${kRow("hierarchical 5-point sample").visibilityTests} > ${kRow("brute force").visibilityTests})。サンプリングでは「完全可視」を早期に判定できないため。
 - 非零係数は細かくなるほど約 2 倍ずつ増える。マスクのコストは面積ではなく境界長 (1 次元曲線) に比例する。
 
+### ソフトシャドウ (面光源)
+
+面光源による連続的な可視率 V(p) に対し、円と円の交差面積から厳密な保守的上界をブロックごとに計算し、上界 ≤ τ の領域だけシェーディングを省略した。
+
+${ksTable}
+
+**読み取り**:
+- τ=0 では省略は本影の ${(100 * ksRow(0).skippedFraction).toFixed(1)}% のみで、誤差は厳密に 0。
+- τ を上げると省略率が ${(100 * ksRow(0.1).skippedFraction).toFixed(1)}% まで増えるが、相対誤差は ${sci(ksRow(0.1).relError)} に保たれる (上界による保証)。
+- 面光源が大きく半影が広い設定なので、省略できるのは主に本影で、τ による追加の節約は数 % にとどまる。
+- 注意: 当初は光源サンプル数から被覆率の下界を作る実装にしたが、サンプル比率は真の被覆率の下界にならず τ=0 でも誤差が出た。円交差面積の厳密式に置き換えて初めて保守的になった。
+
 ## L. Wavelet Transport (移流の適応時間発展)
 
 周期トーラス上の移流方程式 ∂u/∂t + v·∇u = 0 (v = (0.1, 0.05)) を半ラグランジュ + 双三次補間で T=1 まで ${L.steps} ステップ解いた。各ステップ後に大きい M 個の詳細係数だけ残す「ウェーブレット適応」と、最後にだけ圧縮する post-hoc、全係数の full を比較する。
@@ -1477,7 +1513,7 @@ ${sTable}
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す。残差比による適応規則 (θ=0.2) は 1 つの規則で両方の最良固定 k を選べる。
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では点スムーザ MG が破綻するが、線スムーザを入れると ${ivcRow("anisotropic 1:1e-3", "mg-line-haar").iterations} 反復で収束する。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
-11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
+11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。ソフトシャドウでは厳密な保守的上界により τ=0 で誤差 0、τ=0.1 で省略 ${(100 * ksRow(0.1).skippedFraction).toFixed(1)}%・誤差 ${sci(ksRow(0.1).relError)}。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。周期的リフレッシュで改善しても上限は独立レンダリングで、残差方式 (${sci(mRow(0.005, "haar", 0.05).residual)}) には届かない。時間的コヒーレンスは支持ではなく値の残差として使うべき。
 18. 時空間 3D 変換は遅い動きで全予算フレーム独立より良い (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)}) が、速い動きでは大きい予算で負ける (${f2(sRow(0.02, 4096).gain)})。時間的コヒーレンスの恩恵は動きと予算が小さい領域に集中する。

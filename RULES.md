@@ -37,7 +37,7 @@
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算, キーフレーム再初期化, 適応間隔) | 動き補償との組合せ |
 | Wavelet × Multigrid | 実験 I (2D), 実験 R (3D 異方性, 線スムーザ, セミコアーセニング, Galerkin) | 3D 変係数、ウェーブレット粗空間との統合 |
 | Wavelet Transport | 実験 L (適応時間発展と誤差蓄積) | 適応メッシュ (係数ごとの更新) の実装 |
-| Wavelet Visibility | 実験 K (保守的可視性マスク, 省略率と誤差) | 3D オクルーダ・ソフトシャドウへの拡張 |
+| Wavelet Visibility | 実験 K (ハードマスク・ソフトシャドウ上界) | 3D オクルーダ、可視性の時間変化 |
 | Wavelet × Temporal Coherence | 実験 M (支持集合の再利用・リフレッシュ), 実験 S (時空間 3D 変換) | 動き補償付き時空間変換 |
 | Wavelet GPU Kernel | 実験 P (融合 1 パス・float4・共有メモリ・マルチレベル) | 非分離カーネル、マルチレベル融合、帯域の追跡 |
 
