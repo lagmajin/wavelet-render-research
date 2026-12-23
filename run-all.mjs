@@ -12,7 +12,7 @@ import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC, runExpIOmega, runExpIContrast } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK, runExpKTime, runExpKTimeBound, runExpKTimeMargin } from "./experiments/expK_visibility.mjs";
-import { runExpKSoft, runExpKSoft3D } from "./experiments/expK2_soft_visibility.mjs";
+import { runExpKSoft, runExpKSoft3D, runExpKPairs } from "./experiments/expK2_soft_visibility.mjs";
 import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB, runExpLSchemes, runExpLLocalized } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
@@ -120,6 +120,8 @@ console.log("exp K: soft shadows ...");
 const KS = runExpKSoft();
 console.log("exp K: 3D occluders ...");
 const KS3 = runExpKSoft3D();
+console.log("exp K: tighter pair bound ...");
+const KP = runExpKPairs();
 console.log("exp K: temporal visibility ...");
 const KT = runExpKTime();
 console.log("exp K: temporal bound ...");
@@ -165,7 +167,7 @@ writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
-writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
+writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, pairBound: KP, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS, localized: LOC }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
@@ -1125,6 +1127,16 @@ const ks3Table = table(
   ["tau", "省略率", "ブロックテスト", "相対誤差"],
   KS3.rows.map((r) => [r.tau, `${(100 * r.skippedFraction).toFixed(1)}%`, r.blockTests, r.relError === 0 ? "0" : sci(r.relError)]),
 );
+const kpRow = (bound, tau) => KP.rows.find((r) => r.bound === bound && r.tau === tau);
+const kpTable = table(
+  ["tau", "最大値上界 省略率", "包除上界 省略率", "誤差 (共通)"],
+  [...new Set(KP.rows.map((r) => r.tau))].map((tau) => [
+    tau,
+    `${(100 * kpRow("max", tau).skippedFraction).toFixed(1)}%`,
+    `${(100 * kpRow("inclusion", tau).skippedFraction).toFixed(1)}%`,
+    kpRow("max", tau).relError === 0 ? "0" : sci(kpRow("max", tau).relError),
+  ]),
+);
 const ktTable = table(
   ["フレーム", "全体走査テスト", "増分更新テスト", "変更リーフ", "省略率"],
   KT.rows.map((r) => [r.frame, r.fullTests, r.incrementalTests, r.changedLeaves, `${(100 * r.skippedFraction).toFixed(1)}%`]),
@@ -1572,6 +1584,7 @@ ${ks3Table}
 - τ=0.1 で省略 ${(100 * ks3Row(0.1).skippedFraction).toFixed(1)}%、相対誤差 ${sci(ks3Row(0.1).relError)}。
 - 球が小さいため省略率は限定的だが、この上界の構成は任意個の 3D オクルーダに一般化できる。
 - 参照 V は 256 光源サンプルによる推定 (和集合面積に閉形式がないため)。
+- 2 球で包除原理によるタイトな上界 (A1 + A2 − min(A12, A1max, A2max)) も試したが、省略率は最大値上界と同一だった。省略を決める領域では 2 つの影円盤が強く重なっており A12 が min(A1, A2) 程度になるため。
 
 ### 可視性の時間変化 (動くオクルーダ)
 

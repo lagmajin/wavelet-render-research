@@ -104,6 +104,60 @@
       }
     ]
   },
+  "pairBound": {
+    "N": 128,
+    "samplesLight": 256,
+    "rows": [
+      {
+        "bound": "max",
+        "tau": 0,
+        "skippedFraction": 0.04156494140625,
+        "relError": 0
+      },
+      {
+        "bound": "max",
+        "tau": 0.01,
+        "skippedFraction": 0.04400634765625,
+        "relError": 0
+      },
+      {
+        "bound": "max",
+        "tau": 0.05,
+        "skippedFraction": 0.050048828125,
+        "relError": 0.001275765038835395
+      },
+      {
+        "bound": "max",
+        "tau": 0.1,
+        "skippedFraction": 0.055908203125,
+        "relError": 0.005676425089180974
+      },
+      {
+        "bound": "inclusion",
+        "tau": 0,
+        "skippedFraction": 0.04156494140625,
+        "relError": 0
+      },
+      {
+        "bound": "inclusion",
+        "tau": 0.01,
+        "skippedFraction": 0.04400634765625,
+        "relError": 0
+      },
+      {
+        "bound": "inclusion",
+        "tau": 0.05,
+        "skippedFraction": 0.050048828125,
+        "relError": 0.001275765038835395
+      },
+      {
+        "bound": "inclusion",
+        "tau": 0.1,
+        "skippedFraction": 0.055908203125,
+        "relError": 0.005676425089180974
+      }
+    ]
+  },
   "temporal": {
     "N": 128,
     "frames": 8,
