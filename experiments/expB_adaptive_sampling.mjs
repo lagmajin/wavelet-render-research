@@ -210,16 +210,24 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
 
   let finalLeaves = leaves;
   if (shrink > 0) {
-    // Shrink each leaf mean toward the global mean (Stein-type): trades a bit
-    // of bias for a larger variance reduction on noisy leaves.
-    let gN = 0;
-    let gS = 0;
+    // Shrink each leaf mean toward the mean of its level-2 ancestor block
+    // (a local mean at scale 1/4), trading a little bias for variance.
+    const anchor = 2;
+    const sizeA = GRID >> anchor;
+    const groups = new Map();
     for (const b of finalLeaves) {
-      gN += b.n;
-      gS += b.n * b.mean;
+      const key = `${Math.floor(b.oy / sizeA)}:${Math.floor(b.ox / sizeA)}`;
+      const cur = groups.get(key) ?? { n: 0, s: 0 };
+      cur.n += b.n;
+      cur.s += b.n * b.mean;
+      groups.set(key, cur);
     }
-    const gm = gS / gN;
-    for (const b of finalLeaves) b.shrunk = (b.n * b.mean + shrink * gm) / (b.n + shrink);
+    for (const b of finalLeaves) {
+      const key = `${Math.floor(b.oy / sizeA)}:${Math.floor(b.ox / sizeA)}`;
+      const g = groups.get(key);
+      const gm = g.s / g.n;
+      b.shrunk = (b.n * b.mean + shrink * gm) / (b.n + shrink);
+    }
   }  return { img: fillLeaves(finalLeaves), leaves: finalLeaves.length, leafList: finalLeaves, spent };
 }
 
