@@ -319,6 +319,7 @@ gpu/
   haar_gpu.cu         CUDA Haar カーネル (行・列の 2 パス)
   build.bat           nvcc + vcvars でのビルド
 julia/                Julia 移植 (実験 A–C を再実装し、Node 実装と数値一致を検証)
+backlog.md            反映を見送った項目・未解決の問い
 run-all.mjs           全実験 → results/ を生成
 run-diagnostics.mjs   検証診断 → results/diagnostics.md を生成
 ```
