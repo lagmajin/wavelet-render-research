@@ -15326,5 +15326,72 @@
         "finalResidual": 0.022100137548650388
       }
     ]
+  },
+  "contrastSweep": {
+    "N": 64,
+    "contrasts": [
+      1,
+      10,
+      100,
+      1000
+    ],
+    "rows": [
+      {
+        "contrast": 1,
+        "transfer": "bilinear",
+        "iterations": 12,
+        "converged": true,
+        "finalResidual": 3.794838708651903e-9
+      },
+      {
+        "contrast": 1,
+        "transfer": "haar",
+        "iterations": 13,
+        "converged": true,
+        "finalResidual": 3.5300786127688127e-9
+      },
+      {
+        "contrast": 10,
+        "transfer": "bilinear",
+        "iterations": 34,
+        "converged": true,
+        "finalResidual": 7.180815754600316e-9
+      },
+      {
+        "contrast": 10,
+        "transfer": "haar",
+        "iterations": 20,
+        "converged": true,
+        "finalResidual": 6.37108576272263e-9
+      },
+      {
+        "contrast": 100,
+        "transfer": "bilinear",
+        "iterations": 60,
+        "converged": true,
+        "finalResidual": 8.191477459639514e-9
+      },
+      {
+        "contrast": 100,
+        "transfer": "haar",
+        "iterations": 37,
+        "converged": true,
+        "finalResidual": 7.121259808933865e-9
+      },
+      {
+        "contrast": 1000,
+        "transfer": "bilinear",
+        "iterations": 67,
+        "converged": true,
+        "finalResidual": 8.431942762074559e-9
+      },
+      {
+        "contrast": 1000,
+        "transfer": "haar",
+        "iterations": 41,
+        "converged": true,
+        "finalResidual": 8.503811371525908e-9
+      }
+    ]
   }
 }

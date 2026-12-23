@@ -9,7 +9,7 @@ import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF, runExpFShear, runExpFAngularRank, runExpFOccluded, runExpFMultilayer } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
-import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_multigrid.mjs";
+import { runExpI, runExpIVC, runExpIOmega, runExpIContrast } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK, runExpKTime, runExpKTimeBound, runExpKTimeMargin } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft, runExpKSoft3D } from "./experiments/expK2_soft_visibility.mjs";
@@ -55,6 +55,8 @@ const I = runExpI();
 const IVC = runExpIVC();
 console.log("exp I: omega sweep ...");
 const IO = runExpIOmega();
+console.log("exp I: contrast sweep ...");
+const IC = runExpIContrast();
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
@@ -157,7 +159,7 @@ writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR, occluded: FO, multilayer: FML }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
-writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
+writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS }, null, 2));
@@ -1005,6 +1007,11 @@ const ivcTable = table(
   IVC.rows.map((r) => [r.case, r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
 );
 const ivcRow = (kase, method) => IVC.rows.find((r) => r.case === kase && r.method === method);
+const icRow = (C, transfer) => IC.rows.find((r) => r.contrast === C && r.transfer === transfer);
+const icTable = table(
+  ["コントラスト", "双一次 MG", "Haar MG"],
+  IC.contrasts.map((C) => [C, icRow(C, "bilinear").iterations, icRow(C, "haar").iterations]),
+);
 const ioRow = (transfer, omega) => IO.rows.find((r) => r.transfer === transfer && Math.abs(r.omega - omega) < 1e-9);
 const ioTable = table(
   ["ω", "双一次 MG 反復", "Haar MG 反復"],
@@ -1476,6 +1483,11 @@ ${ivcTable}
 **読み取り**:
 - 滑らかな a: CG 241 反復 → PCG-D4 54、MG 13、MGPCG 9。ウェーブレット前処理は約 4.5 倍効く。
 - 高コントラスト: CG 1155 → PCG-Haar 325 だが PCG-D4 は収束しない (3000 回で残差 5.7e-5)。D4 の広いサポートが不連続係数と相性が悪い。MG-Haar 41 は MG-bilinear 67 より良く、ウェーブレット転送の利点が見える。MGPCG 21。
+- コントラストを振ると Haar 転送の優位がはっきりする:
+
+${icTable}
+
+  C=1 では同等 (12/13) だが、C≥10 で Haar が約 1.6–1.7 倍良い。不連続係数では双一次補間が粗い格子で係数を平滑化してしまい、区分定数の Haar の方が整合するため。
 - 異方性: CG 21 が最良 (右辺が滑らかなため)。PCG は 141–156 と悪化し、MG はどちらの転送でも未収束 (100 回)。点スムーザ・等方的前処理は異方性に効かないという古典的結果と一致する。MGPCG 47 が辛うじて収束。
 - 線スムーザ (x 方向の厳密解) を入れると異方性の MG は 100 回未収束から **2 回収束**に変わる (両転送)。高コントラストでも ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations}→${ivcRow("high contrast 1000:1", "mg-line-bilinear").iterations} (双一次)、${ivcRow("high contrast 1000:1", "mg-haar").iterations}→${ivcRow("high contrast 1000:1", "mg-line-haar").iterations} (Haar) と改善する。点スムーザの限界が異方性の原因だったことが確定した。
 

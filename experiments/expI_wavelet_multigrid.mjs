@@ -653,3 +653,27 @@ export function runExpIVC({ N = 64, tol = 1e-8, maxIter = 3000 } = {}) {
   }
   return { N, tol, rows };
 }
+
+// Contrast sweep: how the Haar-transfer V-cycle compares with the bilinear
+// one as the checkerboard coefficient contrast grows.
+export function runExpIContrast({ N = 64, contrasts = [1, 10, 100, 1000], tol = 1e-8, maxIter = 100 } = {}) {
+  const uStar = exactSolution(N);
+  const rows = [];
+  for (const C of contrasts) {
+    const aFn = (x, y) => ((Math.floor(x * 4) + Math.floor(y * 4)) & 1 ? C : 1);
+    const { data } = buildLevels(N, aFn, 1);
+    const f = new Float64Array(N * N);
+    applyAVC(uStar, N, f, data[0].ax, data[0].ay);
+    for (const transfer of ["bilinear", "haar"]) {
+      const res = mgVC(N, f, data, { tol, maxIter, transfer });
+      rows.push({
+        contrast: C,
+        transfer,
+        iterations: res.iterations,
+        converged: res.converged,
+        finalResidual: res.history[res.history.length - 1],
+      });
+    }
+  }
+  return { N, contrasts, rows };
+}
