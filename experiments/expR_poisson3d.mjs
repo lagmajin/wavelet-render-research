@@ -660,3 +660,81 @@ export function runExpRSemi({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
   }
   return { N, tol, rows };
 }
+
+// ---------------------------------------------------------------------------
+// Galerkin semicoarsening: the coarse operator is A_c = R A P instead of a
+// rediscretization with a factor-4 residual scaling, so the un-coarsened x
+// direction is scaled correctly.
+
+function makeGalerkinChain(dims0, ax, ay, az) {
+  const dims = [];
+  let [nk, nr, nc] = dims0;
+  for (;;) {
+    dims.push([nk, nr, nc]);
+    if (nr <= 4) break;
+    nk >>= 1;
+    nr >>= 1;
+  }
+  const apply = (level, u) => {
+    if (level === 0) return applyADims(u, dims[0][0], dims[0][1], dims[0][2], new Float64Array(u.length), ax, ay, az);
+    const [fk, fr, fc] = dims[level - 1];
+    const P = prolongYZ(u, fk, fr, fc);
+    const AP = apply(level - 1, P);
+    return restrictYZ(AP, fk, fr, fc);
+  };
+  return { dims, apply, ax, ay, az };
+}
+
+function smoothGalerkin(u, f, level, chain, nu, omega = 2 / 3) {
+  const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
+  for (let it = 0; it < nu; it++) {
+    const Au = chain.apply(level, u);
+    for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - Au[i]) / diag);
+  }
+}
+
+function vcycleGalerkin(u, f, level, chain, opts) {
+  const [nk, nr, nc] = chain.dims[level];
+  const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
+  if (nr <= 4) {
+    for (let it = 0; it < 60; it++) {
+      const Au = chain.apply(level, u);
+      for (let i = 0; i < u.length; i++) u[i] += (2 / 3) * ((f[i] - Au[i]) / diag);
+    }
+    return;
+  }
+  smoothGalerkin(u, f, level, chain, opts.nu1);
+  const Au = chain.apply(level, u);
+  const r = new Float64Array(u.length);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - Au[i];
+  const rc = restrictYZ(r, nk, nr, nc);
+  const ec = new Float64Array(rc.length);
+  vcycleGalerkin(ec, rc, level + 1, chain, opts);
+  const e = prolongYZ(ec, nk, nr, nc);
+  for (let i = 0; i < u.length; i++) u[i] += e[i];
+  smoothGalerkin(u, f, level, chain, opts.nu2);
+}
+
+export function runExpRSemiGalerkin({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
+  const uStar = exactSolution3(N);
+  const cases = [
+    { name: "strong y,z (1e-3:1:1)", ax: 1e-3, ay: 1, az: 1 },
+    { name: "isotropic", ax: 1, ay: 1, az: 1 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
+    const chain = makeGalerkinChain([N, N, N], kase.ax, kase.ay, kase.az);
+    const u = new Float64Array(N * N * N);
+    for (let it = 1; it <= maxIter; it++) {
+      vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2 });
+      const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
+      if (res < tol) {
+        rows.push({ case: kase.name, iterations: it, converged: true, finalResidual: res });
+        break;
+      }
+      if (it === maxIter) rows.push({ case: kase.name, iterations: it, converged: false, finalResidual: res });
+    }
+  }
+  return { N, tol, rows };
+}

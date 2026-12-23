@@ -18,7 +18,7 @@ import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
-import { runExpR, runExpRLine, runExpRSemi } from "./experiments/expR_poisson3d.mjs";
+import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin } from "./experiments/expR_poisson3d.mjs";
 import { runExpS } from "./experiments/expS_spatiotemporal.mjs";
 
 const OUT = "results";
@@ -57,6 +57,8 @@ const R = runExpR();
 const RLine = runExpRLine();
 console.log("exp R: semicoarsening ...");
 const RSemi = runExpRSemi();
+console.log("exp R: Galerkin semicoarsening ...");
+const RSemiG = runExpRSemiGalerkin();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
@@ -113,7 +115,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
-writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi }, null, 2));
+writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify(Sres, null, 2));
 
 // ---------------------------------------------------------------- figures
@@ -924,13 +926,13 @@ const ivcTable = table(
 );
 const ivcRow = (kase, method) => IVC.rows.find((r) => r.case === kase && r.method === method);
 const rSemiRow = (kase) => RSemi.rows.find((r) => r.case === kase);
+const rGalRow = (kase) => RSemiG.rows.find((r) => r.case === kase);
 const rSemiTable = table(
-  ["係数場", "セミコアーセニング反復", "収束", "最終残差"],
+  ["係数場", "再離散化 + 4 倍スケーリング", "Galerkin (A_c = R A P)"],
   [...new Set(RSemi.rows.map((r) => r.case))].map((kase) => [
     kase,
-    rSemiRow(kase).iterations,
-    rSemiRow(kase).converged ? "yes" : "no",
-    sci(rSemiRow(kase).finalResidual),
+    `${rSemiRow(kase).iterations} (${rSemiRow(kase).converged ? "収束" : "未収束"})`,
+    `${rGalRow(kase).iterations} (${rGalRow(kase).converged ? "収束" : "未収束"})`,
   ]),
 );
 const rTable = table(
@@ -1448,8 +1450,9 @@ y,z だけを粗くし x を全解像度のまま残す V サイクルを実装�
 ${rSemiTable}
 
 **読み取り**:
-- y,z 強異方性は ${rSemiRow("strong y,z (1e-3:1:1)").iterations} サイクルで収束する。線スムーザだけでは届かなかった壁を粗空間の側から突破した。
-- 等方では発散する (残差 ${sci(rSemiRow("isotropic").finalResidual)})。粗くしない x 方向にも 4 倍の残差スケーリングを適用してしまうためで、セミコアーセニングが異方性に特化した手法であることが分かる。Galerkin 粗作用素にすれば原理的に直るが、それは次の一手。
+- 再離散化 + 4 倍スケーリング: y,z 強異方性は ${rSemiRow("strong y,z (1e-3:1:1)").iterations} サイクルで収束する (線スムーザだけでは届かなかった壁を粗空間の側から突破) が、等方は発散する (残差 ${sci(rSemiRow("isotropic").finalResidual)})。粗くしない x 方向にも 4 倍補正が効くため。
+- Galerkin 粗作用素 (A_c = R A P) にすると両方が収束する (y,z: ${rGalRow("strong y,z (1e-3:1:1)").iterations}、等方: ${rGalRow("isotropic").iterations})。x 方向のスケーリングが正しくなった。
+- ただし Galerkin は反復数が増える (y,z: ${rSemiRow("strong y,z (1e-3:1:1)").iterations} → ${rGalRow("strong y,z (1e-3:1:1)").iterations}、等方は標準 MG の 17 より遅い)。安定性と速度のトレードオフがあり、ケースに応じた使い分けが必要。
 
 ## S. Wavelet × Temporal Coherence: 時空間 3D 変換
 
