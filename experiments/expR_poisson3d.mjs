@@ -1375,3 +1375,103 @@ function applyAVCDims(u, Nk, Nr, Nc, out, ax, ay, az) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Wavelet-coarse-space preconditioner for the 3D variable-coefficient operator:
+// one V-cycle in the Haar coefficient space with Galerkin blocks, used inside
+// conjugate gradients.
+
+export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 120, nu = 2, omega = 2 / 3 } = {}) {
+  const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
+  const base = faceFields3(N, aFn);
+  const ax0 = base.ax;
+  const ay0 = base.ay;
+  const az0 = Float64Array.from(base.az, (v) => v * 1e-2); // strong x
+  const uStar = exactSolution3(N);
+  const f = applyA3Var(uStar, N, new Float64Array(N * N * N), ax0, ay0, az0);
+  const dims = [N, N, N];
+  const Ahat = (v) => mwtND(applyA3Var(imwtND(v, dims, HAAR.h), N, new Float64Array(v.length), ax0, ay0, az0), dims, HAAR.h);
+  const fHat = mwtND(f, dims, HAAR.h);
+
+  const faces = [{ ax: ax0, ay: ay0, az: az0 }];
+  for (let n = N; n > 4; n >>= 1) {
+    const cur = faces[faces.length - 1];
+    faces.push(coarsenFaces3(cur.ax, cur.ay, cur.az, n));
+  }
+  const diags = faces.map((F, l) => diagA3Var(N >> l, F.ax, F.ay, F.az));
+
+  const applyLevel = (level, v) => {
+    const M = N >> level;
+    const full = new Float64Array(N * N * N);
+    for (let k = 0; k < M; k++) for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) full[(k * N + r) * N + c] = v[(k * M + r) * M + c];
+    const res = Ahat(full);
+    const out = new Float64Array(M * M * M);
+    for (let k = 0; k < M; k++) for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) out[(k * M + r) * M + c] = res[(k * N + r) * N + c];
+    return out;
+  };
+
+  const vc = (u, rhs, level) => {
+    const M = N >> level;
+    const n = M * M * M;
+    const dg = diags[level];
+    if (M <= 4) {
+      for (let q = 0; q < 60; q++) {
+        const Au = applyLevel(level, u);
+        for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au[i]) / dg[i]);
+      }
+      return;
+    }
+    for (let q = 0; q < nu; q++) {
+      const Au = applyLevel(level, u);
+      for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au[i]) / dg[i]);
+    }
+    const Au = applyLevel(level, u);
+    const half = M >> 1;
+    const rc = new Float64Array(half * half * half);
+    for (let k = 0; k < half; k++) for (let r = 0; r < half; r++) for (let c = 0; c < half; c++) rc[(k * half + r) * half + c] = rhs[(k * M + r) * M + c] - Au[(k * M + r) * M + c];
+    const ec = new Float64Array(half * half * half);
+    vc(ec, rc, level + 1);
+    for (let k = 0; k < half; k++) for (let r = 0; r < half; r++) for (let c = 0; c < half; c++) u[(k * M + r) * M + c] += ec[(k * half + r) * half + c];
+    for (let q = 0; q < nu; q++) {
+      const Au2 = applyLevel(level, u);
+      for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au2[i]) / dg[i]);
+    }
+  };
+
+  const precond = (r) => {
+    const u = new Float64Array(N * N * N);
+    vc(u, r, 0);
+    return u;
+  };
+
+  const solve = (usePrecond) => {
+    const n = N * N * N;
+    const x = new Float64Array(n);
+    const r = Float64Array.from(fHat);
+    const z = usePrecond ? precond(r) : Float64Array.from(r);
+    const p = Float64Array.from(z);
+    const Ap = new Float64Array(n);
+    let rz = dot(r, z);
+    const nf = norm(fHat);
+    for (let it = 1; it <= maxIter; it++) {
+      Ap.set(Ahat(p));
+      const alpha = rz / dot(p, Ap);
+      for (let i = 0; i < n; i++) {
+        x[i] += alpha * p[i];
+        r[i] -= alpha * Ap[i];
+      }
+      const rel = norm(r) / nf;
+      if (rel < tol) return { iterations: it, converged: true, finalResidual: rel };
+      const zNew = usePrecond ? precond(r) : Float64Array.from(r);
+      const rzNew = dot(r, zNew);
+      const beta = rzNew / rz;
+      rz = rzNew;
+      for (let i = 0; i < n; i++) p[i] = zNew[i] + beta * p[i];
+    }
+    return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
+  };
+
+  const cg = solve(false);
+  const pcg = solve(true);
+  return { N, rows: [{ method: "cg", ...cg }, { method: "wmg-pcg", ...pcg }] };
+}
