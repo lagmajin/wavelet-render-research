@@ -654,6 +654,86 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
       lookahead.push({ leaves: laLeaves.length, mse: laMse });
     }
 
+    // Local DP over sibling groups: at each step, for every group of four
+    // sibling leaves, evaluate all 16 split subsets exactly on the group risk
+    // and apply the best group move.
+    // Start one level down so sibling groups exist.
+    const ldpLeaves = [];
+    for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) ldpLeaves.push({ l: 1, i: dr * 2 + dc });
+    let ldpMse = 0;
+    for (const lf of ldpLeaves) ldpMse += weight(1) * var2(1, lf.i);
+    const localDp = [{ leaves: 1, mse: weight(0) * var2(0, 0) }, { leaves: 4, mse: ldpMse }];
+    while (ldpLeaves.length > 0) {
+      const groups = new Map();
+      ldpLeaves.forEach((lf, j) => {
+        if (lf.l === 0) return;
+        const M = stats[lf.l].M;
+        const r = Math.floor(lf.i / M);
+        const c = lf.i % M;
+        const key = `${lf.l - 1}:${Math.floor(r / 2)}:${Math.floor(c / 2)}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(j);
+      });
+      let bestGain = 0;
+      let bestGroup = null;
+      let bestSubset = 0;
+      for (const idxs of groups.values()) {
+        if (idxs.length !== 4) continue;
+        const lf0 = ldpLeaves[idxs[0]];
+        const l = lf0.l;
+        const M2 = stats[l].M * 2;
+        const childOf = (i) => {
+          const r = Math.floor(i / stats[l].M);
+          const c = i % stats[l].M;
+          const out = [];
+          for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) out.push((2 * r + dr) * M2 + 2 * c + dc);
+          return out;
+        };
+        const base = idxs.reduce((s, j) => s + weight(l) * var2(l, ldpLeaves[j].i), 0);
+        for (let mask = 1; mask < 16; mask++) {
+          let valid = true;
+          for (let b = 0; b < 4; b++) if ((mask & (1 << b)) && ldpLeaves[idxs[b]].l >= levels) valid = false;
+          if (!valid) continue;
+          let after = 0;
+          for (let b = 0; b < 4; b++) {
+            const lf = ldpLeaves[idxs[b]];
+            if (mask & (1 << b)) {
+              for (const ci of childOf(lf.i)) after += weight(l + 1) * var2(l + 1, ci);
+            } else {
+              after += weight(l) * var2(l, lf.i);
+            }
+          }
+          const gain = base - after;
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestGroup = idxs;
+            bestSubset = mask;
+          }
+        }
+      }
+      if (!bestGroup) break;
+      const l = ldpLeaves[bestGroup[0]].l;
+      const M2 = stats[l].M * 2;
+      const remove = new Set();
+      const push = [];
+      for (let b = 0; b < 4; b++) {
+        if (!(bestSubset & (1 << b))) continue;
+        const lf = ldpLeaves[bestGroup[b]];
+        const r = Math.floor(lf.i / stats[l].M);
+        const c = lf.i % stats[l].M;
+        remove.add(bestGroup[b]);
+        for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) push.push({ l: l + 1, i: (2 * r + dr) * M2 + 2 * c + dc });
+      }
+      const kept = [];
+      ldpLeaves.forEach((lf, j) => {
+        if (!remove.has(j)) kept.push(lf);
+      });
+      ldpLeaves.length = 0;
+      ldpLeaves.push(...kept, ...push);
+      ldpMse -= bestGain;
+      localDp.push({ leaves: ldpLeaves.length, mse: ldpMse });
+    }
+
     // Exact DP for each lambda.
     const dpPoints = [];
     for (const lambda of lambdas) {
@@ -700,7 +780,7 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
       walk(0, 0, 0);
       dpPoints.push({ lambda, leaves, mse });
     }
-    out.push({ field: fname, greedy, lookahead, dp: dpPoints });
+    out.push({ field: fname, greedy, lookahead, localDp, dp: dpPoints });
   }
   return { N, levels, lambdas, rows: out };
 }
