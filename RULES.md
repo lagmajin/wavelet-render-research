@@ -11,7 +11,7 @@
 | S | Wavelet Residual Rendering | 差分だけを再計算 | 部分 (実験 H) |
 | S | Wavelet × Monte Carlo | サンプル数の削減 | 部分 (実験 B, C) |
 | S | Wavelet × Multigrid | 流体圧力計算の高速化 | 部分 (実験 I) |
-| A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F, N) |
+| A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F, N, W) |
 | A | Wavelet Transport | 移流計算の省略 | 部分 (実験 L) |
 | A | Wavelet Visibility | 不可視領域の計算省略 | 部分 (実験 K) |
 | A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 部分 (実験 M) |

@@ -1,0 +1,117 @@
+{
+  "N": 128,
+  "rows": [
+    {
+      "field": "scene",
+      "tau": 0.01,
+      "kept": 911,
+      "bestBasisError2": 12.376315681249071,
+      "standardError2": 3.3035928073337493,
+      "gain": 0.26692861530179846
+    },
+    {
+      "field": "scene",
+      "tau": 0.003,
+      "kept": 1241,
+      "bestBasisError2": 5.140752150692985,
+      "standardError2": 1.4863820983136902,
+      "gain": 0.2891370863139789
+    },
+    {
+      "field": "scene",
+      "tau": 0.001,
+      "kept": 1691,
+      "bestBasisError2": 2.2855947969764023,
+      "standardError2": 0.6250208389198378,
+      "gain": 0.2734609125583737
+    },
+    {
+      "field": "scene",
+      "tau": 0.0003,
+      "kept": 2408,
+      "bestBasisError2": 0.879610474188926,
+      "standardError2": 0.18953138339649142,
+      "gain": 0.2154719491843877
+    },
+    {
+      "field": "scene",
+      "tau": 0.0001,
+      "kept": 3135,
+      "bestBasisError2": 0.35591310391168324,
+      "standardError2": 0.07809153708154729,
+      "gain": 0.2194118064866896
+    },
+    {
+      "field": "scene",
+      "tau": 0.00003,
+      "kept": 3608,
+      "bestBasisError2": 0.12294003482143417,
+      "standardError2": 0.05155132665830334,
+      "gain": 0.41932090496948143
+    },
+    {
+      "field": "scene",
+      "tau": 0.00001,
+      "kept": 4149,
+      "bestBasisError2": 0.04664759700591863,
+      "standardError2": 0.03137008269548787,
+      "gain": 0.6724908614586865
+    },
+    {
+      "field": "smooth",
+      "tau": 0.01,
+      "kept": 241,
+      "bestBasisError2": 3.750175127437828,
+      "standardError2": 2.864570163985811,
+      "gain": 0.7638497047851004
+    },
+    {
+      "field": "smooth",
+      "tau": 0.003,
+      "kept": 366,
+      "bestBasisError2": 1.7088333389846089,
+      "standardError2": 1.7775276982409256,
+      "gain": 1.0401995663878696
+    },
+    {
+      "field": "smooth",
+      "tau": 0.001,
+      "kept": 581,
+      "bestBasisError2": 0.809649466850905,
+      "standardError2": 1.02003044750777,
+      "gain": 1.2598420542103637
+    },
+    {
+      "field": "smooth",
+      "tau": 0.0003,
+      "kept": 848,
+      "bestBasisError2": 0.3441853928726487,
+      "standardError2": 0.6487205177302102,
+      "gain": 1.8847996782078487
+    },
+    {
+      "field": "smooth",
+      "tau": 0.0001,
+      "kept": 1132,
+      "bestBasisError2": 0.15407186000942702,
+      "standardError2": 0.4396386099660683,
+      "gain": 2.8534646751143824
+    },
+    {
+      "field": "smooth",
+      "tau": 0.00003,
+      "kept": 1585,
+      "bestBasisError2": 0.06218958478902377,
+      "standardError2": 0.2709841381167879,
+      "gain": 4.357387801126075
+    },
+    {
+      "field": "smooth",
+      "tau": 0.00001,
+      "kept": 2087,
+      "bestBasisError2": 0.026536383715188253,
+      "standardError2": 0.16847310615382582,
+      "gain": 6.348759045770026
+    }
+  ]
+}

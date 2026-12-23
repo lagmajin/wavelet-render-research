@@ -1239,11 +1239,39 @@
         "finalResidual": 6.445147891642748e-9
       },
       {
+        "case": "strong y,z (1e-3:1:1)",
+        "method": "cg",
+        "iterations": 3,
+        "converged": true,
+        "finalResidual": 2.1798610220394627e-10
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "method": "pcg (y,z semicoarsening)",
+        "iterations": 6,
+        "converged": true,
+        "finalResidual": 7.56377733675964e-9
+      },
+      {
         "case": "isotropic",
         "method": "semicoarsening",
         "iterations": 60,
         "converged": false,
         "finalResidual": 4.652492601053631e+77
+      },
+      {
+        "case": "isotropic",
+        "method": "cg",
+        "iterations": 3,
+        "converged": true,
+        "finalResidual": 1.3130644994053863e-10
+      },
+      {
+        "case": "isotropic",
+        "method": "pcg (y,z semicoarsening)",
+        "iterations": 16,
+        "converged": true,
+        "finalResidual": 1.033560880664893e-9
       }
     ]
   },
@@ -1420,11 +1448,11 @@
       "strong": "x",
       "iterations": 11,
       "converged": true,
-      "finalResidual": 4.502374308195762e-9,
+      "finalResidual": 4.502374343036527e-9,
       "mg": {
         "iterations": 11,
         "converged": true,
-        "finalResidual": 4.502374308195762e-9
+        "finalResidual": 4.502374343036527e-9
       },
       "cg": {
         "iterations": 200,
@@ -1434,7 +1462,7 @@
       "pcg": {
         "iterations": 8,
         "converged": true,
-        "finalResidual": 4.536327755608729e-9
+        "finalResidual": 4.536327755844945e-9
       }
     },
     {
@@ -1442,11 +1470,11 @@
       "strong": "yz",
       "iterations": 60,
       "converged": false,
-      "finalResidual": 0.0006015171504901035,
+      "finalResidual": 0.0006015171504901118,
       "mg": {
         "iterations": 60,
         "converged": false,
-        "finalResidual": 0.0006015171504901035
+        "finalResidual": 0.0006015171504901118
       },
       "cg": {
         "iterations": 167,
@@ -1456,7 +1484,7 @@
       "pcg": {
         "iterations": 56,
         "converged": true,
-        "finalResidual": 6.328246891479826e-9
+        "finalResidual": 6.328246891605357e-9
       }
     }
   ]

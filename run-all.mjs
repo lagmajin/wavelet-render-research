@@ -23,6 +23,7 @@ import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGale
 import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiments/expS_spatiotemporal.mjs";
 import { runExpT, runExpTExact } from "./experiments/expT_semicoarsening_2d.mjs";
 import { runExpU } from "./experiments/expU_volumetric_visibility.mjs";
+import { runExpW } from "./experiments/expW_packet_best_basis.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -77,6 +78,8 @@ console.log("exp R: 3D Poisson ...");
 const R = runExpR();
 console.log("exp U: volumetric visibility ...");
 const U = runExpU();
+console.log("exp W: packet best basis ...");
+const W = runExpW();
 const UA = runExpU({ mode: "adaptive" });
 const RLine = runExpRLine();
 console.log("exp R: semicoarsening ...");
@@ -194,6 +197,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
+writeFileSync(`${OUT}/expW.json`, JSON.stringify(W, null, 2));
 writeFileSync(`${OUT}/expU.json`, JSON.stringify({ fixed: U, adaptive: UA }, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY, variableCoefficient: RVC, semicoarseningX: RVCX }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
@@ -1285,6 +1289,10 @@ const oTable = table(
 );
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
+const wTable = table(
+  ["場", "tau", "保持係数", "最良基底 誤差^2", "標準基底 誤差^2", "gain"],
+  W.rows.map((r) => [r.field, r.tau.toExponential(0), r.kept, sci(r.bestBasisError2), sci(r.standardError2), f2(r.gain)]),
+);
 const uTable = table(
   ["z 積分", "tau", "省略率", "ブロック評価", "sigma 評価", "相対誤差"],
   [U, UA].flatMap((res) =>
@@ -2005,6 +2013,17 @@ ${uTable}
 - 誤差は上界どおり τ 程度に収まる (τ=0.5、面積 25% で理論上限 0.25 に対し実測 ${f2(U.rows[3].relError)})。
 - 密度の下限は空領域で 0 になるため、塊の少ない場では上界が弱く、省略できるのは本当に不透明な領域に限られる。ブロック評価数も ${U.rows[0].blockEvals} → ${U.rows[3].blockEvals} と控えめ。
 - z 方向を適応分割 (密度が非零の区間だけ細分化、maxDepth 8) すると省略率は τ=0.3 で ${(100 * U.rows[2].skippedFraction).toFixed(1)}% → ${(100 * UA.rows[2].skippedFraction).toFixed(1)}%、τ=0.5 で ${(100 * U.rows[3].skippedFraction).toFixed(1)}% → ${(100 * UA.rows[3].skippedFraction).toFixed(1)}% とわずかに改善するだけだが、sigma 評価は ${(UA.rows[3].sigmaEvals / U.rows[3].sigmaEvals).toFixed(1)} 倍に増える。固定スライスで既に上界はほぼ飽和している。
+
+## W. ウェーブレットパケットの最良基底
+
+各ノードで「自分の係数を残す」か「4 つの子に展開する」かを、コスト Σ min(c², τ) の事後順 DP で選ぶ。τ を掃引して RD 曲線を描き、同じ保持係数数での標準多重解像度 Haar の M 項近似と比較した。
+
+${wTable}
+
+**読み取り**:
+- smooth では最良基底が大きく勝つ (保持 2087 で gain 6.35)。周波数局在が効く滑らかな場では、適応基底が標準 dyadic 基底より優れる。
+- scene では逆に標準基底が 2〜5 倍良い (gain 0.22–0.67)。エッジは dyadic 基底に向いており、パケットの自由度がむしろ悪化させる。
+- 含意: 最良基底は場の種類に依存する選択で万能ではない。滑らかな場には有効、エッジ主体には標準基底が良い。
 
 ## まとめ
 
