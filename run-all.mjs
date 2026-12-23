@@ -13,6 +13,7 @@ import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpL } from "./experiments/expL_transport.mjs";
+import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -43,6 +44,8 @@ console.log("exp K: visibility ...");
 const K = runExpK();
 console.log("exp L: wavelet transport ...");
 const L = runExpL();
+console.log("exp M: temporal coherence ...");
+const M = runExpM();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -57,6 +60,7 @@ writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
+writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -435,6 +439,39 @@ writeFileSync(
   );
 }
 
+// Experiment M: temporal coherence of the coefficient support.
+for (const v of [0.005, 0.02]) {
+  const seriesM = [];
+  for (const bank of ["haar", "d4"]) {
+    const rowsM = M.rows.filter((r) => r.velocity === v && r.bank === bank);
+    for (const [key, color] of [
+      ["independent", "#2563eb"],
+      ["mask", "#dc2626"],
+      ["residual", "#16a34a"],
+    ]) {
+      seriesM.push({
+        name: `${key} / ${bank}`,
+        points: rowsM.map((r) => [r.fraction, r[key]]),
+        color,
+        dash: bank === "d4" ? "6 4" : "",
+      });
+    }
+  }
+  writeFileSync(
+    `${OUT}/figM_temporal_v${String(v).replace(".", "")}.svg`,
+    lineChart({
+      title: `M: coefficient reuse -- pan speed ${v}/frame`,
+      xLabel: "fraction of coefficients kept",
+      yLabel: "mean relative L2 error",
+      logX: true,
+      logY: true,
+      series: seriesM,
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -615,6 +652,12 @@ const lTable = table(
   L.rows
     .filter((r) => [0.01, 0.05, 0.1, 0.25, 1].includes(r.fraction))
     .map((r) => [r.bank, r.fraction, r.keptCoefficients, sci(r.adaptiveError), sci(r.posthocError), f2(r.adaptiveError / r.posthocError)]),
+);
+
+const mRow = (velocity, bank, p) => M.rows.find((r) => r.velocity === velocity && r.bank === bank && r.fraction === p);
+const mTable = table(
+  ["pan/frame", "基底", "fraction", "Jaccard", "新規率", "independent", "mask", "residual"],
+  M.rows.map((r) => [r.velocity, r.bank, r.fraction, f3(r.jaccard), f3(r.newFraction), sci(r.independent), sci(r.mask), sci(r.residual)]),
 );
 
 const sceneB = B.find((b) => b.field === "scene");
@@ -834,6 +877,18 @@ ${lTable}
 - 1% では適応は full の約 ${f2(lRow("haar", 0.01).adaptiveError / lRow("haar", 1).adaptiveError)} 倍 (Haar)。
 - 含意: 「フレームの圧縮性」と「時間発展中の剪定誤差の蓄積」は別の量として評価する必要がある。
 
+## M. Wavelet × Temporal Coherence
+
+8 フレームのパン映像で、有意係数集合 S_t (上位 M 個) の時間安定性と、集合を再利用したときの誤差を測った。同じ M で independent (毎フレーム M 項近似)、mask (S_{t−1} の値を再利用し、新規有意係数だけ再計算)、residual (実験 H の残差方式) を比較する。
+
+${mTable}
+
+**読み取り**:
+- 支持集合の重なり (Jaccard) は遅い動きで ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)}、速い動きで ${f3(mRow(0.02, "haar", 0.02).jaccard)}–${f3(mRow(0.02, "haar", 0.25).jaccard)} (Haar)。新規係数率 = 実際に再計算が必要な割合は遅い動きで ${f3(mRow(0.005, "haar", 0.25).newFraction)}–${f3(mRow(0.005, "haar", 0.02).newFraction)}、速い動きで ${f3(mRow(0.02, "haar", 0.25).newFraction)}–${f3(mRow(0.02, "haar", 0.02).newFraction)}。
+- しかしマスク再利用は独立レンダリングより大幅に悪い (5%, 遅い動き: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。支持が安定でも係数の値はドリフトし、古い値を保持すると誤差が蓄積する。
+- 残差再利用は遅い動きで独立より良い (5%: ${sci(mRow(0.005, "haar", 0.05).residual)} vs ${sci(mRow(0.005, "haar", 0.05).independent)}) が、速い動きの小予算では負ける (2%: ${sci(mRow(0.02, "haar", 0.02).residual)} vs ${sci(mRow(0.02, "haar", 0.02).independent)})。
+- 結論: 時間的コヒーレンスは「どの係数を残すか (支持)」ではなく「値をどう更新するか (残差)」として使うべき。支持集合の安定性は値の安定性を意味しない。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -848,6 +903,7 @@ ${lTable}
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
+13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
 
 ## 限界と今後
 

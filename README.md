@@ -135,6 +135,16 @@ D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多�
 - D4 の方が時間発展中の剪定に強い (5%: 0.193 vs 0.243)
 - 含意: フレームの圧縮性と誤差蓄積は別の量として評価する必要がある
 
+## 実験 M: Wavelet × Temporal Coherence
+
+8 フレームのパン映像で有意係数集合の時間安定性を測定:
+
+- 支持集合の Jaccard 重なり: 遅い動き 0.47–0.84、速い動き 0.17–0.65
+- 新規係数率 (実際に再計算が必要な割合): 遅い動き 8.7–36%、速い動き 21–71%
+- しかし支持を再利用して古い値を保持すると、独立レンダリングより大幅に悪化 (5%: 0.125 vs 0.047)
+- 残差の再利用 (実験 H) は遅い動きで 0.016 と最良
+- 結論: 時間的コヒーレンスは「支持集合」ではなく「値の残差」として使うべき
+
 ## 構成
 
 ```
@@ -159,6 +169,7 @@ experiments/
   expJ_weighted_integral.mjs
   expK_visibility.mjs
   expL_transport.mjs
+  expM_temporal_coherence.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定

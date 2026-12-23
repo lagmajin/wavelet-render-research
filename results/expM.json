@@ -1,0 +1,189 @@
+{
+  "N": 128,
+  "levels": 6,
+  "frames": 8,
+  "fractions": [
+    0.02,
+    0.05,
+    0.1,
+    0.25
+  ],
+  "rows": [
+    {
+      "velocity": 0.005,
+      "bank": "haar",
+      "fraction": 0.02,
+      "keptCoefficients": 332,
+      "jaccard": 0.47114354583783963,
+      "newFraction": 0.36019163763066203,
+      "independent": 0.11552465900268014,
+      "mask": 0.13957439592816026,
+      "residual": 0.05934739571755897
+    },
+    {
+      "velocity": 0.005,
+      "bank": "haar",
+      "fraction": 0.05,
+      "keptCoefficients": 823,
+      "jaccard": 0.5621018508386061,
+      "newFraction": 0.2808302808302808,
+      "independent": 0.0465724745747506,
+      "mask": 0.124851454970236,
+      "residual": 0.01611941296832355
+    },
+    {
+      "velocity": 0.005,
+      "bank": "haar",
+      "fraction": 0.1,
+      "keptCoefficients": 1642,
+      "jaccard": 0.6566014913208598,
+      "newFraction": 0.20739577882435026,
+      "independent": 0.018313927341595725,
+      "mask": 0.1437809142645513,
+      "residual": 0.003921082321099984
+    },
+    {
+      "velocity": 0.005,
+      "bank": "haar",
+      "fraction": 0.25,
+      "keptCoefficients": 4099,
+      "jaccard": 0.8402603338919477,
+      "newFraction": 0.08683062968777255,
+      "independent": 0.003876877953578316,
+      "mask": 0.19587786440616778,
+      "residual": 0.00030792799187340816
+    },
+    {
+      "velocity": 0.005,
+      "bank": "d4",
+      "fraction": 0.02,
+      "keptCoefficients": 332,
+      "jaccard": 0.5119956640758676,
+      "newFraction": 0.3236062717770035,
+      "independent": 0.12625607241328615,
+      "mask": 0.15149070392035416,
+      "residual": 0.07460199952848999
+    },
+    {
+      "velocity": 0.005,
+      "bank": "d4",
+      "fraction": 0.05,
+      "keptCoefficients": 823,
+      "jaccard": 0.5641209222556365,
+      "newFraction": 0.2796092796092796,
+      "independent": 0.06596277638250132,
+      "mask": 0.17004370598556076,
+      "residual": 0.03428199593561285
+    },
+    {
+      "velocity": 0.005,
+      "bank": "d4",
+      "fraction": 0.1,
+      "keptCoefficients": 1642,
+      "jaccard": 0.6727830789183741,
+      "newFraction": 0.1958834815977673,
+      "independent": 0.027485142399859257,
+      "mask": 0.20744099022630463,
+      "residual": 0.010375366522282827
+    },
+    {
+      "velocity": 0.005,
+      "bank": "d4",
+      "fraction": 0.25,
+      "keptCoefficients": 4099,
+      "jaccard": 0.8325730118051707,
+      "newFraction": 0.09140066282923427,
+      "independent": 0.0013127094075422365,
+      "mask": 0.23976325646376642,
+      "residual": 0.00030505491075881843
+    },
+    {
+      "velocity": 0.02,
+      "bank": "haar",
+      "fraction": 0.02,
+      "keptCoefficients": 332,
+      "jaccard": 0.1705900775060696,
+      "newFraction": 0.7086236933797909,
+      "independent": 0.1186963916572308,
+      "mask": 0.1900847372850835,
+      "residual": 0.17077393354081258
+    },
+    {
+      "velocity": 0.02,
+      "bank": "haar",
+      "fraction": 0.05,
+      "keptCoefficients": 823,
+      "jaccard": 0.2815648918339711,
+      "newFraction": 0.560788417931275,
+      "independent": 0.04822051041138084,
+      "mask": 0.20744462616998588,
+      "residual": 0.06901594264264532
+    },
+    {
+      "velocity": 0.02,
+      "bank": "haar",
+      "fraction": 0.1,
+      "keptCoefficients": 1642,
+      "jaccard": 0.38594168857498995,
+      "newFraction": 0.4431362288505146,
+      "independent": 0.018953739842240674,
+      "mask": 0.23350799487655244,
+      "residual": 0.021902188046384517
+    },
+    {
+      "velocity": 0.02,
+      "bank": "haar",
+      "fraction": 0.25,
+      "keptCoefficients": 4099,
+      "jaccard": 0.6480944811723871,
+      "newFraction": 0.2135705564276993,
+      "independent": 0.003956875464505139,
+      "mask": 0.2877253702549001,
+      "residual": 0.001603100790554104
+    },
+    {
+      "velocity": 0.02,
+      "bank": "d4",
+      "fraction": 0.02,
+      "keptCoefficients": 332,
+      "jaccard": 0.23855594045275033,
+      "newFraction": 0.6154181184668989,
+      "independent": 0.12734103036390632,
+      "mask": 0.21746440203872347,
+      "residual": 0.17215626360064804
+    },
+    {
+      "velocity": 0.02,
+      "bank": "d4",
+      "fraction": 0.05,
+      "keptCoefficients": 823,
+      "jaccard": 0.2517570862532804,
+      "newFraction": 0.5979417407988837,
+      "independent": 0.06666408973839572,
+      "mask": 0.2323049585795447,
+      "residual": 0.1055662894903908
+    },
+    {
+      "velocity": 0.02,
+      "bank": "d4",
+      "fraction": 0.1,
+      "keptCoefficients": 1642,
+      "jaccard": 0.3665530388085485,
+      "newFraction": 0.4638932496075353,
+      "independent": 0.027795849105011452,
+      "mask": 0.2752844876746064,
+      "residual": 0.04643756815750864
+    },
+    {
+      "velocity": 0.02,
+      "bank": "d4",
+      "fraction": 0.25,
+      "keptCoefficients": 4099,
+      "jaccard": 0.5981203587601621,
+      "newFraction": 0.2515262515262515,
+      "independent": 0.0013556035261444665,
+      "mask": 0.3141776717218072,
+      "residual": 0.0032403625124691224
+    }
+  ]
+}

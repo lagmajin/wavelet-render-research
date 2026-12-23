@@ -14,7 +14,7 @@
 | A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F) |
 | A | Wavelet Transport | 移流計算の省略 | 部分 (実験 L) |
 | A | Wavelet Visibility | 不可視領域の計算省略 | 部分 (実験 K) |
-| A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 未着手 |
+| A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 部分 (実験 M) |
 | B | Wavelet GPU Kernel | GPU実行効率の検証 | 未着手 |
 
 ## 進め方のルール
@@ -38,7 +38,7 @@
 | Wavelet × Multigrid | 実験 I (ポアソン方程式の対角前処理・Haar 転送 MG) | 非等方係数・3D への拡張、本格的な WMG |
 | Wavelet Transport | 実験 L (適応時間発展と誤差蓄積) | 適応メッシュ (係数ごとの更新) の実装 |
 | Wavelet Visibility | 実験 K (保守的可視性マスク, 省略率と誤差) | 3D オクルーダ・ソフトシャドウへの拡張 |
-| Wavelet × Temporal Coherence | なし | 時間方向の再利用 |
+| Wavelet × Temporal Coherence | 実験 M (支持集合の安定性と再利用誤差) | 値の更新戦略・周期リフレッシュの最適化 |
 | Wavelet GPU Kernel | なし | 変換カーネルの GPU 実装 |
 
 ## 現行のパイプライン
