@@ -2249,7 +2249,7 @@ function prolongX(ec, Nk, Nr, Nc) {
   return u;
 }
 
-export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x" } = {}) {
+export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x", cheapDiag = false } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const ax0 = strong === "x" ? base.ax : Float64Array.from(base.ax, (v) => v * 1e-2);
@@ -2301,11 +2301,28 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
 
   const diags = levels.map((L, l) => {
     const n = L.Nk * L.Nr * L.Nc;
-    const dg = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const e = new Float64Array(n);
-      e[i] = 1;
-      dg[i] = apply(l, e)[i];
+    let dg;
+    if (cheapDiag) {
+      // Face-sum diagonal of the level operator: cheap and positive.
+      dg = new Float64Array(n);
+      for (let k = 0; k < L.Nk; k++) {
+        for (let r = 0; r < L.Nr; r++) {
+          for (let c = 0; c < L.Nc; c++) {
+            const i = (k * L.Nr + r) * L.Nc + c;
+            dg[i] =
+              L.ax[i] + L.ax[(k * L.Nr + r) * L.Nc + ((c - 1 + L.Nc) % L.Nc)] +
+              L.ay[i] + L.ay[(k * L.Nr + ((r - 1 + L.Nr) % L.Nr)) * L.Nc + c] +
+              L.az[i] + L.az[(((k - 1 + L.Nk) % L.Nk) * L.Nr + r) * L.Nc + c];
+          }
+        }
+      }
+    } else {
+      dg = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const e = new Float64Array(n);
+        e[i] = 1;
+        dg[i] = apply(l, e)[i];
+      }
     }
     let mx = 0;
     for (const v of dg) mx = Math.max(mx, Math.abs(v));
