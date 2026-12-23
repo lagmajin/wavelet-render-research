@@ -438,3 +438,58 @@ export function runExpVStage4({ dx = 0.01, dy = 0.006, fit = "box", radius = 4 }
     forcedPixels: s3.forcedPixels,
   };
 }
+
+// Resampling isolation (Issue #11): with an integer-pixel camera shift the
+// reprojection is an exact permutation, so the residual is purely the mirror
+// motion mismatch. Comparing its band energies with the fractional-shift case
+// isolates the interpolation error.
+export function runExpVResampling({ dxPixels = 2, dyPixels = 1 } = {}) {
+  const nearestShift = (img, ix, iy) =>
+    Float64Array.from({ length: N * N }, (_, i) => {
+      const r = Math.floor(i / N);
+      const c = i % N;
+      return img[(((r - iy) % N) + N) % N * N + ((((c - ix) % N) + N) % N)];
+    });
+  const bands = (res) => {
+    const coefs = dwt2(res, N, LEVELS, HAAR.h);
+    const out = [];
+    for (let lev = 0; lev < LEVELS; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      let e = 0;
+      for (let r = half; r < M; r++) for (let c = 0; c < half; c++) e += coefs[r * N + c] ** 2;
+      for (let r = 0; r < half; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      for (let r = half; r < M; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      out.push(e);
+    }
+    let total = 0;
+    for (const v of res) total += v * v;
+    return { total, bandEnergy: out, bandFraction: out.map((e) => e / Math.max(total, 1e-30)) };
+  };
+
+  // (a) integer shift: exact warp
+  const dxI = dxPixels / N;
+  const dyI = dyPixels / N;
+  const f1 = render(0, 0);
+  const f2i = render(dxI, dyI);
+  const warpI = nearestShift(f1, -dxPixels, -dyPixels);
+  const resI = Float64Array.from(f2i, (v, i) => v - warpI[i]);
+  let frameI = 0;
+  for (const v of f2i) frameI += v * v;
+  const intRes = bands(resI);
+
+  // (b) fractional shift of the same magnitude class: bilinear warp
+  const dxF = 0.01;
+  const dyF = 0.006;
+  const f2f = render(dxF, dyF);
+  const warpF = shiftImage(f1, -dxF * N, -dyF * N);
+  const resF = Float64Array.from(f2f, (v, i) => v - warpF[i]);
+  let frameF = 0;
+  for (const v of f2f) frameF += v * v;
+  const fracRes = bands(resF);
+
+  return {
+    integer: { dxPixels, dyPixels, relResidual: Math.sqrt(intRes.total / frameI), ...intRes },
+    fractional: { dx: dxF, dy: dyF, relResidual: Math.sqrt(fracRes.total / frameF), ...fracRes },
+  };
+}
