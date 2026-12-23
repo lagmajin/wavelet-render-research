@@ -9,7 +9,7 @@ import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF, runExpFShear } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
-import { runExpI, runExpIVC } from "./experiments/expI_wavelet_multigrid.mjs";
+import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft } from "./experiments/expK2_soft_visibility.mjs";
@@ -46,6 +46,8 @@ const H = runExpH();
 console.log("exp I: wavelet multigrid ...");
 const I = runExpI();
 const IVC = runExpIVC();
+console.log("exp I: omega sweep ...");
+const IO = runExpIOmega();
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
@@ -109,7 +111,7 @@ writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
-writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC }, null, 2));
+writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
@@ -944,14 +946,24 @@ const ivcTable = table(
   IVC.rows.map((r) => [r.case, r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
 );
 const ivcRow = (kase, method) => IVC.rows.find((r) => r.case === kase && r.method === method);
+const ioRow = (transfer, omega) => IO.rows.find((r) => r.transfer === transfer && Math.abs(r.omega - omega) < 1e-9);
+const ioTable = table(
+  ["ω", "双一次 MG 反復", "Haar MG 反復"],
+  [...new Set(IO.rows.map((r) => r.omega))].map((omega) => [
+    omega.toFixed(3),
+    `${ioRow("bilinear", omega).iterations}${ioRow("bilinear", omega).converged ? "" : " (未収束)"}`,
+    `${ioRow("haar", omega).iterations}${ioRow("haar", omega).converged ? "" : " (未収束)"}`,
+  ]),
+);
 const rSemiRow = (kase) => RSemi.rows.find((r) => r.case === kase);
-const rGalRow = (kase) => RSemiG.rows.find((r) => r.case === kase);
+const rGalRow = (kase, smoother = "point") => RSemiG.rows.find((r) => r.case === kase && r.smoother === smoother);
 const rSemiTable = table(
-  ["係数場", "再離散化 + 4 倍スケーリング", "Galerkin (A_c = R A P)"],
+  ["係数場", "再離散化 + 4 倍スケーリング", "Galerkin (点スムーザ)", "Galerkin (x 線スムーザ)"],
   [...new Set(RSemi.rows.map((r) => r.case))].map((kase) => [
     kase,
     `${rSemiRow(kase).iterations} (${rSemiRow(kase).converged ? "収束" : "未収束"})`,
     `${rGalRow(kase).iterations} (${rGalRow(kase).converged ? "収束" : "未収束"})`,
+    `${rGalRow(kase, "line-x").iterations} (${rGalRow(kase, "line-x").converged ? "収束" : "未収束"})`,
   ]),
 );
 const rTable = table(
@@ -1287,6 +1299,14 @@ ${iTable}
 - MGPCG は ${iRow("mgpcg").iterations} 反復で最速。
 - 落とし穴の記録: 前処理の重みを理論形 2^{2j} と推測して実装すると 835 反復に悪化した。この離散化では対角はスケールとともに減少し、厳密な対角を数値的に求める必要がある。演算子の正規化 (h² 因子) に依存する定数は要注意。
 
+### スムーザ重み ω の掃引 (cross-repo 検証)
+
+provable-skips の LFA 解析は 2 段グリッドの最適スムーザ重みを σ=0.8 と報告している (平滑化単体の最適は 2/3)。こちらの V サイクルで ω を掃引した:
+
+${ioTable}
+
+**読み取り**: ω=0.8 が最良 (双一次 ${ioRow("bilinear", 0.8).iterations}、Haar ${ioRow("haar", 0.8).iterations}) で、既定の 2/3 (${ioRow("bilinear", 2 / 3).iterations}, ${ioRow("haar", 2 / 3).iterations}) より 1〜2 割良い。ω=1 は発散する。LFA の 2 段最適値が V サイクルでも有効であることを確認した。
+
 ### 変係数・異方性ポアソン (N=64)
 
 −∇·(a∇u) = f を面係数で離散化。a は (i) 滑らかに変化、(ii) 1000:1 の高コントラスト、(iii) 1:1e-3 の異方性。ウェーブレット前処理は厳密な定数係数対角を a の局所平均でスケールしたもの。
@@ -1489,6 +1509,7 @@ ${rSemiTable}
 - 再離散化 + 4 倍スケーリング: y,z 強異方性は ${rSemiRow("strong y,z (1e-3:1:1)").iterations} サイクルで収束する (線スムーザだけでは届かなかった壁を粗空間の側から突破) が、等方は発散する (残差 ${sci(rSemiRow("isotropic").finalResidual)})。粗くしない x 方向にも 4 倍補正が効くため。
 - Galerkin 粗作用素 (A_c = R A P) にすると両方が収束する (y,z: ${rGalRow("strong y,z (1e-3:1:1)").iterations}、等方: ${rGalRow("isotropic").iterations})。x 方向のスケーリングが正しくなった。
 - ただし Galerkin は反復数が増える (y,z: ${rSemiRow("strong y,z (1e-3:1:1)").iterations} → ${rGalRow("strong y,z (1e-3:1:1)").iterations}、等方は標準 MG の 17 より遅い)。安定性と速度のトレードオフがあり、ケースに応じた使い分けが必要。
+- Galerkin サイクル内の x 線スムーザは、等方を ${rGalRow("isotropic").iterations} → ${rGalRow("isotropic", "line-x").iterations} と改善するが、y,z 強異方性は ${rGalRow("strong y,z (1e-3:1:1)").iterations} → ${rGalRow("strong y,z (1e-3:1:1)", "line-x").iterations} と悪化する。粗いレベルの作用素は Galerkin で、線スムーザの行系は再離散化近似なので、両者の食い違いが強異方性で効くため。
 
 ## S. Wavelet × Temporal Coherence: 時空間 3D 変換
 

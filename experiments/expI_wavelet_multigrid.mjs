@@ -158,7 +158,7 @@ function vcycle(u, f, N, opts) {
     smooth(u, f, N, 60);
     return;
   }
-  smooth(u, f, N, opts.nu1);
+  smooth(u, f, N, opts.nu1, opts.omega);
   const r = applyA(u, N);
   for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
   const haar = opts.transfer === "haar";
@@ -170,7 +170,7 @@ function vcycle(u, f, N, opts) {
   vcycle(ec, rc, N >> 1, opts);
   const e = haar ? prolongHaar(ec, N) : prolongBilinear(ec, N);
   for (let i = 0; i < u.length; i++) u[i] += e[i];
-  smooth(u, f, N, opts.nu2);
+  smooth(u, f, N, opts.nu2, opts.omega);
 }
 
 // --------------------------------------------------------------- solvers
@@ -219,10 +219,10 @@ function cgSolve(N, f, { tol, maxIter, precond = null }) {
   return { iterations: maxIter, history, converged: false, u };
 }
 
-function mgSolve(N, f, { tol, maxIter, transfer = "bilinear" }) {
+function mgSolve(N, f, { tol, maxIter, transfer = "bilinear", omega = 2 / 3 }) {
   const u = new Float64Array(N * N);
   const history = [];
-  const opts = { transfer, nu1: 2, nu2: 2 };
+  const opts = { transfer, nu1: 2, nu2: 2, omega };
   const nf = norm(f);
   for (let it = 1; it <= maxIter; it++) {
     vcycle(u, f, N, opts);
@@ -574,6 +574,28 @@ function mgVC(N, f, data, { tol, maxIter, transfer = "bilinear", smoother = "jac
     if (history[history.length - 1] < tol) return { iterations: it, history, converged: true, u };
   }
   return { iterations: maxIter, history, converged: false, u };
+}
+
+// Cross-repo check: provable-skips reports an LFA-optimal two-grid smoother
+// weight of sigma = 0.8 (vs 2/3 for smoothing alone). Sweep omega in our
+// wavelet-transfer V-cycle.
+export function runExpIOmega({ N = 128, tol = 1e-8, omegas = [0.5, 2 / 3, 0.8, 0.9, 1.0] } = {}) {
+  const uStar = exactSolution(N);
+  const f = applyA(uStar, N);
+  const rows = [];
+  for (const transfer of ["bilinear", "haar"]) {
+    for (const omega of omegas) {
+      const res = mgSolve(N, f, { tol, maxIter: 100, transfer, omega });
+      rows.push({
+        transfer,
+        omega,
+        iterations: res.iterations,
+        converged: res.converged,
+        finalResidual: res.history[res.history.length - 1],
+      });
+    }
+  }
+  return { N, tol, rows };
 }
 
 export function runExpIVC({ N = 64, tol = 1e-8, maxIter = 3000 } = {}) {

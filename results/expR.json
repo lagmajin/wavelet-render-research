@@ -1253,15 +1253,31 @@
     "rows": [
       {
         "case": "strong y,z (1e-3:1:1)",
+        "smoother": "point",
         "iterations": 45,
         "converged": true,
         "finalResidual": 7.024367272763848e-9
       },
       {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "line-x",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 5.988077940955718e-7
+      },
+      {
         "case": "isotropic",
+        "smoother": "point",
         "iterations": 51,
         "converged": true,
         "finalResidual": 7.413373557985648e-9
+      },
+      {
+        "case": "isotropic",
+        "smoother": "line-x",
+        "iterations": 40,
+        "converged": true,
+        "finalResidual": 8.44942734781398e-9
       }
     ]
   }

@@ -15250,5 +15250,81 @@
         ]
       }
     ]
+  },
+  "omegaSweep": {
+    "N": 128,
+    "tol": 1e-8,
+    "rows": [
+      {
+        "transfer": "bilinear",
+        "omega": 0.5,
+        "iterations": 16,
+        "converged": true,
+        "finalResidual": 5.3454234665899155e-9
+      },
+      {
+        "transfer": "bilinear",
+        "omega": 0.6666666666666666,
+        "iterations": 12,
+        "converged": true,
+        "finalResidual": 3.704004881003068e-9
+      },
+      {
+        "transfer": "bilinear",
+        "omega": 0.8,
+        "iterations": 10,
+        "converged": true,
+        "finalResidual": 5.45843259320938e-9
+      },
+      {
+        "transfer": "bilinear",
+        "omega": 0.9,
+        "iterations": 12,
+        "converged": true,
+        "finalResidual": 8.636684856699236e-9
+      },
+      {
+        "transfer": "bilinear",
+        "omega": 1,
+        "iterations": 100,
+        "converged": false,
+        "finalResidual": 0.000021153287370411097
+      },
+      {
+        "transfer": "haar",
+        "omega": 0.5,
+        "iterations": 68,
+        "converged": true,
+        "finalResidual": 8.85871360950883e-9
+      },
+      {
+        "transfer": "haar",
+        "omega": 0.6666666666666666,
+        "iterations": 14,
+        "converged": true,
+        "finalResidual": 6.28781906194911e-9
+      },
+      {
+        "transfer": "haar",
+        "omega": 0.8,
+        "iterations": 9,
+        "converged": true,
+        "finalResidual": 9.207523755576676e-9
+      },
+      {
+        "transfer": "haar",
+        "omega": 0.9,
+        "iterations": 18,
+        "converged": true,
+        "finalResidual": 9.932633560307231e-9
+      },
+      {
+        "transfer": "haar",
+        "omega": 1,
+        "iterations": 100,
+        "converged": false,
+        "finalResidual": 0.022100137548650388
+      }
+    ]
   }
 }
