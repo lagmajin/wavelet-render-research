@@ -691,6 +691,8 @@ function smoothGalerkin(u, f, level, chain, nu, omega = 2 / 3, smoother = "point
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
   const [Nk, Nr, Nc] = chain.dims[level];
   const get = (k, r, c) => u[(k * Nr + r) * Nc + c];
+  const dcell = chain.diags ? chain.diags[level] : null;
+  const diagAt = (k, r, c) => (dcell ? dcell[(k * Nr + r) * Nc + c] : diag);
 
   const lineSweep = (dir) => {
     const n = dir === "x" ? Nc : dir === "y" ? Nr : Nk;
@@ -750,7 +752,12 @@ function smoothGalerkin(u, f, level, chain, nu, omega = 2 / 3, smoother = "point
   }
   for (let it = 0; it < nu; it++) {
     const Au = chain.apply(level, u);
-    for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - Au[i]) / diag);
+    for (let i = 0; i < u.length; i++) {
+      const c = i % Nc;
+      const r = Math.floor(i / Nc) % Nr;
+      const k = Math.floor(i / (Nc * Nr));
+      u[i] += omega * ((f[i] - Au[i]) / diagAt(k, r, c));
+    }
   }
 }
 // Exact x-line tridiagonal block of the Galerkin operator, obtained by

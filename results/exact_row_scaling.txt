@@ -1,4 +1,4 @@
-# 実験 R: 厳密行線スムーザの N スケーリング
+﻿# 実験 R: 厳密行線スムーザの N スケーリング
 #
 # 実行方法:
 #   node --input-type=module -e "import { runExpRSemiGalerkinExact } from './experiments/expR_poisson3d.mjs'; runExpRSemiGalerkinExact({ N: 32 })"
@@ -13,8 +13,9 @@
 #   isotropic             line-x-row   39    収束    9.95e-9
 #
 # N=16 の結果 (レポートの表):
-#   strong y,z: point 16 | line-yz 60 (未収束) | line-x-row 13
-#   isotropic:  point 19 | line-yz 10          | line-x-row 15
+#   strong y,z: point 9 (対角厳密) | line-yz 60 (未収束) | line-x-row 13
+#   isotropic:  point 14 (対角厳密) | line-yz 10          | line-x-row 15
+#   (点の 16/19 は定数対角のときの値)
 #
 # 比較と結論:
 #   - 再離散化セミコアーセニング + 点スムーザは N=32 で 12 サイクル (レポート R 節)。
