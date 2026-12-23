@@ -181,19 +181,19 @@ D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多�
 
 ## 実験 P: Wavelet GPU Kernel
 
-単一レベルの 2D Haar/D4 順変換を CPU (Node, Float64) と CUDA カーネル (`gpu/haar_gpu.cu`, Float32) で計測:
+2D Haar 変換の CPU/GPU 比較 (RTX 4070 Ti, sm_89, 60 SMs、`gpu/haar_gpu.cu`):
 
-| N | CPU Haar | CPU D4 | GPU Haar | GPU/CPU |
+| N | CPU 1level | GPU naive | GPU fused | GPU multi |
 | --- | --- | --- | --- | --- |
-| 512 | 5.8 ms | 7.3 ms | 0.034 ms | 172 倍 |
-| 1024 | 25.9 ms | 34.4 ms | 0.081 ms | 319 倍 |
-| 2048 | 175 ms | 196 ms | 0.285 ms | 614 倍 |
-| 4096 | 1107 ms | 1183 ms | 1.363 ms | 812 倍 |
+| 512 | 5.9 ms | 0.018 ms | 0.005 ms | 0.079 ms |
+| 1024 | 23.1 ms | 0.071 ms | 0.008 ms | 0.090 ms |
+| 2048 | 165.7 ms | 0.265 ms | 0.013 ms | 0.178 ms |
+| 4096 | 787 ms | 1.21 ms | 0.338 ms | 0.839 ms |
 
-- GPU: RTX 4070 Ti (sm_89, 60 SMs)、帯域 120–235 GB/s、正しさは host 参照と完全一致 (maxErr = 0)
-- CPU は最適化前の JS で GC の影響もあり ±30% 程度変動する。倍率は桁の目安
-- GPU 数値は環境依存: `gpu/build.bat` でビルド → `gpu/haar_gpu.exe` 実行 → `results/gpu_benchmark.txt`
-- 次の一手: 共有メモリで 1 パス化、マルチレベル化、帯域の改善
+- 融合 1 パス (2×2 の入出力を 1 スレッド) は 2 パス版の 3.6–21 倍速い
+- N=4096 で実効 398 GB/s (理論 504 GB/s の 79%)。N≤2048 は L2 に収まるため実効帯域が HBM 理論値を超えて表示される
+- マルチレベル版は 0.839 ms で、CPU マルチレベル 1058 ms の約 1262 倍
+- 正しさは host 参照と完全一致 (maxErr = 0)
 
 ## 構成
 

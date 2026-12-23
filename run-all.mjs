@@ -53,8 +53,8 @@ try {
   gpuRows = text
     .split(/\r?\n/)
     .map((line) => {
-      const m = line.match(/^N=(\d+)\s+ms\/level=([\d.]+)\s+GB\/s=\s*([\d.]+)/);
-      return m ? { N: Number(m[1]), ms: Number(m[2]), gb: Number(m[3]) } : null;
+      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+fused_GBps=\s*([\d.]+)/);
+      return m ? { N: Number(m[1]), naive: Number(m[2]), fused: Number(m[3]), multi: Number(m[4]), gb: Number(m[5]) } : null;
     })
     .filter(Boolean);
 } catch {
@@ -607,29 +607,35 @@ for (const v of [0.005, 0.02]) {
 
 // Experiment P: kernel time CPU vs GPU.
 {
-  const seriesP = [];
-  for (const bank of ["haar", "d4"]) {
-    seriesP.push({
-      name: `CPU / ${bank}`,
-      points: P.rows.filter((r) => r.bank === bank).map((r) => [r.N, r.ms]),
-      color: bank === "haar" ? "#2563eb" : "#60a5fa",
-      dash: bank === "d4" ? "6 4" : "",
-    });
-  }
-  if (gpuRows.length > 0) {
-    seriesP.push({ name: "GPU / haar (RTX 4070 Ti)", points: gpuRows.map((r) => [r.N, r.ms]), color: "#dc2626" });
-  }
+  const pRowF = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
+  const gpuF = (N, key) => gpuRows.find((r) => r.N === N)?.[key];
+  const specs = [
+    ["CPU 1level / haar", "#2563eb", "", (N) => pRowF(N, "haar", "1level").ms],
+    ["CPU 1level / d4", "#60a5fa", "6 4", (N) => pRowF(N, "d4", "1level").ms],
+    ["CPU multilevel / haar", "#16a34a", "", (N) => pRowF(N, "haar", "multilevel").ms],
+    ["GPU naive / haar", "#f59e0b", "", (N) => gpuF(N, "naive")],
+    ["GPU fused / haar", "#dc2626", "", (N) => gpuF(N, "fused")],
+    ["GPU fused multilevel", "#9333ea", "6 4", (N) => gpuF(N, "multi")],
+  ];
+  const seriesP = specs
+    .map(([name, color, dash, fn]) => ({
+      name,
+      color,
+      dash,
+      points: P.sizes.map((N) => [N, fn(N)]).filter(([, v]) => v !== undefined),
+    }))
+    .filter((s) => s.points.length > 0);
   writeFileSync(
     `${OUT}/figP_kernel.svg`,
     lineChart({
-      title: "P: single-level 2D Haar transform -- CPU vs GPU",
+      title: "P: 2D Haar transform -- CPU vs GPU",
       xLabel: "N",
-      yLabel: "ms per level",
+      yLabel: "ms per transform",
       logX: true,
       logY: true,
       series: seriesP,
       width: 760,
-      height: 470,
+      height: 480,
     }),
   );
 }
@@ -872,16 +878,21 @@ const oTable = table(
   O.rows.map((r) => [r.field, r.budget, sci(r.isAll), sci(r.isThreshold), sci(r.isOracle), sci(r.adaptive), f2(r.adaptive / r.isThreshold)]),
 );
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
-const pRow = (N, bank) => P.rows.find((r) => r.N === N && r.bank === bank);
-const gpuMs = (N) => gpuRows.find((r) => r.N === N)?.ms;
+const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
+const gpu = (N, key) => gpuRows.find((r) => r.N === N)?.[key];
+const nfRatios = gpuRows.length > 0 ? P.sizes.map((N) => gpu(N, "naive") / gpu(N, "fused")) : [];
+const minNF = nfRatios.length > 0 ? Math.min(...nfRatios) : NaN;
+const maxNF = nfRatios.length > 0 ? Math.max(...nfRatios) : NaN;
 const pTable = table(
-  ["N", "CPU Haar (ms)", "CPU D4 (ms)", "GPU Haar (ms)", "GPU/CPU Haar"],
+  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive 1level", "GPU fused 1level", "GPU fused multi", "fused/CPU 1level"],
   P.sizes.map((N) => [
     N,
-    f3(pRow(N, "haar").ms),
-    f3(pRow(N, "d4").ms),
-    gpuMs(N) !== undefined ? f4(gpuMs(N)) : "-",
-    gpuMs(N) !== undefined ? `${Math.round(pRow(N, "haar").ms / gpuMs(N))}x` : "-",
+    f3(pRow(N, "haar", "1level").ms),
+    f3(pRow(N, "haar", "multilevel").ms),
+    gpu(N, "naive") !== undefined ? f4(gpu(N, "naive")) : "-",
+    gpu(N, "fused") !== undefined ? f4(gpu(N, "fused")) : "-",
+    gpu(N, "multi") !== undefined ? f4(gpu(N, "multi")) : "-",
+    gpu(N, "fused") !== undefined ? `${Math.round(pRow(N, "haar", "1level").ms / gpu(N, "fused"))}x` : "-",
   ]),
 );
 
@@ -1172,16 +1183,18 @@ ${oTable}
 
 ## P. Wavelet GPU Kernel
 
-単一レベルの 2D Haar/D4 順変換を CPU (Node, Float64) と GPU (CUDA, Float32) で測った。GPU は RTX 4070 Ti (sm_89, 60 SMs)、カーネルは行・列の 2 パス (gpu/haar_gpu.cu)。
+2D Haar 変換を CPU (Node, Float64) と GPU (CUDA, Float32) で測った。GPU は RTX 4070 Ti (sm_89, 60 SMs)。CUDA 側は (i) ナイーブな行・列 2 パス、(ii) 2×2 の入出力を 1 スレッドで処理する融合 1 パス、(iii) 融合カーネルを各レベルに適用するマルチレベル (gpu/haar_gpu.cu)。
 
 ${pTable}
 
 **読み取り**:
-- N=4096 で CPU ${f3(pRow(4096, "haar").ms)} ms → GPU ${f4(gpuMs(4096))} ms で約 ${Math.round(pRow(4096, "haar").ms / gpuMs(4096))} 倍。N が大きいほど差が開く。
-- GPU の帯域は ${Math.round(Math.min(...gpuRows.map((r) => r.gb)))}–${Math.round(Math.max(...gpuRows.map((r) => r.gb)))} GB/s (単純な 2 パスカーネルで、RTX 4070 Ti の理論帯域 504 GB/s の 4–5 割)。
-- GPU カーネルの正しさは host 参照と完全一致 (maxErr = 0)。
-- 注意: CPU 側は最適化していない JS (行ごとに配列を割り当てる実装) で Float64、GPU は Float32。CPU 時間は GC の影響で実行ごとに ±30% 程度変動するので、倍率は桁の目安。
-- 次の一手: 共有メモリで 1 パス化、複数レベルをまとめたカーネル、帯域の改善。
+- 融合カーネルは 2 パス版より ${f2(minNF)}–${f2(maxNF)} 倍速い。メモリトラフィックが半分になり、行パスの stride-2 アクセスも消えるため。
+- N=4096 (入出力 128 MB で L2 48 MB に収まらない) では融合 ${f4(gpu(4096, "fused"))} ms、実効 ${Math.round(gpu(4096, "gb"))} GB/s で理論 504 GB/s の約 ${Math.round((100 * gpu(4096, "gb")) / 504)}%。
+- N≤2048 はデータが L2 に収まるため実効帯域が HBM 理論値を超えて表示される (キャッシュ内)。GB/s は参考値。
+- マルチレベル (全レベル + ブロックのコピー) は ${f4(gpu(4096, "multi"))} ms で、CPU のマルチレベル ${f3(pRow(4096, "haar", "multilevel").ms)} ms より約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。
+- 正しさ: 融合・マルチレベルとも host 参照と完全一致 (maxErr = 0)。
+- 注意: CPU は最適化前の JS で GC 変動があり、GPU も実行ごとの変動が大きい。倍率は桁の目安。
+- 次の一手: 帯域律速なので、float4 のベクトル化ロードと共有メモリでのタイル化でさらに改善できる。
 
 ## まとめ
 
@@ -1198,7 +1211,7 @@ ${pTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
-15. GPU カーネル (B テーマ着手): 単一レベル Haar 変換は RTX 4070 Ti で N=4096 ${f4(gpuMs(4096))} ms (${Math.round(gpuRows.find((r) => r.N === 4096).gb)} GB/s)、最適化前 JS の ${f3(pRow(4096, "haar").ms)} ms に対し約 ${Math.round(pRow(4096, "haar").ms / gpuMs(4096))} 倍。正しさは host 参照と完全一致。次は共有メモリ化とマルチレベル化。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
+15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
 ## 限界と今後

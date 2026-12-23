@@ -1,5 +1,5 @@
 device: NVIDIA GeForce RTX 4070 Ti (sm_89, 60 SMs)
-N=512    ms/level=0.03374  GB/s= 124.3  maxErr=0.00e+00
-N=1024   ms/level=0.08121  GB/s= 206.6  maxErr=0.00e+00
-N=2048   ms/level=0.28530  GB/s= 235.2  maxErr=0.00e+00
-N=4096   ms/level=1.36333  GB/s= 196.9  maxErr=0.00e+00
+N=512  naive_ms=0.01815 fused_ms=0.00498 multi_ms=0.07926 fused_GBps= 420.8 maxErrFused=0.00e+00 maxErrMulti=0.00e+00
+N=1024 naive_ms=0.07097 fused_ms=0.00769 multi_ms=0.08978 fused_GBps=1090.8 maxErrFused=0.00e+00 maxErrMulti=0.00e+00
+N=2048 naive_ms=0.26535 fused_ms=0.01262 multi_ms=0.17761 fused_GBps=2659.7 maxErrFused=0.00e+00 maxErrMulti=0.00e+00
+N=4096 naive_ms=1.21424 fused_ms=0.33766 multi_ms=0.83898 fused_GBps= 397.5 maxErrFused=0.00e+00 maxErrMulti=0.00e+00

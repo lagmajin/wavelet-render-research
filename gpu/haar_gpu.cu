@@ -1,12 +1,16 @@
-// Wavelet GPU Kernel -- single-level 2D Haar transform benchmark.
+﻿// Wavelet GPU Kernel -- 2D Haar transform benchmarks.
+//
+// Three kernels:
+//   haar_rows / haar_cols  naive two-pass (global-memory ping-pong)
+//   haar_fused             single-pass fused 2x2 kernel (reads and writes each
+//                          element once, halving the memory traffic)
+//   haar_fused_block       same kernel on the top-left M x M block, used for
+//                          a multilevel transform
 //
 // Build (from a VS developer prompt or after vcvars64.bat):
 //   nvcc -O3 -arch=sm_89 gpu/haar_gpu.cu -o gpu/haar_gpu.exe
 // Run:
 //   gpu/haar_gpu.exe
-//
-// Reports per size N: kernel time for the row+column passes and effective
-// bandwidth. A host reference checks the result.
 
 #include <cuda_runtime.h>
 #include <cstdio>
@@ -43,26 +47,63 @@ __global__ void haar_cols(const float *in, float *out, int N) {
   out[(pairs + p) * N + c] = d;
 }
 
-// Host reference: one full level (rows then columns).
-static void hostHaar(const float *in, float *out, int N) {
-  float *tmp = (float *)malloc((size_t)N * N * sizeof(float));
-  for (int r = 0; r < N; r++) {
-    for (int p = 0; p < N / 2; p++) {
-      float x0 = in[r * N + 2 * p];
-      float x1 = in[r * N + 2 * p + 1];
-      tmp[r * N + p] = (x0 + x1) * S;
-      tmp[r * N + N / 2 + p] = (x0 - x1) * S;
+// Fused single-pass kernel: one thread per 2x2 input quad.
+__global__ void haar_fused_block(const float *in, float *out, int N, int M) {
+  int half = M >> 1;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * half) return;
+  int r = idx / half;
+  int c = idx - r * half;
+  int r0 = 2 * r;
+  int c0 = 2 * c;
+  float a = in[r0 * N + c0];
+  float b = in[r0 * N + c0 + 1];
+  float cc = in[(r0 + 1) * N + c0];
+  float d = in[(r0 + 1) * N + c0 + 1];
+  out[r * N + c] = 0.5f * (a + b + cc + d);
+  out[r * N + half + c] = 0.5f * (a - b + cc - d);
+  out[(half + r) * N + c] = 0.5f * (a + b - cc - d);
+  out[(half + r) * N + half + c] = 0.5f * (a - b - cc + d);
+}
+
+// Host reference matching the fused kernel exactly.
+static void hostFused(const float *in, float *out, int N, int M) {
+  int half = M >> 1;
+  for (int r = 0; r < half; r++) {
+    for (int c = 0; c < half; c++) {
+      int r0 = 2 * r;
+      int c0 = 2 * c;
+      float a = in[r0 * N + c0];
+      float b = in[r0 * N + c0 + 1];
+      float cc = in[(r0 + 1) * N + c0];
+      float d = in[(r0 + 1) * N + c0 + 1];
+      out[r * N + c] = 0.5f * (a + b + cc + d);
+      out[r * N + half + c] = 0.5f * (a - b + cc - d);
+      out[(half + r) * N + c] = 0.5f * (a + b - cc - d);
+      out[(half + r) * N + half + c] = 0.5f * (a - b - cc + d);
     }
   }
-  for (int c = 0; c < N; c++) {
-    for (int p = 0; p < N / 2; p++) {
-      float x0 = tmp[(2 * p) * N + c];
-      float x1 = tmp[(2 * p + 1) * N + c];
-      out[p * N + c] = (x0 + x1) * S;
-      out[(N / 2 + p) * N + c] = (x0 - x1) * S;
-    }
+}
+
+template <typename F>
+static float timeMs(F launch, int reps) {
+  launch();
+  float best = 1e30f;
+  for (int batch = 0; batch < 3; batch++) {
+    cudaEvent_t e0, e1;
+    CK(cudaEventCreate(&e0));
+    CK(cudaEventCreate(&e1));
+    CK(cudaEventRecord(e0));
+    for (int i = 0; i < reps; i++) launch();
+    CK(cudaEventRecord(e1));
+    CK(cudaEventSynchronize(e1));
+    float ms = 0;
+    CK(cudaEventElapsedTime(&ms, e0, e1));
+    CK(cudaEventDestroy(e0));
+    CK(cudaEventDestroy(e1));
+    best = fmin(best, ms / reps);
   }
-  free(tmp);
+  return best;
 }
 
 int main() {
@@ -70,16 +111,16 @@ int main() {
   const int reps = 100;
   const int threads = 256;
 
-  printf("device: ");
   cudaDeviceProp prop;
   CK(cudaGetDeviceProperties(&prop, 0));
-  printf("%s (sm_%d%d, %d SMs)\n", prop.name, prop.major, prop.minor, prop.multiProcessorCount);
+  printf("device: %s (sm_%d%d, %d SMs)\n", prop.name, prop.major, prop.minor, prop.multiProcessorCount);
 
   for (int si = 0; si < 4; si++) {
     int N = sizes[si];
     size_t count = (size_t)N * N;
     size_t bytes = count * sizeof(float);
     float *h = (float *)malloc(bytes);
+    float *ref = (float *)malloc(bytes);
     for (size_t i = 0; i < count; i++) h[i] = (float)((i * 2654435761u) % 1000) / 1000.0f;
 
     float *dA, *dB;
@@ -87,45 +128,69 @@ int main() {
     CK(cudaMalloc(&dB, bytes));
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
 
-    int blocks = (int)((count / 2 + threads - 1) / threads);
-    for (int i = 0; i < 10; i++) {
-      haar_rows<<<blocks, threads>>>(dA, dB, N);
-      haar_cols<<<blocks, threads>>>(dB, dA, N);
-    }
+    int blocksHalf = (int)((count / 2 + threads - 1) / threads);
+    int blocksQuarter = (int)((count / 4 + threads - 1) / threads);
+
+    // ---- naive two-pass, one level ----
+    float naive = timeMs([&] {
+      haar_rows<<<blocksHalf, threads>>>(dA, dB, N);
+      haar_cols<<<blocksHalf, threads>>>(dB, dA, N);
+    }, reps);
     CK(cudaDeviceSynchronize());
 
-    // correctness: reset, run one level, compare with the host reference
+    // ---- fused single-pass, one level ----
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
-    haar_rows<<<blocks, threads>>>(dA, dB, N);
-    haar_cols<<<blocks, threads>>>(dB, dA, N);
+    float fused = timeMs([&] {
+      haar_fused_block<<<blocksQuarter, threads>>>(dA, dB, N, N);
+    }, reps);
     CK(cudaDeviceSynchronize());
-    float *ref = (float *)malloc(bytes);
+    // correctness
+    hostFused(h, ref, N, N);
     float *got = (float *)malloc(bytes);
-    hostHaar(h, ref, N);
-    CK(cudaMemcpy(got, dA, bytes, cudaMemcpyDeviceToHost));
-    double maxErr = 0;
-    for (size_t i = 0; i < count; i++) maxErr = fmax(maxErr, fabs((double)ref[i] - got[i]));
+    CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
+    double maxErrFused = 0;
+    for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, fabs((double)ref[i] - got[i]));
 
-    cudaEvent_t e0, e1;
-    CK(cudaEventCreate(&e0));
-    CK(cudaEventCreate(&e1));
-    CK(cudaEventRecord(e0));
-    for (int i = 0; i < reps; i++) {
-      haar_rows<<<blocks, threads>>>(dA, dB, N);
-      haar_cols<<<blocks, threads>>>(dB, dA, N);
+    // ---- fused multilevel ----
+    int levels = 0;
+    for (int M = N; M >= 4; M >>= 1) levels++;
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float multi = timeMs([&] {
+      for (int M = N; M >= 4; M >>= 1) {
+        int h2 = (M >> 1) * (M >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        haar_fused_block<<<bl, threads>>>(dA, dB, N, M);
+        cudaMemcpy2DAsync(dA, N * sizeof(float), dB, N * sizeof(float), M * sizeof(float), M, cudaMemcpyDeviceToDevice);
+      }
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    // correctness of the multilevel transform: one fresh run, not the timed loop
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    for (int Mm = N; Mm >= 4; Mm >>= 1) {
+      int h2 = (Mm >> 1) * (Mm >> 1);
+      int bl = (h2 + threads - 1) / threads;
+      haar_fused_block<<<bl, threads>>>(dA, dB, N, Mm);
+      CK(cudaMemcpy2D(dA, N * sizeof(float), dB, N * sizeof(float), Mm * sizeof(float), Mm, cudaMemcpyDeviceToDevice));
     }
-    CK(cudaEventRecord(e1));
-    CK(cudaEventSynchronize(e1));
-    float ms = 0;
-    CK(cudaEventElapsedTime(&ms, e0, e1));
-    double per = ms / reps;
-    double gb = (4.0 * (double)bytes) / (per * 1e-3) / 1e9; // 2 passes x read+write
+    CK(cudaDeviceSynchronize());
+    float *hMulti = (float *)malloc(bytes);
+    for (size_t i = 0; i < count; i++) hMulti[i] = h[i];
+    for (int M = N; M >= 4; M >>= 1) {
+      hostFused(hMulti, ref, N, M);
+      for (int r = 0; r < M; r++) for (int c = 0; c < M; c++) hMulti[r * N + c] = ref[r * N + c];
+    }
+    CK(cudaMemcpy(got, dA, bytes, cudaMemcpyDeviceToHost));
+    double maxErrMulti = 0;
+    for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
 
-    printf("N=%-5d  ms/level=%.5f  GB/s=%6.1f  maxErr=%.2e\n", N, per, gb, maxErr);
+    double gbFused = (2.0 * (double)bytes) / (fused * 1e-3) / 1e9; // read + write once
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f multi_ms=%.5f fused_GBps=%6.1f maxErrFused=%.2e maxErrMulti=%.2e\n",
+           N, naive, fused, multi, gbFused, maxErrFused, maxErrMulti);
 
     free(h);
     free(ref);
     free(got);
+    free(hMulti);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
   }
