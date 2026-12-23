@@ -11,6 +11,7 @@
 // the unscaled stencil).
 
 import { HAAR, D4 } from "../src/wavelets.mjs";
+import { solveCyclicTridiagonal } from "../src/linalg.mjs";
 import { mwtND, imwtND } from "../src/wavelets_nd.mjs";
 
 const TAU = 2 * Math.PI;
@@ -333,4 +334,133 @@ export function runExpR({ N = 32, tol = 1e-8, maxIter = 1500 } = {}) {
   );
 
   return { N, tol, levels, rows };
+}
+
+// ---------------------------------------------------------------------------
+// Anisotropic 3D extension: -div(A grad u) with diagonal A = (ax, ay, az) and
+// an x-line smoother (exact cyclic tridiagonal solve along x per row) versus
+// the point Jacobi smoother, both inside the same trilinear V-cycle.
+
+function applyA3A(u, N, out, ax, ay, az) {
+  const N2 = N * N;
+  for (let k = 0; k < N; k++) {
+    const km = ((k - 1 + N) % N) * N2;
+    const kp = ((k + 1) % N) * N2;
+    const k0 = k * N2;
+    for (let r = 0; r < N; r++) {
+      const rm = ((r - 1 + N) % N) * N;
+      const rp = ((r + 1) % N) * N;
+      const r0 = r * N;
+      for (let c = 0; c < N; c++) {
+        const cm = (c - 1 + N) % N;
+        const cp = (c + 1) % N;
+        const idx = k0 + r0 + c;
+        out[idx] =
+          (2 * ax + 2 * ay + 2 * az) * u[idx] -
+          ax * u[k0 + r0 + cm] -
+          ax * u[k0 + r0 + cp] -
+          ay * u[k0 + rm + c] -
+          ay * u[k0 + rp + c] -
+          az * u[km + r0 + c] -
+          az * u[kp + r0 + c];
+      }
+    }
+  }
+  return out;
+}
+
+function smoothPoint3A(u, f, N, nu, ax, ay, az, omega = 2 / 3) {
+  const r = new Float64Array(N * N * N);
+  const diag = 2 * ax + 2 * ay + 2 * az;
+  for (let it = 0; it < nu; it++) {
+    applyA3A(u, N, r, ax, ay, az);
+    for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - r[i]) / diag);
+  }
+}
+
+function smoothLineX3(u, f, N, nu, ax, ay, az) {
+  const N2 = N * N;
+  const diag = 2 * ax + 2 * ay + 2 * az;
+  const lower = new Float64Array(N);
+  const diagRow = new Float64Array(N);
+  const upper = new Float64Array(N);
+  const rhs = new Float64Array(N);
+  for (let it = 0; it < nu; it++) {
+    for (let k = 0; k < N; k++) {
+      const km = ((k - 1 + N) % N) * N2;
+      const kp = ((k + 1) % N) * N2;
+      for (let r = 0; r < N; r++) {
+        const rm = ((r - 1 + N) % N) * N;
+        const rp = ((r + 1) % N) * N;
+        const base = k * N2 + r * N;
+        for (let c = 0; c < N; c++) {
+          lower[c] = -ax;
+          diagRow[c] = diag;
+          upper[c] = -ax;
+          rhs[c] = f[base + c] + ay * (u[k * N2 + rm + c] + u[k * N2 + rp + c]) + az * (u[km + r * N + c] + u[kp + r * N + c]);
+        }
+        const x = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+        for (let c = 0; c < N; c++) u[base + c] = x[c];
+      }
+    }
+  }
+}
+
+function vcycle3A(u, f, N, opts) {
+  if (N <= 4) {
+    smoothPoint3A(u, f, N, 60, opts.ax, opts.ay, opts.az);
+    return;
+  }
+  const smooth = opts.smoother === "line-x" ? smoothLineX3 : smoothPoint3A;
+  smooth(u, f, N, opts.nu1, opts.ax, opts.ay, opts.az);
+  const r = applyA3A(u, N, new Float64Array(N * N * N), opts.ax, opts.ay, opts.az);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
+  const rc = restrict3(r, N);
+  for (let i = 0; i < rc.length; i++) rc[i] *= 4;
+  const ec = new Float64Array((N >> 1) ** 3);
+  vcycle3A(ec, rc, N >> 1, opts);
+  const e = prolong3(ec, N);
+  for (let i = 0; i < u.length; i++) u[i] += e[i];
+  smooth(u, f, N, opts.nu2, opts.ax, opts.ay, opts.az);
+}
+
+function relResidual3A(u, f, N, ax, ay, az) {
+  const r = applyA3A(u, N, new Float64Array(N * N * N), ax, ay, az);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
+  return norm(r) / norm(f);
+}
+
+function mgSolve3A(N, f, opts) {
+  const u = new Float64Array(N * N * N);
+  const history = [];
+  for (let it = 1; it <= opts.maxIter; it++) {
+    vcycle3A(u, f, N, { ...opts, nu1: 2, nu2: 2 });
+    history.push(relResidual3A(u, f, N, opts.ax, opts.ay, opts.az));
+    if (history[history.length - 1] < opts.tol) return { iterations: it, history, converged: true };
+  }
+  return { iterations: opts.maxIter, history, converged: false };
+}
+
+export function runExpRLine({ N = 32, tol = 1e-8, maxIter = 100 } = {}) {
+  const uStar = exactSolution3(N);
+  const cases = [
+    { name: "isotropic", ax: 1, ay: 1, az: 1 },
+    { name: "strong x (1:1e-3:1e-3)", ax: 1, ay: 1e-3, az: 1e-3 },
+    { name: "strong y,z (1e-3:1:1)", ax: 1e-3, ay: 1, az: 1 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
+    for (const smoother of ["point", "line-x"]) {
+      const res = mgSolve3A(N, f, { tol, maxIter, ax: kase.ax, ay: kase.ay, az: kase.az, smoother });
+      rows.push({
+        case: kase.name,
+        smoother,
+        iterations: res.iterations,
+        converged: res.converged,
+        finalResidual: res.history[res.history.length - 1],
+      });
+    }
+  }
+  return { N, tol, rows };
 }

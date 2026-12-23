@@ -18,7 +18,7 @@ import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
-import { runExpR } from "./experiments/expR_poisson3d.mjs";
+import { runExpR, runExpRLine } from "./experiments/expR_poisson3d.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -53,6 +53,7 @@ console.log("exp Q: temporal weighted integral ...");
 const Q = { ...runExpQ(), estimators: runExpQEstimators() };
 console.log("exp R: 3D Poisson ...");
 const R = runExpR();
+const RLine = runExpRLine();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -107,7 +108,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
-writeFileSync(`${OUT}/expR.json`, JSON.stringify(R, null, 2));
+writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine }, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -898,6 +899,15 @@ const rTable = table(
   R.rows.map((r) => [r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
 );
 const rRow = (m) => R.rows.find((r) => r.method === m);
+const rlRow = (kase, smoother) => RLine.rows.find((r) => r.case === kase && r.smoother === smoother);
+const rLineTable = table(
+  ["係数場", "点スムーザ", "x 線スムーザ"],
+  [...new Set(RLine.rows.map((r) => r.case))].map((kase) => [
+    kase,
+    `${rlRow(kase, "point").iterations} (${rlRow(kase, "point").converged ? "収束" : "未収束"})`,
+    `${rlRow(kase, "line-x").iterations} (${rlRow(kase, "line-x").converged ? "収束" : "未収束"})`,
+  ]),
+);
 
 const jEst = J.estimatorComparison;
 const jFilterTable = table(
@@ -1376,6 +1386,17 @@ ${rTable}
 - Haar 転送 MG は ${rRow("mg-haar").iterations} で双一次 (${rRow("mg-bilinear").iterations}) より悪い (2D と同じ傾向)。
 - ウェーブレット対角前処理は ${rRow("pcg-haar").iterations} / ${rRow("pcg-d4").iterations} 反復で、素の CG (${rRow("cg").iterations}) より悪い。この右辺は数個の固有モードの和で素の CG が異常に速いためで、「前処理は常に得とは限らない」という古典的な注意点を確認したもの。
 - Jacobi は 500 回で残差 ${sci(rRow("jacobi").finalResidual)}。
+
+### 異方性 3D と x 線スムーザ
+
+対角異方性 A = diag(ax, ay, az) の 3D ポアソンで、点スムーザと x 線スムーザ (行ごとに x 方向の周期三重対角系を厳密に解く) を同じ V サイクルで比較した。
+
+${rLineTable}
+
+**読み取り**:
+- 等方では線スムーザが 17 → ${rlRow("isotropic", "line-x").iterations} と 2 倍改善。
+- x が強い異方性 (1:1e-3:1e-3) では点スムーザは未収束、x 線スムーザは ${rlRow("strong x (1:1e-3:1e-3)", "line-x").iterations} 回で収束する。
+- y,z が強い異方性 (1e-3:1:1) では x 線スムーザでも未収束 (残差 ${sci(rlRow("strong y,z (1e-3:1:1)", "line-x").finalResidual)})。線スムーザは「強い方向」に合わせたときだけ効く、という当然の限界を数値で確認した。
 
 ## まとめ
 

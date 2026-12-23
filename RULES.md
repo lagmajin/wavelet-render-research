@@ -35,7 +35,7 @@
 | Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド・せん断整列), 実験 N (部分帯域 SVD + ハイブリッド) | 視差推定の自動化、遮蔽を伴うライトフィールド |
 | Wavelet Integral Skipping | 実験 G (消滅恒等式), 実験 J (重み付き積分・SNR 剪定), 実験 Q (時間重み・推定器比較) | 適応しきい値、時間方向の構造 |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算, キーフレーム再初期化, 適応間隔) | 動き補償との組合せ |
-| Wavelet × Multigrid | 実験 I (2D 定数/変係数), 実験 R (3D) | 3D 変係数・異方性 |
+| Wavelet × Multigrid | 実験 I (2D 定数/変係数/異方性), 実験 R (3D 異方性・線スムーザ) | 異方性の全方向対応 (スムーザの組合せ) |
 | Wavelet Transport | 実験 L (適応時間発展と誤差蓄積) | 適応メッシュ (係数ごとの更新) の実装 |
 | Wavelet Visibility | 実験 K (保守的可視性マスク, 省略率と誤差) | 3D オクルーダ・ソフトシャドウへの拡張 |
 | Wavelet × Temporal Coherence | 実験 M (支持集合の安定性と再利用誤差) | 値の更新戦略・周期リフレッシュの最適化 |

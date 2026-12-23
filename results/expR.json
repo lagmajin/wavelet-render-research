@@ -1136,5 +1136,53 @@
         8.107550974562002e-9
       ]
     }
-  ]
+  ],
+  "lineSmoother": {
+    "N": 32,
+    "tol": 1e-8,
+    "rows": [
+      {
+        "case": "isotropic",
+        "smoother": "point",
+        "iterations": 17,
+        "converged": true,
+        "finalResidual": 6.970032619209885e-9
+      },
+      {
+        "case": "isotropic",
+        "smoother": "line-x",
+        "iterations": 8,
+        "converged": true,
+        "finalResidual": 5.026556488711008e-9
+      },
+      {
+        "case": "strong x (1:1e-3:1e-3)",
+        "smoother": "point",
+        "iterations": 100,
+        "converged": false,
+        "finalResidual": 0.0015704446815097944
+      },
+      {
+        "case": "strong x (1:1e-3:1e-3)",
+        "smoother": "line-x",
+        "iterations": 5,
+        "converged": true,
+        "finalResidual": 3.4668047106777378e-9
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "point",
+        "iterations": 100,
+        "converged": false,
+        "finalResidual": 0.000034839515398953045
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "line-x",
+        "iterations": 100,
+        "converged": false,
+        "finalResidual": 1.1296940783722514e-7
+      }
+    ]
+  }
 }
