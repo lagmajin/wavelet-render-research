@@ -2357,6 +2357,12 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
     const rc = restrictX(r, L.Nk, L.Nr, L.Nc);
     const ec = new Float64Array(rc.length);
     vc(ec, rc, level + 1);
+    // Remove any nullspace (constant) component added by the coarse solve, so
+    // the preconditioner stays A-self-adjoint on the quotient space.
+    let em = 0;
+    for (const v of ec) em += v;
+    em /= ec.length;
+    for (let i = 0; i < ec.length; i++) ec[i] -= em;
     const e = prolongX(ec, L.Nk, L.Nr, L.Nc);
     for (let i = 0; i < uu.length; i++) uu[i] += e[i];
     for (let q = 0; q < nu; q++) {
