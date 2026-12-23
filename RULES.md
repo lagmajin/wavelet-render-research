@@ -7,7 +7,7 @@
 
 | 優先度 | 研究テーマ | 期待する成果 | 状態 |
 | --- | --- | --- | --- |
-| S | Wavelet Integral Skipping | 積分計算の省略 | 部分 (実験 G) |
+| S | Wavelet Integral Skipping | 積分計算の省略 | 部分 (実験 G, J) |
 | S | Wavelet Residual Rendering | 差分だけを再計算 | 部分 (実験 H) |
 | S | Wavelet × Monte Carlo | サンプル数の削減 | 部分 (実験 B, C) |
 | S | Wavelet × Multigrid | 流体圧力計算の高速化 | 部分 (実験 I) |
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | Wavelet × Monte Carlo | 実験 B (適応 Haar サンプリング), 実験 C (多重解像度制御変量), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー) | 適応分割の構造改善 (パイロット型 2 段階は劣ると確認済み) |
 | Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド) | せん断に沿った基底、視差補償 |
-| Wavelet Integral Skipping | 実験 G (詳細の消滅恒等式, ブロック平均積分の分散削減) | 重み付き積分 (ピクセルフィルタ) への拡張 |
+| Wavelet Integral Skipping | 実験 G (詳細の消滅恒等式), 実験 J (重み付き積分・フィルタのレベル寄与) | 非 dyadic フィルタの適応しきい値、時間方向の重み |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算) | キーフレーム挿入・動き補償との組合せ |
 | Wavelet × Multigrid | 実験 I (ポアソン方程式の対角前処理・Haar 転送 MG) | 非等方係数・3D への拡張、本格的な WMG |
 | Wavelet Transport | なし | 移流方程式のウェーブレット適応 |

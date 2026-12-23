@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="720" height="450" fill="#ffffff"/>
+<text x="304" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">J: weighted integral -- truncation error vs finest kept level</text>
+<line x1="78" y1="46" x2="78" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0</text>
+<line x1="153.33333333333331" y1="46" x2="153.33333333333331" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="153.33333333333331" y="412" text-anchor="middle" font-size="11" fill="#4b5563">1</text>
+<line x1="228.66666666666666" y1="46" x2="228.66666666666666" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="228.66666666666666" y="412" text-anchor="middle" font-size="11" fill="#4b5563">2</text>
+<line x1="304" y1="46" x2="304" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="304" y="412" text-anchor="middle" font-size="11" fill="#4b5563">3</text>
+<line x1="379.3333333333333" y1="46" x2="379.3333333333333" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="379.3333333333333" y="412" text-anchor="middle" font-size="11" fill="#4b5563">4</text>
+<line x1="454.6666666666667" y1="46" x2="454.6666666666667" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="454.6666666666667" y="412" text-anchor="middle" font-size="11" fill="#4b5563">5</text>
+<line x1="530" y1="46" x2="530" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="530" y="412" text-anchor="middle" font-size="11" fill="#4b5563">6</text>
+<line x1="78" y1="392" x2="530" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="396" text-anchor="end" font-size="11" fill="#4b5563">1e-16</text>
+<line x1="78" y1="369.69614932184896" x2="530" y2="369.69614932184896" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="373.69614932184896" text-anchor="end" font-size="11" fill="#4b5563">1e-15</text>
+<line x1="78" y1="347.3922986436979" x2="530" y2="347.3922986436979" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="351.3922986436979" text-anchor="end" font-size="11" fill="#4b5563">1e-14</text>
+<line x1="78" y1="325.08844796554695" x2="530" y2="325.08844796554695" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="329.08844796554695" text-anchor="end" font-size="11" fill="#4b5563">1e-13</text>
+<line x1="78" y1="302.7845972873959" x2="530" y2="302.7845972873959" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="306.7845972873959" text-anchor="end" font-size="11" fill="#4b5563">1e-12</text>
+<line x1="78" y1="280.4807466092449" x2="530" y2="280.4807466092449" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="284.4807466092449" text-anchor="end" font-size="11" fill="#4b5563">1e-11</text>
+<line x1="78" y1="258.17689593109384" x2="530" y2="258.17689593109384" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="262.17689593109384" text-anchor="end" font-size="11" fill="#4b5563">1e-10</text>
+<line x1="78" y1="235.87304525294283" x2="530" y2="235.87304525294283" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="239.87304525294283" text-anchor="end" font-size="11" fill="#4b5563">1e-9</text>
+<line x1="78" y1="213.5691945747918" x2="530" y2="213.5691945747918" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="217.5691945747918" text-anchor="end" font-size="11" fill="#4b5563">1e-8</text>
+<line x1="78" y1="191.2653438966408" x2="530" y2="191.2653438966408" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="195.2653438966408" text-anchor="end" font-size="11" fill="#4b5563">1e-7</text>
+<line x1="78" y1="168.96149321848978" x2="530" y2="168.96149321848978" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="172.96149321848978" text-anchor="end" font-size="11" fill="#4b5563">1e-6</text>
+<line x1="78" y1="146.65764254033874" x2="530" y2="146.65764254033874" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="150.65764254033874" text-anchor="end" font-size="11" fill="#4b5563">1e-5</text>
+<line x1="78" y1="124.35379186218768" x2="530" y2="124.35379186218768" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="128.35379186218768" text-anchor="end" font-size="11" fill="#4b5563">1e-4</text>
+<line x1="78" y1="102.0499411840367" x2="530" y2="102.0499411840367" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="106.0499411840367" text-anchor="end" font-size="11" fill="#4b5563">0.001</text>
+<line x1="78" y1="79.74609050588566" x2="530" y2="79.74609050588566" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="83.74609050588566" text-anchor="end" font-size="11" fill="#4b5563">0.01</text>
+<line x1="78" y1="57.442239827734625" x2="530" y2="57.442239827734625" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="61.442239827734625" text-anchor="end" font-size="11" fill="#4b5563">0.1</text>
+<rect x="78" y="46" width="452" height="346" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,392.00 L153.33,392.00 L228.67,392.00 L304.00,392.00 L379.33,55.65 L454.67,67.92 L530.00,50.59" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="392" r="2.8" fill="#2563eb"/>
+<circle cx="153.33333333333331" cy="392" r="2.8" fill="#2563eb"/>
+<circle cx="228.66666666666666" cy="392" r="2.8" fill="#2563eb"/>
+<circle cx="304" cy="392" r="2.8" fill="#2563eb"/>
+<circle cx="379.3333333333333" cy="55.65418673341543" r="2.8" fill="#2563eb"/>
+<circle cx="454.6666666666667" cy="67.91542260350712" r="2.8" fill="#2563eb"/>
+<circle cx="530" cy="50.59110934230773" r="2.8" fill="#2563eb"/>
+<path d="M78.00,392.00 L153.33,115.02 L228.67,96.03 L304.00,76.23 L379.33,76.94 L454.67,57.95 L530.00,46.00" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="392" r="2.8" fill="#dc2626"/>
+<circle cx="153.33333333333331" cy="115.01641469654311" r="2.8" fill="#dc2626"/>
+<circle cx="228.66666666666666" cy="96.02883020433268" r="2.8" fill="#dc2626"/>
+<circle cx="304" cy="76.2341358809071" r="2.8" fill="#dc2626"/>
+<circle cx="379.3333333333333" cy="76.94233562364548" r="2.8" fill="#dc2626"/>
+<circle cx="454.6666666666667" cy="57.947375540600376" r="2.8" fill="#dc2626"/>
+<circle cx="530" cy="46" r="2.8" fill="#dc2626"/>
+<text x="304" y="436" text-anchor="middle" font-size="12" fill="#374151">finest kept wavelet level L (levels &lt; L skipped)</text>
+<text transform="translate(20 219) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">relative truncation error</text>
+<line x1="548" y1="60" x2="572" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="578" y="64" font-size="11" fill="#374151">box (dyadic pixel)</text>
+<line x1="548" y1="80" x2="572" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="578" y="84" font-size="11" fill="#374151">Gaussian (sigma=1/32)</text>
+</svg>

@@ -10,6 +10,7 @@ import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
+import { runExpJ } from "./experiments/expJ_weighted_integral.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -33,6 +34,8 @@ console.log("exp H: residual rendering ...");
 const H = runExpH();
 console.log("exp I: wavelet multigrid ...");
 const I = runExpI();
+console.log("exp J: weighted integral ...");
+const J = runExpJ();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -44,6 +47,7 @@ writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
+writeFileSync(`${OUT}/expJ.json`, JSON.stringify(J, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -338,6 +342,23 @@ writeFileSync(
   }),
 );
 
+// Experiment J: truncation error of the weighted integral.
+writeFileSync(
+  `${OUT}/figJ_weighted_truncation.svg`,
+  lineChart({
+    title: "J: weighted integral -- truncation error vs finest kept level",
+    xLabel: "finest kept wavelet level L (levels < L skipped)",
+    yLabel: "relative truncation error",
+    logY: true,
+    series: J.filters.map((flt) => ({
+      name: flt.name,
+      points: flt.truncation.map((t) => [t.minLevel, Math.max(t.relError, 1e-16)]),
+    })),
+    width: 720,
+    height: 450,
+  }),
+);
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -469,6 +490,26 @@ const iRow = (m) => I.rows.find((r) => r.method === m);
 const iTable = table(
   ["手法", "反復数", "最終残差", "最終誤差"],
   I.rows.map((r) => [r.method, r.iterations, sci(r.finalResidual), sci(r.finalError)]),
+);
+
+const jEst = J.estimatorComparison;
+const jFilterTable = table(
+  ["フィルタ", "レベル別 |寄与| (細→粗)", "近似ブロック", "Σ/N²", "dense 厳密値"],
+  J.filters.map((flt) => [
+    flt.name,
+    flt.levelAbsContribution.map((v) => v.toExponential(1)).join(", "),
+    Math.abs(flt.approx).toExponential(1),
+    f4((flt.approx + flt.levelContribution.reduce((a, b) => a + b, 0)) / (J.N * J.N)),
+    f4(flt.exactValue),
+  ]),
+);
+const jTable = table(
+  ["推定法", "平均", "分散", "plain 比 (分散)"],
+  [
+    ["plain global MC", f4(jEst.plain.mean), sci(jEst.plain.variance), "1"],
+    ["pixel block mean (details skipped)", f4(jEst.blockMean.mean), sci(jEst.blockMean.variance), String(Math.round(jEst.plain.variance / jEst.blockMean.variance))],
+    ["importance sampling from w", f4(jEst.importance.mean), sci(jEst.importance.variance), String(Math.round(jEst.plain.variance / jEst.importance.variance))],
+  ],
 );
 
 const sceneB = B.find((b) => b.field === "scene");
@@ -629,6 +670,25 @@ ${iTable}
 - MGPCG は ${iRow("mgpcg").iterations} 反復で最速。
 - 落とし穴の記録: 前処理の重みを理論形 2^{2j} と推測して実装すると 835 反復に悪化した。この離散化では対角はスケールとともに減少し、厳密な対角を数値的に求める必要がある。演算子の正規化 (h² 因子) に依存する定数は要注意。
 
+## J. Wavelet Integral Skipping (重み付き積分)
+
+I = ∫ f·w (w はピクセルフィルタ) を Haar 係数で I = Σ c_λ d_λ と展開し、フィルタのレベル別寄与と切り詰め誤差を測った (128², 6 レベル)。
+
+${jFilterTable}
+
+- box (8×8 ピクセル): レベル 0–2 (サポート ≤ 8) の寄与は厳密にゼロ。この 3 レベルを捨てても相対誤差 0 (恒等式)。残るのはレベル 3 以上と近似ブロック。
+- Gaussian (σ=1/32): 細かいレベル 0–1 を捨てて相対誤差 ${sci(J.filters[1].truncation[2].relError)}、0–2 で ${sci(J.filters[1].truncation[3].relError)}。
+- 128 格子のウェーブレット和と dense 512² の厳密積分の差は box で ${sci(J.filters[0].denseVsWavelet)}、Gaussian で ${sci(J.filters[1].denseVsWavelet)} で、格子上の離散化によるもの。
+
+同じピクセル積分を N=${J.samples} サンプルで推定 (${J.seeds} シード):
+
+${jTable}
+
+**読み取り**:
+- 詳細を捨てたブロック平均は plain MC より ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍低分散。係数ビューが「どの計算を省略できるか」を説明する。
+- さらに大きいのはサンプル分布の効果で、重みに沿った重点サンプリングは plain の ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍。ブロック平均が無駄にするサンプル (ピクセル外) を使わないため。
+- つまりウェーブレットの消滅性は正しさ (厳密な省略) を与えるが、分散の大半は「どこにサンプルを置くか」で決まる。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -640,6 +700,7 @@ ${iTable}
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。
+10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 
 ## 限界と今後
 

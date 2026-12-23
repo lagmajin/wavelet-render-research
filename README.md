@@ -106,6 +106,16 @@ iid ガウス雑音を加えた scene 画像に対し、universal threshold / SU
 
 D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多いほど有効という理論と整合。ウェーブレット転送の MG は標準の双一次とほぼ同等。前処理の重みは理論形 `2^{2j}` の推測ではなく厳密な対角計算が必要だった (推測では 835 反復に悪化)。
 
+## 実験 J: Wavelet Integral Skipping (重み付き積分)
+
+`I = ∫ f·w` (w はピクセルフィルタ) を Haar 係数 `I = Σ c_λ d_λ` で解析:
+
+- box (8×8 ピクセル): フィルタより細かいレベル 0–2 の寄与は厳密にゼロ → これらを捨てても相対誤差 0。
+- Gaussian (σ=1/32): レベル 0–1 を捨てて相対誤差 1.9e-3、0–2 で 1.4e-2。
+- 同じピクセル積分を N=4096 で推定した分散: plain MC 1.87e-2、ブロック平均 (詳細省略) 4.38e-3 (4 倍)、重みに沿った重点サンプリング 1.20e-5 (**1555 倍**)。
+
+消滅性は「正しく省略できること」を与えるが、分散の大半はサンプル分布で決まる。
+
 ## 構成
 
 ```
@@ -127,6 +137,7 @@ experiments/
   expG_integral_skipping.mjs
   expH_residual_rendering.mjs
   expI_wavelet_multigrid.mjs
+  expJ_weighted_integral.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定
