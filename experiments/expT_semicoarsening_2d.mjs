@@ -308,7 +308,7 @@ function relResidual(u, f, chain) {
   return norm(r) / norm(f);
 }
 
-export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3, transfer = "standard" } = {}) {
+export function runExpT({ N = 64, ratio = 4, cycles = 200, omega = 2 / 3, transfer = "standard" } = {}) {
   const rng = mulberry32(12345);
   const raw = Float64Array.from({ length: N * N }, () => rng());
   const m = mean(raw);
@@ -329,13 +329,20 @@ export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3, transfe
       const opts = { nu1: 1, nu2: 1, smoother, mode, omega };
       for (let cyc = 1; cyc <= cycles; cyc++) {
         vcycle(u, f, 0, chain, opts);
-        history.push(norm(u));
+        const nv = norm(u);
+        history.push(nv);
+        // Power iteration: normalise so rho > 1 does not overflow.
+        if (nv > 0) for (let i = 0; i < u.length; i++) u[i] /= nv;
       }
-      const k = 10;
-      const last = history[history.length - 1];
-      const prev = history[history.length - 1 - k];
-      const rho = last > 0 && prev > 0 ? (last / prev) ** (1 / k) : last;
-      rows.push({ mode, smoother, rho, finalResidual: last, history });
+      // provable-skips averages the per-cycle growth factors of the last 20
+      // power iterations.
+      // Average the growth factors of the last 20 iterations, but stop the
+      // window at the last iteration whose norm is above the round-off floor.
+      let end = history.length - 1;
+      while (end > 0 && history[end] < 1e-12) end--;
+      const window = history.slice(Math.max(0, end - 19), end + 1);
+      const rho = window.length > 0 ? mean(window) : history[history.length - 1];
+      rows.push({ mode, smoother, rho, finalResidual: history[history.length - 1], history });
     }
   }
   return { N, ratio, cycles, rows };
