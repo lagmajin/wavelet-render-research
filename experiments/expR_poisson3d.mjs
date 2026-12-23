@@ -1381,7 +1381,7 @@ function applyAVCDims(u, Nk, Nr, Nc, out, ax, ay, az) {
 // one V-cycle in the Haar coefficient space with Galerkin blocks, used inside
 // conjugate gradients.
 
-export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega = 2 / 3, amp = 0.8, diagMode = "exact", probes = 16 } = {}) {
+export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega = 2 / 3, amp = 0.8, diagMode = "closed-form", probes = 16 } = {}) {
   let seed = 12345;
   const rand = () => {
     seed ^= seed << 13;
@@ -1449,11 +1449,13 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
 
   // Exact Galerkin diagonal at every level: the smoother is then symmetric
   // and the V-cycle is a valid SPD preconditioner.
+  const dgFull = exactHaarDiagonal3(N, ax0, ay0, az0);
   const diags = [];
   for (let level = 0; ; level++) {
     const M = N >> level;
     const n = M * M * M;
-    let dg;
+    let dg = new Float64Array(n);
+    for (let k = 0; k < M; k++) for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) dg[(k * M + r) * M + c] = dgFull[(k * N + r) * N + c];
     if (diagMode === "stochastic") {
       // Hutchinson estimator: diag(A) ~ E[(A z) o z] with Rademacher z.
       dg = new Float64Array(n);
@@ -1678,4 +1680,105 @@ export function runExpRWMGPCGConst({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, 
     return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
   };
   return { N, rows: [{ method: "cg", ...solve(false) }, { method: "wmg-pcg", ...solve(true) }] };
+}
+
+// ---------------------------------------------------------------------------
+// Direct construction of the Haar-basis diagonal of the variable-coefficient
+// operator from the face coefficients. For a Haar wavelet psi (L2 normalised,
+// support s^3, |psi| = s^-3/2) the discrete energy is
+//   <A psi, psi> = sum_faces a_f (psi_i - psi_j)^2
+//                 = a^2 ( sum_boundary a_f + 4 sum_internal a_f )
+// because psi jumps by a at the support boundary and by 2a across the
+// internal interface between its + and - octants. Plane sums come from 2D
+// prefix sums per face index, so the whole diagonal costs O(N^3).
+
+function planePrefix(faces, N, axis) {
+  // axis 0: x-faces (plane at fixed c, sum over r,k)
+  // axis 1: y-faces (plane at fixed r, sum over c,k)
+  // axis 2: z-faces (plane at fixed k, sum over r,c)
+  const P = new Float64Array(N * N * N);
+  for (let f = 0; f < N; f++) {
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        const v =
+          axis === 0
+            ? faces[((j * N + i) * N) + f]
+            : axis === 1
+              ? faces[(j * N + f) * N + i]
+              : faces[(f * N + i) * N + j];
+        const pi = i > 0 ? P[(f * N + i - 1) * N + j] : 0;
+        const pj = j > 0 ? P[(f * N + i) * N + j - 1] : 0;
+        const pij = i > 0 && j > 0 ? P[(f * N + i - 1) * N + j - 1] : 0;
+        P[(f * N + i) * N + j] = v + pi + pj - pij;
+      }
+    }
+  }
+  return P;
+}
+
+function planeRect(P, N, f, i0, lenI, j0, lenJ) {
+  const fw = ((f % N) + N) % N;
+  const split = (start, len) => {
+    const a = ((start % N) + N) % N;
+    const end = a + len;
+    return end <= N ? [[a, len]] : [[a, N - a], [0, end - N]];
+  };
+  const rect = (a0, al, b0, bl) => {
+    const at = (i, j) => (i <= 0 || j <= 0 ? 0 : P[(fw * N + i - 1) * N + j - 1]);
+    const ae = a0 + al;
+    const be = b0 + bl;
+    return at(ae, be) - at(a0, be) - at(ae, b0) + at(a0, b0);
+  };
+  let total = 0;
+  for (const [a0, al] of split(i0, lenI)) {
+    for (const [b0, bl] of split(j0, lenJ)) total += rect(a0, al, b0, bl);
+  }
+  return total;
+}
+
+export function exactHaarDiagonal3(N, ax, ay, az) {
+  const Pax = planePrefix(ax, N, 0);
+  const Pay = planePrefix(ay, N, 1);
+  const Paz = planePrefix(az, N, 2);
+  const dg = new Float64Array(N * N * N);
+  const levels = Math.log2(N);
+  // Level of each axis component from its position: the detail region at level
+  // L is [N>>(L+1), N>>L), and positions below are approximation at the top.
+  const levelOf = (pos) => {
+    for (let L = 0; L < levels; L++) if (pos >= N >> (L + 1) && pos < N >> L) return L;
+    return levels;
+  };
+  for (let k = 0; k < N; k++) {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const Lx = levelOf(c);
+        const Ly = levelOf(r);
+        const Lz = levelOf(k);
+        if (Lx === levels && Ly === levels && Lz === levels) continue; // final approximation: null space
+        const sx = Lx === levels ? N : 2 ** (Lx + 1);
+        const sy = Ly === levels ? N : 2 ** (Ly + 1);
+        const sz = Lz === levels ? N : 2 ** (Lz + 1);
+        const ox = Lx === levels ? 0 : (c - (N >> (Lx + 1))) * sx;
+        const oy = Ly === levels ? 0 : (r - (N >> (Ly + 1))) * sy;
+        const oz = Lz === levels ? 0 : (k - (N >> (Lz + 1))) * sz;
+        const a2 = 1 / (sx * sy * sz);
+        // Boundary (jump a) on axes whose support does not wrap.
+        let bd = 0;
+        if (sx < N) bd += planeRect(Pax, N, ox - 1, oy, sy, oz, sz) + planeRect(Pax, N, ox + sx - 1, oy, sy, oz, sz);
+        if (sy < N) bd += planeRect(Pay, N, oy - 1, ox, sx, oz, sz) + planeRect(Pay, N, oy + sy - 1, ox, sx, oz, sz);
+        if (sz < N) bd += planeRect(Paz, N, oz - 1, oy, sy, ox, sx) + planeRect(Paz, N, oz + sz - 1, oy, sy, ox, sx);
+        // Internal interfaces (jump 2a) along detail axes.
+        let inter = 0;
+        if (Lx < levels) inter += planeRect(Pax, N, ox + (sx >> 1) - 1, oy, sy, oz, sz);
+        if (Ly < levels) inter += planeRect(Pay, N, oy + (sy >> 1) - 1, ox, sx, oz, sz);
+        if (Lz < levels) inter += planeRect(Paz, N, oz + (sz >> 1) - 1, oy, sy, ox, sx);
+        // Wrapping support: the coincident faces are interfaces (jump 2a).
+        if (sx === N && Lx < levels) inter += planeRect(Pax, N, ox - 1, oy, sy, oz, sz);
+        if (sy === N && Ly < levels) inter += planeRect(Pay, N, oy - 1, ox, sx, oz, sz);
+        if (sz === N && Lz < levels) inter += planeRect(Paz, N, oz - 1, oy, sy, ox, sx);
+        dg[(k * N + r) * N + c] = a2 * (bd + 4 * inter);
+      }
+    }
+  }
+  return dg;
 }
