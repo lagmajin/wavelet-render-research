@@ -467,7 +467,7 @@ function vcycle3A(u, f, N, opts) {
   }
   const smooth = (uu, ff, Nl, nu) => {
     if (opts.smoother === "line-x-row") smoothGalerkinRow(uu, ff, Nl, chain, nu);
-    else if (opts.smoother === "point") smoothPoint3A(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
+    else if (opts.smoother === "point") smoothPoint3A(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az, opts.omega);
     else if (opts.smoother === "line-x") smoothLine3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az, "x");
     else if (opts.smoother === "line-adaptive") smoothAdaptive3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
     else smoothAlternate3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
@@ -912,7 +912,7 @@ export function runExpRSemiGalerkinExact({ N = 16, tol = 1e-8, maxIter = 60 } = 
 // Semicoarsen only y (z stays at full resolution) with the Galerkin operator
 // and a point smoother, to check whether coarsening fewer directions helps the
 // strong y,z anisotropy case.
-export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
+export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60, omegas = [2 / 3, 1 / 3] } = {}) {
   const uStar = exactSolution3(N);
   const cases = [
     { name: "strong y,z (1e-3:1:1)", ax: 1e-3, ay: 1, az: 1 },
@@ -922,15 +922,17 @@ export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60 } = {}) 
   for (const kase of cases) {
     const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
     const chain = makeGalerkinChain([N, N, N], kase.ax, kase.ay, kase.az, false);
-    const u = new Float64Array(N * N * N);
-    for (let it = 1; it <= maxIter; it++) {
-      vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point" });
-      const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
-      if (res < tol) {
-        rows.push({ case: kase.name, iterations: it, converged: true, finalResidual: res });
-        break;
+    for (const omega of omegas) {
+      const u = new Float64Array(N * N * N);
+      for (let it = 1; it <= maxIter; it++) {
+        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega });
+        const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
+        if (res < tol) {
+          rows.push({ case: kase.name, omega, iterations: it, converged: true, finalResidual: res });
+          break;
+        }
+        if (it === maxIter) rows.push({ case: kase.name, omega, iterations: it, converged: false, finalResidual: res });
       }
-      if (it === maxIter) rows.push({ case: kase.name, iterations: it, converged: false, finalResidual: res });
     }
   }
   return { N, tol, rows };
