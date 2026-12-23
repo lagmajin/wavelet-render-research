@@ -2021,7 +2021,7 @@ export function runExpRApplyProbe({ N = 8 } = {}) {
 // Galerkin coarse space for the 3D variable-coefficient operator, with the
 // exact Galerkin diagonal for the point smoother (contrast with the
 // rediscretised V-cycle used elsewhere).
-export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, smoother = "point" } = {}) {
+export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, smoother = "point", cycle = "V" } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const cases = [
@@ -2105,10 +2105,26 @@ export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, sm
       const M = N >> level;
       const n = M * M * M;
       const dg = diags[level];
-      if (M <= 4) {
-        for (let q = 0; q < 60; q++) {
-          const Au = apply(level, u);
-          for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+      if (M <= 4 || (cycle === "two-grid" && level >= 1)) {
+        // Exact (CG to machine precision) solve on this level.
+        const r = Float64Array.from(ff);
+        const p = Float64Array.from(r);
+        let rr = 0;
+        for (const v of r) rr += v * v;
+        for (let q = 0; q < 4 * n && rr > 1e-30; q++) {
+          const Ap = apply(level, p);
+          let pAp = 0;
+          for (let i = 0; i < n; i++) pAp += p[i] * Ap[i];
+          const al = rr / pAp;
+          for (let i = 0; i < n; i++) {
+            u[i] += al * p[i];
+            r[i] -= al * Ap[i];
+          }
+          let rn = 0;
+          for (const v of r) rn += v * v;
+          const be = rn / rr;
+          rr = rn;
+          for (let i = 0; i < n; i++) p[i] = r[i] + be * p[i];
         }
         return;
       }
