@@ -17,6 +17,7 @@ import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
+import { runExpQ } from "./experiments/expQ_temporal_weighted.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -46,6 +47,8 @@ const J = runExpJ();
 const JSNR = runExpJSNR();
 console.log("exp P: kernel benchmark (CPU baseline) ...");
 const P = runExpP();
+console.log("exp Q: temporal weighted integral ...");
+const Q = runExpQ();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -88,6 +91,7 @@ writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
+writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -639,6 +643,23 @@ for (const v of [0.005, 0.02]) {
     }),
   );
 }
+// Experiment Q: weighted versus plain pruning.
+writeFileSync(
+  `${OUT}/figQ_weighted_pruning.svg`,
+  lineChart({
+    title: "Q: temporal weighted integral -- pruning error vs kept coefficients",
+    xLabel: "kept coefficients M",
+    yLabel: "relative error of the integral",
+    logX: true,
+    logY: true,
+    series: [
+      { name: "prune by |c|", points: Q.rows.map((r) => [r.M, Math.max(r.plain, 1e-16)]), color: "#dc2626" },
+      { name: "prune by |c d|", points: Q.rows.map((r) => [r.M, Math.max(r.weighted, 1e-16)]), color: "#2563eb" },
+    ],
+    width: 760,
+    height: 470,
+  }),
+);
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -880,6 +901,11 @@ const oTable = table(
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
 const gpu = (N, key) => gpuRows.find((r) => r.N === N)?.[key];
+const qRow = (M) => Q.rows.find((r) => r.M === M);
+const qTable = table(
+  ["M", "plain (|c|)", "weighted (|c d|)"],
+  Q.rows.map((r) => [r.M, sci(r.plain), sci(r.weighted)]),
+);
 const nfRatios = gpuRows.length > 0 ? P.sizes.map((N) => gpu(N, "naive") / gpu(N, "fused")) : [];
 const minNF = nfRatios.length > 0 ? Math.min(...nfRatios) : NaN;
 const maxNF = nfRatios.length > 0 ? Math.max(...nfRatios) : NaN;
@@ -1196,6 +1222,18 @@ ${pTable}
 - 注意: CPU は最適化前の JS で GC 変動があり、GPU も実行ごとの変動が大きい。倍率は桁の目安。
 - 次の一手: 帯域律速なので、float4 のベクトル化ロードと共有メモリでのタイル化でさらに改善できる。
 
+## Q. Wavelet Integral Skipping: 時間重み付き積分
+
+アニメーション列 (64×64×16) に対する I = ∫∫ f·w (w = 8×8 ピクセル × 8 フレームのシャッター) を 3D Haar 係数で展開した。非零の重み係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけである。
+
+${qTable}
+
+**読み取り**:
+- 重み付き剪定は M=1024 (非零寄与の総数) で誤差 0。M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似の ${sci(qRow(16).plain)} より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。
+- 格子離散化の差 (64²×16 格子 vs 時間 128 点・空間 128² の求積) は ${sci(Q.gridVsExact)}。
+- 誤差曲線は符号付き和のため単調ではない。M を増やすと負の寄与が入り一時的に悪化することがある。
+- 含意: 「大きい係数」ではなく「積分に寄与する係数」で剪定すべき。時間方向の重みでも同じ原理が働き、シャッターとピクセルフィルタはウェーブレット基底で非常にスパースになる。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -1212,6 +1250,7 @@ ${pTable}
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
+16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
 ## 限界と今後

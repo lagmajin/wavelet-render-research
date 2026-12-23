@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | Wavelet × Monte Carlo | 実験 B (適応 Haar), 実験 C (制御変量), 実験 O (係数ごとの IS), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー) | 係数 IS は劣ると確認; 適応分割の構造改善 |
 | Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド), 実験 N (部分帯域 SVD) | ハイブリッド (M 項 + 低ランク)、せん断基底 |
-| Wavelet Integral Skipping | 実験 G (詳細の消滅恒等式), 実験 J (重み付き積分・SNR 剪定) | 時間方向の重み、重点サンプリングとの統合 |
+| Wavelet Integral Skipping | 実験 G (消滅恒等式), 実験 J (重み付き積分・SNR 剪定), 実験 Q (時間重み) | 重点サンプリングとの統合、適応しきい値 |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算, キーフレーム再初期化, 適応間隔) | 動き補償との組合せ |
 | Wavelet × Multigrid | 実験 I (定数/変係数ポアソン, 対角前処理, Haar 転送 MG) | 異方性向けの線スムーザ、3D への拡張 |
 | Wavelet Transport | 実験 L (適応時間発展と誤差蓄積) | 適応メッシュ (係数ごとの更新) の実装 |

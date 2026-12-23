@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">Q: temporal weighted integral -- pruning error vs kept coefficients</text>
+<line x1="78" y1="46" x2="78" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1</text>
+<line x1="194.7420444774702" y1="46" x2="194.7420444774702" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="194.7420444774702" y="432" text-anchor="middle" font-size="11" fill="#4b5563">10</text>
+<line x1="311.4840889549404" y1="46" x2="311.4840889549404" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="311.4840889549404" y="432" text-anchor="middle" font-size="11" fill="#4b5563">100</text>
+<line x1="428.22613343241045" y1="46" x2="428.22613343241045" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="428.22613343241045" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1000</text>
+<line x1="544.9681779098808" y1="46" x2="544.9681779098808" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="544.9681779098808" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1e4</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">1e-16</text>
+<line x1="78" y1="388.155527190571" x2="570" y2="388.155527190571" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="392.155527190571" text-anchor="end" font-size="11" fill="#4b5563">1e-15</text>
+<line x1="78" y1="364.3110543811419" x2="570" y2="364.3110543811419" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="368.3110543811419" text-anchor="end" font-size="11" fill="#4b5563">1e-14</text>
+<line x1="78" y1="340.4665815717128" x2="570" y2="340.4665815717128" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="344.4665815717128" text-anchor="end" font-size="11" fill="#4b5563">1e-13</text>
+<line x1="78" y1="316.6221087622838" x2="570" y2="316.6221087622838" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="320.6221087622838" text-anchor="end" font-size="11" fill="#4b5563">1e-12</text>
+<line x1="78" y1="292.7776359528548" x2="570" y2="292.7776359528548" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="296.7776359528548" text-anchor="end" font-size="11" fill="#4b5563">1e-11</text>
+<line x1="78" y1="268.9331631434257" x2="570" y2="268.9331631434257" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="272.9331631434257" text-anchor="end" font-size="11" fill="#4b5563">1e-10</text>
+<line x1="78" y1="245.08869033399668" x2="570" y2="245.08869033399668" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="249.08869033399668" text-anchor="end" font-size="11" fill="#4b5563">1e-9</text>
+<line x1="78" y1="221.24421752456766" x2="570" y2="221.24421752456766" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="225.24421752456766" text-anchor="end" font-size="11" fill="#4b5563">1e-8</text>
+<line x1="78" y1="197.39974471513858" x2="570" y2="197.39974471513858" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="201.39974471513858" text-anchor="end" font-size="11" fill="#4b5563">1e-7</text>
+<line x1="78" y1="173.55527190570956" x2="570" y2="173.55527190570956" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="177.55527190570956" text-anchor="end" font-size="11" fill="#4b5563">1e-6</text>
+<line x1="78" y1="149.71079909628048" x2="570" y2="149.71079909628048" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="153.71079909628048" text-anchor="end" font-size="11" fill="#4b5563">1e-5</text>
+<line x1="78" y1="125.8663262868514" x2="570" y2="125.8663262868514" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="129.8663262868514" text-anchor="end" font-size="11" fill="#4b5563">1e-4</text>
+<line x1="78" y1="102.02185347742238" x2="570" y2="102.02185347742238" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="106.02185347742238" text-anchor="end" font-size="11" fill="#4b5563">0.001</text>
+<line x1="78" y1="78.17738066799336" x2="570" y2="78.17738066799336" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="82.17738066799336" text-anchor="end" font-size="11" fill="#4b5563">0.01</text>
+<line x1="78" y1="54.33290785856434" x2="570" y2="54.33290785856434" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="58.33290785856434" text-anchor="end" font-size="11" fill="#4b5563">0.1</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,47.43 L148.29,47.43 L218.57,52.53 L288.86,57.09 L359.14,53.61 L429.43,57.61 L499.71,57.97 L570.00,91.01" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="47.43271853526369" r="2.8" fill="#dc2626"/>
+<circle cx="148.28571428571428" cy="47.43271853526369" r="2.8" fill="#dc2626"/>
+<circle cx="218.57142857142856" cy="52.527732085573234" r="2.8" fill="#dc2626"/>
+<circle cx="288.85714285714283" cy="57.086730776535205" r="2.8" fill="#dc2626"/>
+<circle cx="359.1428571428571" cy="53.61436171244753" r="2.8" fill="#dc2626"/>
+<circle cx="429.42857142857144" cy="57.61317352094096" r="2.8" fill="#dc2626"/>
+<circle cx="499.71428571428567" cy="57.96957327558283" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="91.01430673191146" r="2.8" fill="#dc2626"/>
+<path d="M78.00,46.00 L148.29,49.18 L218.57,88.24 L288.86,52.17 L359.14,67.17 L429.43,412.00 L499.71,412.00 L570.00,412.00" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#2563eb"/>
+<circle cx="148.28571428571428" cy="49.18430889715262" r="2.8" fill="#2563eb"/>
+<circle cx="218.57142857142856" cy="88.2376408590178" r="2.8" fill="#2563eb"/>
+<circle cx="288.85714285714283" cy="52.168631026373475" r="2.8" fill="#2563eb"/>
+<circle cx="359.1428571428571" cy="67.17060540462887" r="2.8" fill="#2563eb"/>
+<circle cx="429.42857142857144" cy="412" r="2.8" fill="#2563eb"/>
+<circle cx="499.71428571428567" cy="412" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="412" r="2.8" fill="#2563eb"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">kept coefficients M</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">relative error of the integral</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">prune by |c|</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">prune by |c d|</text>
+</svg>

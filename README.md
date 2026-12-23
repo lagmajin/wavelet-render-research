@@ -195,6 +195,15 @@ D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多�
 - マルチレベル版は 0.839 ms で、CPU マルチレベル 1058 ms の約 1262 倍
 - 正しさは host 参照と完全一致 (maxErr = 0)
 
+## 実験 Q: 時間重み付き積分
+
+アニメーション列 (64×64×16) に対する `I = ∫∫ f·w` (w = 8×8 ピクセル × 8 フレームのシャッター) を 3D Haar 展開:
+
+- 重みの非零ウェーブレット係数は **684/65536 (1.04%)** のみ
+- 寄与 `|c·d|` で剪定すると M=1024 で誤差 0、M=16 でも 3.8e-3
+- 大きさ `|c|` で剪定すると M=16 で 1.19e-1、M=16384 でも 2.9e-3
+- 「大きい係数」ではなく「積分に寄与する係数」で剪定すべき
+
 ## 構成
 
 ```
@@ -223,6 +232,7 @@ experiments/
   expN_low_rank.mjs
   expO_coefficient_is.mjs
   expP_kernel_benchmark.mjs
+  expQ_temporal_weighted.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定
