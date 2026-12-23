@@ -56,8 +56,10 @@ try {
   gpuRows = text
     .split(/\r?\n/)
     .map((line) => {
-      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+fused_GBps=\s*([\d.]+)/);
-      return m ? { N: Number(m[1]), naive: Number(m[2]), fused: Number(m[3]), multi: Number(m[4]), gb: Number(m[5]) } : null;
+      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+vec4_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+vec4_GBps=\s*([\d.]+)/);
+      return m
+        ? { N: Number(m[1]), naive: Number(m[2]), fused: Number(m[3]), vec4: Number(m[4]), multi: Number(m[5]), gb: Number(m[6]) }
+        : null;
     })
     .filter(Boolean);
 } catch {
@@ -619,6 +621,7 @@ for (const v of [0.005, 0.02]) {
     ["CPU multilevel / haar", "#16a34a", "", (N) => pRowF(N, "haar", "multilevel").ms],
     ["GPU naive / haar", "#f59e0b", "", (N) => gpuF(N, "naive")],
     ["GPU fused / haar", "#dc2626", "", (N) => gpuF(N, "fused")],
+    ["GPU float4 / haar", "#be123c", "", (N) => gpuF(N, "vec4")],
     ["GPU fused multilevel", "#9333ea", "6 4", (N) => gpuF(N, "multi")],
   ];
   const seriesP = specs
@@ -910,15 +913,15 @@ const nfRatios = gpuRows.length > 0 ? P.sizes.map((N) => gpu(N, "naive") / gpu(N
 const minNF = nfRatios.length > 0 ? Math.min(...nfRatios) : NaN;
 const maxNF = nfRatios.length > 0 ? Math.max(...nfRatios) : NaN;
 const pTable = table(
-  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive 1level", "GPU fused 1level", "GPU fused multi", "fused/CPU 1level"],
+  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive", "GPU fused", "GPU float4", "GPU multi"],
   P.sizes.map((N) => [
     N,
     f3(pRow(N, "haar", "1level").ms),
     f3(pRow(N, "haar", "multilevel").ms),
     gpu(N, "naive") !== undefined ? f4(gpu(N, "naive")) : "-",
     gpu(N, "fused") !== undefined ? f4(gpu(N, "fused")) : "-",
+    gpu(N, "vec4") !== undefined ? f4(gpu(N, "vec4")) : "-",
     gpu(N, "multi") !== undefined ? f4(gpu(N, "multi")) : "-",
-    gpu(N, "fused") !== undefined ? `${Math.round(pRow(N, "haar", "1level").ms / gpu(N, "fused"))}x` : "-",
   ]),
 );
 
@@ -1215,6 +1218,7 @@ ${pTable}
 
 **読み取り**:
 - 融合カーネルは 2 パス版より ${f2(minNF)}–${f2(maxNF)} 倍速い。メモリトラフィックが半分になり、行パスの stride-2 アクセスも消えるため。
+- float4 ベクトル化は N=512 で ${f2(100 * (1 - gpu(512, "vec4") / gpu(512, "fused")))}% 改善するが、N=4096 では帯域律速で差がない (${f4(gpu(4096, "vec4"))} vs ${f4(gpu(4096, "fused"))} ms)。128-bit ロードの効果は帯域律速になる前に限られる。
 - N=4096 (入出力 128 MB で L2 48 MB に収まらない) では融合 ${f4(gpu(4096, "fused"))} ms、実効 ${Math.round(gpu(4096, "gb"))} GB/s で理論 504 GB/s の約 ${Math.round((100 * gpu(4096, "gb")) / 504)}%。
 - N≤2048 はデータが L2 に収まるため実効帯域が HBM 理論値を超えて表示される (キャッシュ内)。GB/s は参考値。
 - マルチレベル (全レベル + ブロックのコピー) は ${f4(gpu(4096, "multi"))} ms で、CPU のマルチレベル ${f3(pRow(4096, "haar", "multilevel").ms)} ms より約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。
@@ -1249,7 +1253,7 @@ ${qTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
-15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
+15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 

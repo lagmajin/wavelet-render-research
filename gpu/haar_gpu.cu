@@ -66,6 +66,29 @@ __global__ void haar_fused_block(const float *in, float *out, int N, int M) {
   out[(half + r) * N + half + c] = 0.5f * (a - b - cc + d);
 }
 
+// Vectorized fused kernel: one thread per 2x4 input tile (two quads), using
+// 128-bit float4 loads and float2 stores.
+__global__ void haar_fused_vec4(const float *in, float *out, int N, int M) {
+  int half = M >> 1;
+  int pairs = half >> 1;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * pairs) return;
+  int r = idx / pairs;
+  int t = idx - r * pairs;
+  int r0 = 2 * r;
+  int c0 = 4 * t;
+  const float4 top = *reinterpret_cast<const float4 *>(&in[r0 * N + c0]);
+  const float4 bot = *reinterpret_cast<const float4 *>(&in[(r0 + 1) * N + c0]);
+  float2 ll = make_float2(0.5f * (top.x + top.y + bot.x + bot.y), 0.5f * (top.z + top.w + bot.z + bot.w));
+  float2 hd = make_float2(0.5f * (top.x - top.y + bot.x - bot.y), 0.5f * (top.z - top.w + bot.z - bot.w));
+  float2 vd = make_float2(0.5f * (top.x + top.y - bot.x - bot.y), 0.5f * (top.z + top.w - bot.z - bot.w));
+  float2 hh = make_float2(0.5f * (top.x - top.y - bot.x + bot.y), 0.5f * (top.z - top.w - bot.z + bot.w));
+  *reinterpret_cast<float2 *>(&out[r * N + 2 * t]) = ll;
+  *reinterpret_cast<float2 *>(&out[r * N + half + 2 * t]) = hd;
+  *reinterpret_cast<float2 *>(&out[(half + r) * N + 2 * t]) = vd;
+  *reinterpret_cast<float2 *>(&out[(half + r) * N + half + 2 * t]) = hh;
+}
+
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
   int half = M >> 1;
@@ -151,15 +174,26 @@ int main() {
     double maxErrFused = 0;
     for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, fabs((double)ref[i] - got[i]));
 
-    // ---- fused multilevel ----
+    // ---- float4 vectorized fused, one level ----
+    int blocksVec = (int)((count / 8 + threads - 1) / threads);
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float vec4 = timeMs([&] {
+      haar_fused_vec4<<<blocksVec, threads>>>(dA, dB, N, N);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
+    double maxErrVec4 = 0;
+    for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, fabs((double)ref[i] - got[i]));
+
+    // ---- fused multilevel (vectorized) ----
     int levels = 0;
     for (int M = N; M >= 4; M >>= 1) levels++;
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
     float multi = timeMs([&] {
       for (int M = N; M >= 4; M >>= 1) {
         int h2 = (M >> 1) * (M >> 1);
-        int bl = (h2 + threads - 1) / threads;
-        haar_fused_block<<<bl, threads>>>(dA, dB, N, M);
+        int bl = (h2 / 2 + threads - 1) / threads;
+        haar_fused_vec4<<<bl, threads>>>(dA, dB, N, M);
         cudaMemcpy2DAsync(dA, N * sizeof(float), dB, N * sizeof(float), M * sizeof(float), M, cudaMemcpyDeviceToDevice);
       }
     }, reps);
@@ -168,8 +202,8 @@ int main() {
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
     for (int Mm = N; Mm >= 4; Mm >>= 1) {
       int h2 = (Mm >> 1) * (Mm >> 1);
-      int bl = (h2 + threads - 1) / threads;
-      haar_fused_block<<<bl, threads>>>(dA, dB, N, Mm);
+      int bl = (h2 / 2 + threads - 1) / threads;
+      haar_fused_vec4<<<bl, threads>>>(dA, dB, N, Mm);
       CK(cudaMemcpy2D(dA, N * sizeof(float), dB, N * sizeof(float), Mm * sizeof(float), Mm, cudaMemcpyDeviceToDevice));
     }
     CK(cudaDeviceSynchronize());
@@ -183,9 +217,9 @@ int main() {
     double maxErrMulti = 0;
     for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
 
-    double gbFused = (2.0 * (double)bytes) / (fused * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f multi_ms=%.5f fused_GBps=%6.1f maxErrFused=%.2e maxErrMulti=%.2e\n",
-           N, naive, fused, multi, gbFused, maxErrFused, maxErrMulti);
+    double gbVec4 = (2.0 * (double)bytes) / (vec4 * 1e-3) / 1e9; // read + write once
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f multi_ms=%.5f vec4_GBps=%6.1f maxErrVec4=%.2e maxErrMulti=%.2e\n",
+           N, naive, fused, vec4, multi, gbVec4, maxErrVec4, maxErrMulti);
 
     free(h);
     free(ref);
