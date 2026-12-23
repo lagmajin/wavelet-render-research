@@ -225,3 +225,71 @@ export function runExpFOccluded({
   }
   return { dims, keeps, radius, rows };
 }
+
+// Layered light field: layers are composited front to back; each layer is a
+// disk in its own (disparity-sheared) coordinates, the last one is the
+// background. Measures how the M-term exponent degrades with the number of
+// disparity layers and occlusion boundaries.
+export function runExpFMultilayer({
+  dims = [32, 32, 16, 16],
+  keeps = KEEPS,
+  configs = [
+    { name: "1 layer", layers: [{ disparity: 0.75, radius: 2 }] },
+    {
+      name: "2 layers",
+      layers: [
+        { disparity: 0.25, radius: 0.18 },
+        { disparity: 0.75, radius: 2 },
+      ],
+    },
+    {
+      name: "3 layers",
+      layers: [
+        { disparity: 0.25, radius: 0.18 },
+        { disparity: 0.5, radius: 0.3 },
+        { disparity: 0.75, radius: 2 },
+      ],
+    },
+    {
+      name: "4 layers",
+      layers: [
+        { disparity: 0.15, radius: 0.14 },
+        { disparity: 0.35, radius: 0.22 },
+        { disparity: 0.55, radius: 0.3 },
+        { disparity: 0.75, radius: 2 },
+      ],
+    },
+  ],
+} = {}) {
+  const [D0, D1, D2, D3] = dims;
+  const total = D0 * D1 * D2 * D3;
+  const rows = [];
+  for (const cfg of configs) {
+    const data = new Float64Array(total);
+    for (let i0 = 0; i0 < D0; i0++) {
+      for (let i1 = 0; i1 < D1; i1++) {
+        for (let i2 = 0; i2 < D2; i2++) {
+          for (let i3 = 0; i3 < D3; i3++) {
+            const s = (i0 + 0.5) / D0;
+            const t = (i1 + 0.5) / D1;
+            const u = (i2 + 0.5) / D2;
+            const v = (i3 + 0.5) / D3;
+            let value = 0;
+            for (const layer of cfg.layers) {
+              const x = frac(s + layer.disparity * u);
+              const y = frac(t + layer.disparity * v);
+              if (Math.hypot(x - 0.5, y - 0.5) < layer.radius) {
+                value = sceneField(x, y);
+                break;
+              }
+            }
+            data[((i0 * D1 + i1) * D2 + i2) * D3 + i3] = value;
+          }
+        }
+      }
+    }
+    const curve = curve4D(data, dims, keeps);
+    rows.push({ name: cfg.name, layers: cfg.layers.length, curve, slope: slopeOf(curve) });
+  }
+  return { dims, keeps, rows };
+}
