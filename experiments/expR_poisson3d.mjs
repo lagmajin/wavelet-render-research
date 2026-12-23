@@ -952,14 +952,15 @@ export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60, omegas 
     }
     for (const omega of omegas) {
       const u = new Float64Array(N * N * N);
+      const debugLog = [];
       for (let it = 1; it <= maxIter; it++) {
-        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega });
+        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega, debugLog: exactDiag ? debugLog : undefined });
         const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
         if (res < tol) {
-          rows.push({ case: kase.name, omega, iterations: it, converged: true, finalResidual: res });
+          rows.push({ case: kase.name, omega, iterations: it, converged: true, finalResidual: res, debugLog });
           break;
         }
-        if (it === maxIter) rows.push({ case: kase.name, omega, iterations: it, converged: false, finalResidual: res });
+        if (it === maxIter) rows.push({ case: kase.name, omega, iterations: it, converged: false, finalResidual: res, debugLog });
       }
     }
   }
