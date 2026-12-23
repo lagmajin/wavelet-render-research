@@ -677,3 +677,93 @@ export function runExpIContrast({ N = 64, contrasts = [1, 10, 100, 1000], tol = 
   }
   return { N, contrasts, rows };
 }
+
+// Genuine wavelet-coarse-space multigrid (WMG). The hierarchy is the Haar
+// multiresolution one: at level j the coarse space is V_j (the top-left
+// (N>>j)^2 coefficient block) and the complement is the detail space.
+// - the operator in coefficient space is A_hat = W A W^T
+// - the coarse operator is the Galerkin block A_j = W_c A W_c^T, applied by
+//   embedding into the full array, applying A_hat and projecting back
+// - smoothing acts only on the detail-space coefficients of that level
+export function runExpIWMG({ N = 64, tol = 1e-8, maxIter = 100, nu = 1, omega = 2 / 3, full = false, omegaC = 1 } = {}) {
+  const uStar = exactSolution(N);
+  const f = applyA(uStar, N);
+  const levels = Math.max(1, Math.log2(N) - 2);
+  const Ahat = (v) => dwt2(applyA(idwt2(v, N, levels, HAAR.h), N), N, levels, HAAR.h);
+  const fHat = dwt2(f, N, levels, HAAR.h);
+
+  const applyLevel = (level, v) => {
+    const M = N >> level;
+    const full = new Float64Array(N * N);
+    for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) full[r * N + c] = v[r * M + c];
+    const res = Ahat(full);
+    const out = new Float64Array(M * M);
+    for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) out[r * M + c] = res[r * N + c];
+    return out;
+  };
+
+  const diags = [];
+  for (let level = 0; ; level++) {
+    const M = N >> level;
+    const n = M * M;
+    const dg = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = new Float64Array(n);
+      e[i] = 1;
+      dg[i] = applyLevel(level, e)[i];
+    }
+    diags.push(dg);
+    if (M <= 4) break;
+  }
+
+  const vc = (u, rhs, level) => {
+    const M = N >> level;
+    const n = M * M;
+    const dg = diags[level];
+    const half = M >> 1;
+    const smoothDetails = (times) => {
+      for (let q = 0; q < times; q++) {
+        const Au = applyLevel(level, u);
+        for (let r = 0; r < M; r++) {
+          for (let c = 0; c < M; c++) {
+            if (!full && r < half && c < half) continue;
+            const i = r * M + c;
+            u[i] += omega * ((rhs[i] - Au[i]) / dg[i]);
+          }
+        }
+      }
+    };
+    if (M <= 4) {
+      for (let q = 0; q < 60; q++) {
+        const Au = applyLevel(level, u);
+        for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au[i]) / dg[i]);
+      }
+      return;
+    }
+    smoothDetails(nu);
+    const Au = applyLevel(level, u);
+    const rc = new Float64Array(half * half);
+    for (let r = 0; r < half; r++) for (let c = 0; c < half; c++) rc[r * half + c] = rhs[r * M + c] - Au[r * M + c];
+    const ec = new Float64Array(half * half);
+    vc(ec, rc, level + 1);
+    for (let r = 0; r < half; r++) for (let c = 0; c < half; c++) u[r * M + c] += omegaC * ec[r * half + c];
+    smoothDetails(nu);
+  };
+
+  const u = new Float64Array(N * N);
+  const history = [];
+  for (let it = 1; it <= maxIter; it++) {
+    vc(u, fHat, 0);
+    const au = Ahat(u);
+    let rn = 0;
+    let fn = 0;
+    for (let i = 0; i < u.length; i++) {
+      rn += (fHat[i] - au[i]) ** 2;
+      fn += fHat[i] * fHat[i];
+    }
+    const rel = Math.sqrt(rn / fn);
+    history.push(rel);
+    if (rel < tol) return { N, nu, iterations: it, converged: true, finalResidual: rel, history };
+  }
+  return { N, nu, iterations: maxIter, converged: false, finalResidual: history[history.length - 1], history };
+}

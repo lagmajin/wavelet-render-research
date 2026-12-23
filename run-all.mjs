@@ -9,7 +9,7 @@ import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF, runExpFShear, runExpFAngularRank, runExpFOccluded, runExpFMultilayer, runExpFLayerWise } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
-import { runExpI, runExpIVC, runExpIOmega, runExpIContrast } from "./experiments/expI_wavelet_multigrid.mjs";
+import { runExpI, runExpIVC, runExpIOmega, runExpIContrast, runExpIWMG } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK, runExpKTime, runExpKTimeBound, runExpKTimeMargin } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft, runExpKSoft3D, runExpKPairs } from "./experiments/expK2_soft_visibility.mjs";
@@ -59,6 +59,8 @@ console.log("exp I: omega sweep ...");
 const IO = runExpIOmega();
 console.log("exp I: contrast sweep ...");
 const IC = runExpIContrast();
+console.log("exp I: wavelet-coarse-space multigrid ...");
+const IWMG = [runExpIWMG({ full: false }), runExpIWMG({ full: true })];
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
@@ -170,7 +172,7 @@ writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR, occluded: FO, multilayer: FML, layerWise: FLW }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
-writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC }, null, 2));
+writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC, wmg: IWMG }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, pairBound: KP, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS, localized: LOC }, null, 2));
@@ -1013,6 +1015,11 @@ const hKfTable = table(
 );
 
 const iRow = (m) => I.rows.find((r) => r.method === m);
+const iWmgRow = (full) => IWMG.find((r) => r.full === full) ?? null;
+const iWmgTable = table(
+  ["平滑化", "反復", "収束", "最終残差"],
+  [[false, IWMG[0]], [true, IWMG[1]]].map(([full, r]) => [full ? "全空間" : "詳細空間のみ", r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual)]),
+);
 const iTable = table(
   ["手法", "反復数", "最終残差", "最終誤差"],
   I.rows.map((r) => [r.method, r.iterations, sci(r.finalResidual), sci(r.finalError)]),
