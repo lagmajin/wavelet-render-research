@@ -77,6 +77,10 @@ iid ガウス雑音を加えた scene 画像に対し、universal threshold / SU
 - diffuse ライトフィールド `L = g(s,t)` は **M=1024 で厳密に表現**できる。実効次元は 2。
 - 視差 (せん断) が座標軸と整合しないことが本質的で、視差補償やせん断した基底の理論的根拠になる。
 
+## 実験 G: Wavelet Integral Skipping
+
+詳細ウェーブレットは積分で消える (`∫ψ = 0`) ため、積分推定では詳細係数を厳密に省略できる。消滅恒等式をランダムな詳細部分集合で数値検証 (最大偏差 2.8e-14) し、ブロック平均積分の分散が理論 `(1−ρ²)` どおり減ることを確認 (レベル 5 で 0.243 倍)。
+
 ## 構成
 
 ```
@@ -95,6 +99,7 @@ experiments/
   expD_shrinkage.mjs
   expE_scale_decay.mjs
   expF_lightfield_4d.mjs
+  expG_integral_skipping.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定

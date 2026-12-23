@@ -7,6 +7,7 @@ import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
+import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -24,6 +25,8 @@ console.log("exp E: scale energy decay ...");
 const E = runExpE();
 console.log("exp F: 4D light field ...");
 const F = runExpF();
+console.log("exp G: integral skipping ...");
+const G = runExpG();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -32,6 +35,7 @@ writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
+writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -242,6 +246,32 @@ writeFileSync(
   }),
 );
 
+// Experiment G: variance ratio of the block-mean integral.
+writeFileSync(
+  `${OUT}/figG_integral_skipping.svg`,
+  lineChart({
+    title: "G: integral from block means -- variance ratio vs level",
+    xLabel: "level j (blocks = 4^j)",
+    yLabel: "Var(block integral) / Var(plain MC)",
+    logY: true,
+    series: [
+      {
+        name: "measured (details skipped)",
+        points: G.levels.map((l) => [l, G.varRatio[l]]),
+        color: "#2563eb",
+      },
+      {
+        name: "theory 1 - rho^2",
+        points: G.levels.map((l) => [l, 1 - G.rho2Exact[l]]),
+        color: "#93c5fd",
+        dash: "5 4",
+      },
+    ],
+    width: 720,
+    height: 440,
+  }),
+);
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -337,6 +367,12 @@ const fTable = table(
     ["4D light field (sheared texture)", f3(F.slopes.lightfield4d), "-1/6 = -0.167", "せん断が軸と整合しない"],
     ["4D diffuse light field", "-", "有効次元 2", diffuseExact ? `M=${diffuseExact} で厳密` : "厳密化せず"],
   ],
+);
+
+const gIdentity = (bank) => G.identity.find((r) => r.bank === bank).maxDeviation;
+const gTable = table(
+  ["j", "rho^2", "理論 (1−rho^2)", "実測分散比"],
+  G.levels.map((l) => [l, f4(G.rho2Exact[l]), f4(1 - G.rho2Exact[l]), f4(G.varRatio[l])]),
 );
 
 const sceneB = B.find((b) => b.field === "scene");
@@ -446,6 +482,27 @@ ${fTable}
 - diffuse ライトフィールドは ${diffuseExact !== null ? `M=${diffuseExact} で厳密に表現できる` : "非常に早く収束する"}。角度的に変化しない信号の実効次元は 2 で、名目次元 4 ではない。
 - 含意: ウェーブレットをそのまま 4D に適用すると、視差 (せん断) が座標軸と整合しないため効率が落ちる。視差補償 (せん断した基底) や階層的な視差分割が本質的で、ライトフィールド圧縮・レンダリングの計算量削減の理論的根拠になる。
 
+## G. Wavelet Integral Skipping
+
+詳細ウェーブレットは積分で消える: ∫ψ = 0 なので ∫f = ∫(任意レベルの Haar 近似)。したがって積分推定では詳細係数をすべて省略できる。この消滅恒等式を数値的に検証し、ブロック平均積分の分散削減を測った。
+
+### 消滅恒等式 (256² 画像、ランダムに半分の詳細を残す操作 × 100)
+
+| 基底 | max abs ΔI |
+| --- | --- |
+| haar | ${gIdentity("haar").toExponential(2)} |
+| d4 | ${gIdentity("d4").toExponential(2)} |
+
+### ブロック平均積分の分散 (N=${G.N}, ${G.seeds} シード)
+
+${gTable}
+
+**読み取り**:
+- 詳細をランダムに残しても積分は 1e-14 以下で不変。積分に対する詳細の寄与は厳密にゼロで、省略は近似ではなく恒等式である。
+- ブロック平均積分の分散は理論 (1−ρ²) とほぼ一致し、レベル 5 で約 ${f3(G.varRatio[5])} 倍まで下がる。
+- 実測が理論よりやや大きいのは、ブロックあたりのサンプル数が多項分布でゆらぎ E[1/n_b] > 1/E[n_b] になることと、シード数有限の分散推定誤差による。
+- 積分に対してはバイアスが厳密にゼロなので、画像再構成 (実験 B) と違い「細かく分割するほど良い」。分散だけを考えればよい。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -454,6 +511,7 @@ ${fTable}
 4. 収縮では SURE がオラクルとほぼ同等のしきい値を選ぶ (σ=0.05, Haar: ${f3(dRatio("haar", 0.05, "sureSoft"))} 倍)。universal しきい値 4.39σ は過平滑化で、最適 τ は ${f2(dRow("haar", 0.05).tauOracleOverSigma)}σ 程度だった。
 5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らかな周期場: Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} / D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 2 / 4)、エッジ: ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1))。ウェーブレット次数と場の正則性の関係が直接見える。
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
+7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
 
 ## 限界と今後
 

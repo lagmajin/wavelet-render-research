@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440" viewBox="0 0 720 440" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="720" height="440" fill="#ffffff"/>
+<text x="304" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">G: integral from block means -- variance ratio vs level</text>
+<line x1="78" y1="46" x2="78" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="402" text-anchor="middle" font-size="11" fill="#4b5563">1</text>
+<line x1="134.5" y1="46" x2="134.5" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="134.5" y="402" text-anchor="middle" font-size="11" fill="#4b5563">1.5</text>
+<line x1="191" y1="46" x2="191" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="191" y="402" text-anchor="middle" font-size="11" fill="#4b5563">2</text>
+<line x1="247.5" y1="46" x2="247.5" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="247.5" y="402" text-anchor="middle" font-size="11" fill="#4b5563">2.5</text>
+<line x1="304" y1="46" x2="304" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="304" y="402" text-anchor="middle" font-size="11" fill="#4b5563">3</text>
+<line x1="360.5" y1="46" x2="360.5" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="360.5" y="402" text-anchor="middle" font-size="11" fill="#4b5563">3.5</text>
+<line x1="417" y1="46" x2="417" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="417" y="402" text-anchor="middle" font-size="11" fill="#4b5563">4</text>
+<line x1="473.5" y1="46" x2="473.5" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="473.5" y="402" text-anchor="middle" font-size="11" fill="#4b5563">4.5</text>
+<line x1="530" y1="46" x2="530" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="530" y="402" text-anchor="middle" font-size="11" fill="#4b5563">5</text>
+<line x1="78" y1="382" x2="530" y2="382" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="386" text-anchor="end" font-size="11" fill="#4b5563">0.207</text>
+<line x1="78" y1="214" x2="530" y2="214" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="218" text-anchor="end" font-size="11" fill="#4b5563">0.433</text>
+<line x1="78" y1="46" x2="530" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.904</text>
+<rect x="78" y="46" width="452" height="336" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,56.87 L191.00,160.17 L304.00,216.89 L417.00,267.39 L530.00,345.96" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="56.868883780649355" r="2.8" fill="#2563eb"/>
+<circle cx="191" cy="160.16679478916797" r="2.8" fill="#2563eb"/>
+<circle cx="304" cy="216.89220037968065" r="2.8" fill="#2563eb"/>
+<circle cx="417" cy="267.39194845549" r="2.8" fill="#2563eb"/>
+<circle cx="530" cy="345.96405633749725" r="2.8" fill="#2563eb"/>
+<path d="M78.00,46.00 L191.00,167.89 L304.00,233.04 L417.00,282.48 L530.00,382.00" fill="none" stroke="#93c5fd" stroke-width="2" stroke-dasharray="5 4"/>
+<circle cx="78" cy="46" r="2.8" fill="#93c5fd"/>
+<circle cx="191" cy="167.88749110748938" r="2.8" fill="#93c5fd"/>
+<circle cx="304" cy="233.04369231323972" r="2.8" fill="#93c5fd"/>
+<circle cx="417" cy="282.48199148490033" r="2.8" fill="#93c5fd"/>
+<circle cx="530" cy="382" r="2.8" fill="#93c5fd"/>
+<text x="304" y="426" text-anchor="middle" font-size="12" fill="#374151">level j (blocks = 4^j)</text>
+<text transform="translate(20 214) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">Var(block integral) / Var(plain MC)</text>
+<line x1="548" y1="60" x2="572" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="578" y="64" font-size="11" fill="#374151">measured (details skipped)</text>
+<line x1="548" y1="80" x2="572" y2="80" stroke="#93c5fd" stroke-width="2.5"/>
+<text x="578" y="84" font-size="11" fill="#374151">theory 1 - rho^2</text>
+</svg>

@@ -1,4 +1,4 @@
-# 研究テーマと進め方のルール
+﻿# 研究テーマと進め方のルール
 
 このリポジトリで扱う研究テーマの優先度と、作業の進め方を定める。
 実験・診断を追加するときは、必ずどれかのテーマに紐づける。
@@ -7,7 +7,7 @@
 
 | 優先度 | 研究テーマ | 期待する成果 | 状態 |
 | --- | --- | --- | --- |
-| S | Wavelet Integral Skipping | 積分計算の省略 | 未着手 |
+| S | Wavelet Integral Skipping | 積分計算の省略 | 部分 (実験 G) |
 | S | Wavelet Residual Rendering | 差分だけを再計算 | 未着手 |
 | S | Wavelet × Monte Carlo | サンプル数の削減 | 部分 (実験 B, C) |
 | S | Wavelet × Multigrid | 流体圧力計算の高速化 | 未着手 |
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | Wavelet × Monte Carlo | 実験 B (適応 Haar サンプリング), 実験 C (多重解像度制御変量), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー) | 適応分割の構造改善 (パイロット型 2 段階は劣ると確認済み) |
 | Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド) | せん断に沿った基底、視差補償 |
-| Wavelet Integral Skipping | なし | 有意でない係数の積分を省略する推定器の設計 |
+| Wavelet Integral Skipping | 実験 G (詳細の消滅恒等式, ブロック平均積分の分散削減) | 重み付き積分 (ピクセルフィルタ) への拡張 |
 | Wavelet Residual Rendering | なし | フレーム間差分のウェーブレット表現 |
 | Wavelet × Multigrid | なし | 圧力ポアソン方程式のウェーブレット前処理 |
 | Wavelet Transport | なし | 移流方程式のウェーブレット適応 |
