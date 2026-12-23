@@ -2405,6 +2405,15 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
     };
     const uu = Float64Array.from({ length: N * N * N }, rand);
     const vv = Float64Array.from({ length: N * N * N }, rand);
+    // Compare on the range of A (mean-zero) since A is singular.
+    const projMean = (a) => {
+      let m = 0;
+      for (const v of a) m += v;
+      m /= a.length;
+      for (let i = 0; i < a.length; i++) a[i] -= m;
+    };
+    projMean(uu);
+    projMean(vv);
     const Vu = new Float64Array(N * N * N);
     vc(Vu, uu, 0);
     const Vv = new Float64Array(N * N * N);
