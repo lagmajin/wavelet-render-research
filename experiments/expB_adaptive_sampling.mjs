@@ -97,6 +97,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     minSamplesToSplit = 8,
     criterion = "variance",
     priority = "variance",
+    merge = false,
   } = opts;
   const rng = mulberry32(seed);
   let spent = 0;
@@ -190,7 +191,41 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     });
   }
 
-  return { img: fillLeaves(leaves), leaves: leaves.length, leafList: leaves, spent };
+  let finalLeaves = leaves;
+  if (merge) {
+    // Bottom-up merge pass: combine four sibling leaves when the estimated
+    // risk A D^2 (1 + 1/n) of the parent is lower than the sum for the children.
+    let didMerge = true;
+    while (didMerge) {
+      didMerge = false;
+      const groups = new Map();
+      finalLeaves.forEach((b, i) => {
+        if (b.level === 0) return;
+        const key = `${b.level - 1}:${Math.floor(b.ox / (2 * b.size))}:${Math.floor(b.oy / (2 * b.size))}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(i);
+      });
+      const removed = new Set();
+      const additions = [];
+      for (const idxs of groups.values()) {
+        if (idxs.length !== 4) continue;
+        const ch = idxs.map((i) => finalLeaves[i]);
+        const parent = new Block(ch[0].level - 1, Math.min(...ch.map((c) => c.ox)), Math.min(...ch.map((c) => c.oy)));
+        for (const c of ch) for (const smp of c.samples) parent.samples.push(smp);
+        const riskOf = (b) => b.area * b.sampleVar * (1 + 1 / Math.max(b.n, 1));
+        if (riskOf(parent) < ch.reduce((acc, c) => acc + riskOf(c), 0)) {
+          idxs.forEach((i) => removed.add(i));
+          additions.push(parent);
+        }
+      }
+      if (additions.length > 0) {
+        finalLeaves = finalLeaves.filter((_, i) => !removed.has(i));
+        finalLeaves.push(...additions);
+        didMerge = true;
+      }
+    }
+  }
+  return { img: fillLeaves(finalLeaves), leaves: finalLeaves.length, leafList: finalLeaves, spent };
 }
 
 // Uniform renderer at a fixed dyadic level.
