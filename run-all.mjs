@@ -564,7 +564,7 @@ for (const v of [0.005, 0.02]) {
 
 {
   const kaseName = "high contrast 1000:1";
-  const methodsVC = ["cg", "pcg-haar", "mg-bilinear", "mg-haar", "mgpcg"];
+  const methodsVC = ["cg", "pcg-haar", "mg-bilinear", "mg-haar", "mg-line-haar", "mgpcg"];
   writeFileSync(
     `${OUT}/figI_variable_coefficient.svg`,
     lineChart({
@@ -993,7 +993,7 @@ ${ivcTable}
 - 滑らかな a: CG 241 反復 → PCG-D4 54、MG 13、MGPCG 9。ウェーブレット前処理は約 4.5 倍効く。
 - 高コントラスト: CG 1155 → PCG-Haar 325 だが PCG-D4 は収束しない (3000 回で残差 5.7e-5)。D4 の広いサポートが不連続係数と相性が悪い。MG-Haar 41 は MG-bilinear 67 より良く、ウェーブレット転送の利点が見える。MGPCG 21。
 - 異方性: CG 21 が最良 (右辺が滑らかなため)。PCG は 141–156 と悪化し、MG はどちらの転送でも未収束 (100 回)。点スムーザ・等方的前処理は異方性に効かないという古典的結果と一致する。MGPCG 47 が辛うじて収束。
-- 含意: ウェーブレット前処理・転送は「滑らか」または「高コントラスト」の係数場では有効だが、異方性には線スムーザや異方性ウェーブレットが必要。
+- 線スムーザ (x 方向の厳密解) を入れると異方性の MG は 100 回未収束から **2 回収束**に変わる (両転送)。高コントラストでも ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations}→${ivcRow("high contrast 1000:1", "mg-line-bilinear").iterations} (双一次)、${ivcRow("high contrast 1000:1", "mg-haar").iterations}→${ivcRow("high contrast 1000:1", "mg-line-haar").iterations} (Haar) と改善する。点スムーザの限界が異方性の原因だったことが確定した。
 
 ## J. Wavelet Integral Skipping (重み付き積分)
 
@@ -1100,7 +1100,7 @@ ${oTable}
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す (最適 k は動き依存)。
-9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では MG が破綻し CG ${ivcRow("anisotropic 1:1e-3", "cg").iterations} が最良。
+9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では点スムーザ MG が破綻するが、線スムーザを入れると ${ivcRow("anisotropic 1:1e-3", "mg-line-haar").iterations} 反復で収束する。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。

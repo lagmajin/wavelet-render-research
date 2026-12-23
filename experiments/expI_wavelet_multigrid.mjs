@@ -424,13 +424,93 @@ function smoothVC(u, f, level, data, nu, omega = 2 / 3) {
   }
 }
 
+// Solve a cyclic tridiagonal system (periodic wrap) via a Thomas factorization
+// of the non-cyclic part plus a 2x2 Woodbury correction.
+export function solveCyclicTridiagonal(lower, diag, upper, rhs) {
+  const n = rhs.length;
+  const m = new Float64Array(n);
+  const cp = new Float64Array(n);
+  m[0] = diag[0];
+  cp[0] = upper[0] / m[0];
+  for (let i = 1; i < n; i++) {
+    m[i] = diag[i] - lower[i] * cp[i - 1];
+    cp[i] = i < n - 1 ? upper[i] / m[i] : 0;
+  }
+  const solve0 = (b) => {
+    const d = new Float64Array(n);
+    d[0] = b[0] / m[0];
+    for (let i = 1; i < n; i++) d[i] = (b[i] - lower[i] * d[i - 1]) / m[i];
+    const x = new Float64Array(n);
+    x[n - 1] = d[n - 1];
+    for (let i = n - 2; i >= 0; i--) x[i] = d[i] - cp[i] * x[i + 1];
+    return x;
+  };
+  const e0 = new Float64Array(n);
+  e0[0] = 1;
+  const en = new Float64Array(n);
+  en[n - 1] = 1;
+  const y = solve0(rhs);
+  const z1 = solve0(e0);
+  const z2 = solve0(en);
+  const alpha = lower[0];
+  const beta = upper[n - 1];
+  const a11 = 1 + alpha * z1[n - 1];
+  const a12 = beta * z2[n - 1];
+  const a21 = alpha * z1[0];
+  const a22 = 1 + beta * z2[0];
+  const det = a11 * a22 - a12 * a21;
+  const b1 = y[n - 1];
+  const b2 = y[0];
+  const w1 = (b1 * a22 - a12 * b2) / det;
+  const w2 = (a11 * b2 - b1 * a21) / det;
+  const x = new Float64Array(n);
+  for (let i = 0; i < n; i++) x[i] = y[i] - w1 * alpha * z1[i] - w2 * beta * z2[i];
+  return x;
+}
+
+// x-line Gauss-Seidel: each row is solved exactly in x with the current
+// y-neighbour values on the right-hand side. This is the standard remedy for
+// anisotropy with strong coupling in x.
+function lineSmoothX(u, f, level, data, nu) {
+  const { N: Nl, ax, ay } = data[level];
+  const lower = new Float64Array(Nl);
+  const diagRow = new Float64Array(Nl);
+  const upper = new Float64Array(Nl);
+  const rhs = new Float64Array(Nl);
+  for (let it = 0; it < nu; it++) {
+    for (let r = 0; r < Nl; r++) {
+      const rm = ((r - 1 + Nl) % Nl) * Nl;
+      const rp = ((r + 1) % Nl) * Nl;
+      const r0 = r * Nl;
+      for (let c = 0; c < Nl; c++) {
+        const idx = r0 + c;
+        const e = ax[idx];
+        const w = ax[r0 + ((c - 1 + Nl) % Nl)];
+        const s = ay[idx];
+        const nn = ay[rm + c];
+        lower[c] = -w;
+        diagRow[c] = e + w + s + nn;
+        upper[c] = -e;
+        rhs[c] = f[idx] + s * u[rp + c] + nn * u[rm + c];
+      }
+      const x = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+      for (let c = 0; c < Nl; c++) u[r0 + c] = x[c];
+    }
+  }
+}
+
+function smoothLevel(u, f, level, data, nu, smoother) {
+  if (smoother === "line-x") lineSmoothX(u, f, level, data, nu);
+  else smoothVC(u, f, level, data, nu);
+}
+
 function vcycleVC(u, f, level, data, opts) {
   const Nl = data[level].N;
   if (Nl <= 4) {
     smoothVC(u, f, level, data, 60);
     return;
   }
-  smoothVC(u, f, level, data, opts.nu1);
+  smoothLevel(u, f, level, data, opts.nu1, opts.smoother);
   const r = new Float64Array(Nl * Nl);
   applyAVC(u, Nl, r, data[level].ax, data[level].ay);
   for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
@@ -440,7 +520,7 @@ function vcycleVC(u, f, level, data, opts) {
   vcycleVC(ec, rc, level + 1, data, opts);
   const e = opts.transfer === "haar" ? prolongHaar(ec, Nl) : prolongBilinear(ec, Nl);
   for (let i = 0; i < u.length; i++) u[i] += e[i];
-  smoothVC(u, f, level, data, opts.nu2);
+  smoothLevel(u, f, level, data, opts.nu2, opts.smoother);
 }
 
 function relResVC(u, f, d0) {
@@ -527,10 +607,10 @@ function jacobiVC(N, f, data, { tol, maxIter }) {
   return { iterations: maxIter, history, converged: false, u };
 }
 
-function mgVC(N, f, data, { tol, maxIter, transfer = "bilinear" }) {
+function mgVC(N, f, data, { tol, maxIter, transfer = "bilinear", smoother = "jacobi" }) {
   const u = new Float64Array(N * N);
   const history = [];
-  const opts = { transfer, nu1: 2, nu2: 2 };
+  const opts = { transfer, nu1: 2, nu2: 2, smoother };
   for (let it = 1; it <= maxIter; it++) {
     vcycleVC(u, f, 0, data, opts);
     history.push(relResVC(u, f, data[0]));
@@ -559,6 +639,8 @@ export function runExpIVC({ N = 64, tol = 1e-8, maxIter = 3000 } = {}) {
       ["pcg-d4", cgVC(N, f, data, { tol, maxIter, precond: makeWaveletPrecondVC(N, levels, D4, a) })],
       ["mg-bilinear", mgVC(N, f, data, { tol, maxIter: 100, transfer: "bilinear" })],
       ["mg-haar", mgVC(N, f, data, { tol, maxIter: 100, transfer: "haar" })],
+      ["mg-line-bilinear", mgVC(N, f, data, { tol, maxIter: 100, transfer: "bilinear", smoother: "line-x" })],
+      ["mg-line-haar", mgVC(N, f, data, { tol, maxIter: 100, transfer: "haar", smoother: "line-x" })],
       [
         "mgpcg",
         cgVC(N, f, data, {
