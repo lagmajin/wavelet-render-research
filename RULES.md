@@ -38,7 +38,7 @@
 | Wavelet × Multigrid | 実験 I (2D 定数/変係数/異方性), 実験 R (3D 異方性・方向適応線スムーザ) | セミコアーセニング (強い方向のみ粗く) |
 | Wavelet Transport | 実験 L (適応時間発展と誤差蓄積) | 適応メッシュ (係数ごとの更新) の実装 |
 | Wavelet Visibility | 実験 K (保守的可視性マスク, 省略率と誤差) | 3D オクルーダ・ソフトシャドウへの拡張 |
-| Wavelet × Temporal Coherence | 実験 M (支持集合の安定性と再利用誤差) | 値の更新戦略・周期リフレッシュの最適化 |
+| Wavelet × Temporal Coherence | 実験 M (支持集合の再利用・リフレッシュ), 実験 S (時空間 3D 変換) | 動き補償付き時空間変換 |
 | Wavelet GPU Kernel | 実験 P (融合 1 パス・float4・共有メモリ・マルチレベル) | 非分離カーネル、マルチレベル融合、帯域の追跡 |
 
 ## 現行のパイプライン

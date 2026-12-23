@@ -19,6 +19,7 @@ import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
 import { runExpR, runExpRLine } from "./experiments/expR_poisson3d.mjs";
+import { runExpS } from "./experiments/expS_spatiotemporal.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -54,6 +55,8 @@ const Q = { ...runExpQ(), estimators: runExpQEstimators() };
 console.log("exp R: 3D Poisson ...");
 const R = runExpR();
 const RLine = runExpRLine();
+console.log("exp S: spatio-temporal transform ...");
+const Sres = runExpS();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -109,6 +112,7 @@ writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine }, null, 2));
+writeFileSync(`${OUT}/expS.json`, JSON.stringify(Sres, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -723,6 +727,29 @@ writeFileSync(
     }),
   );
 }
+// Experiment S: spatio-temporal transform vs per-frame coding.
+{
+  const seriesS = [];
+  for (const v of [0.005, 0.02]) {
+    const rowsS = Sres.rows.filter((r) => r.velocity === v);
+    const color = v === 0.005 ? "#2563eb" : "#dc2626";
+    seriesS.push({ name: `per-frame / v=${v}`, points: rowsS.map((r) => [r.budget, r.perFrame]), color });
+    seriesS.push({ name: `3D / v=${v}`, points: rowsS.map((r) => [r.budget, r.spatioTemporal]), color, dash: "6 4" });
+  }
+  writeFileSync(
+    `${OUT}/figS_spatiotemporal.svg`,
+    lineChart({
+      title: "S: 3D spatio-temporal vs per-frame wavelet coding",
+      xLabel: "total coefficient budget K",
+      yLabel: "mean relative L2 error",
+      logX: true,
+      logY: true,
+      series: seriesS,
+      width: 760,
+      height: 470,
+    }),
+  );
+}
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -899,6 +926,11 @@ const rTable = table(
   R.rows.map((r) => [r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
 );
 const rRow = (m) => R.rows.find((r) => r.method === m);
+const sRow = (v, K) => Sres.rows.find((r) => r.velocity === v && r.budget === K);
+const sTable = table(
+  ["pan/frame", "予算 K", "per-frame 2D", "3D 時空間", "gain"],
+  Sres.rows.map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.spatioTemporal), f2(r.gain)]),
+);
 const rlRow = (kase, smoother) => RLine.rows.find((r) => r.case === kase && r.smoother === smoother);
 const rLineTable = table(
   ["係数場", "点スムーザ", "x 線のみ", "方向適応", "x/y/z 交互"],
@@ -1397,6 +1429,17 @@ ${rLineTable}
 - x が強い異方性 (1:1e-3:1e-3) では点スムーザは未収束、線スムーザは ${rlRow("strong x (1:1e-3:1e-3)", "line-x").iterations} 回で収束する。
 - y,z が強い異方性 (1e-3:1:1) ではどの線スムーザも 60 サイクルでは未収束 (交互で残差 ${sci(rlRow("strong y,z (1e-3:1:1)", "line-alternate").finalResidual)})。点スムーザ (${sci(rlRow("strong y,z (1e-3:1:1)", "point").finalResidual)}) より 4 桁良いが、tolerance には届かない。弱い方向 (x) の誤差は線緩和では平滑化できず、等方的な粗格子でも解消しないため。次の一手はセミコアーセニング (強い方向だけ粗くする)。
 
+## S. Wavelet × Temporal Coherence: 時空間 3D 変換
+
+8 フレームのパン映像 (128²) を 3D (x, y, t) Haar 変換し、同じ総係数予算 K でフレームごとの 2D 符号化と比較した。
+
+${sTable}
+
+**読み取り**:
+- 遅い動きでは 3D が全予算で勝つ (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)})。時間方向のコヒーレンスを変換が利用できている。
+- 速い動きでは小予算では勝つ (${f2(sRow(0.02, 64).gain)}) が、K=4096 では負ける (gain ${f2(sRow(0.02, 4096).gain)})。時間方向の詳細係数が増え、フレーム独立のほうが効率的になる。
+- 含意: 時間的コヒーレンスの恩恵は「動きが小さく係数予算が小さい」領域に集中する。動きが大きい場合は動き補償付きの時空間変換が必要。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -1412,6 +1455,7 @@ ${rLineTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。周期的リフレッシュで改善しても上限は独立レンダリングで、残差方式 (${sci(mRow(0.005, "haar", 0.05).residual)}) には届かない。時間的コヒーレンスは支持ではなく値の残差として使うべき。
+18. 時空間 3D 変換は遅い動きで全予算フレーム独立より良い (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)}) が、速い動きでは大きい予算で負ける (${f2(sRow(0.02, 4096).gain)})。時間的コヒーレンスの恩恵は動きと予算が小さい領域に集中する。
 17. 3D ポアソン (32³) でも MG は ${rRow("mg-bilinear").iterations} サイクル・MGPCG ${rRow("mgpcg").iterations} 反復で、次元による反復数の増加は小さい。Haar 転送は双一次より劣り、ウェーブレット対角前処理は素の CG (${rRow("cg").iterations}) より悪い (右辺が数モードの和のため)。前処理が常に得とは限らない。
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で約 ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)。float4 入出力・共有メモリ・複数行タイルはいずれも融合と同等で、帯域律速が確認された。マルチレベルは ${f4(gpu(4096, "multi"))} ms。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。

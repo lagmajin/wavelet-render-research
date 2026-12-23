@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">S: 3D spatio-temporal vs per-frame wavelet coding</text>
+<line x1="130.79620756152747" y1="46" x2="130.79620756152747" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="130.79620756152747" y="432" text-anchor="middle" font-size="11" fill="#4b5563">100</text>
+<line x1="403.1943113422912" y1="46" x2="403.1943113422912" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="403.1943113422912" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1000</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.068</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.143</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.3</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,46.64 L242.00,93.65 L406.00,168.80 L570.00,380.77" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="46.63849899680724" r="2.8" fill="#2563eb"/>
+<circle cx="242.00000000000006" cy="93.64654818281275" r="2.8" fill="#2563eb"/>
+<circle cx="406.0000000000001" cy="168.79937701880706" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="380.77296545256445" r="2.8" fill="#2563eb"/>
+<path d="M78.00,104.69 L242.00,153.09 L406.00,230.89 L570.00,412.00" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="104.69044045180254" r="2.8" fill="#2563eb"/>
+<circle cx="242.00000000000006" cy="153.0921432232359" r="2.8" fill="#2563eb"/>
+<circle cx="406.0000000000001" cy="230.88806801331916" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="412" r="2.8" fill="#2563eb"/>
+<path d="M78.00,46.00 L242.00,91.91 L406.00,164.57 L570.00,372.37" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#dc2626"/>
+<circle cx="242.00000000000006" cy="91.91044002500598" r="2.8" fill="#dc2626"/>
+<circle cx="406.0000000000001" cy="164.57390725999394" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="372.3707664079485" r="2.8" fill="#dc2626"/>
+<path d="M78.00,83.59 L242.00,116.02 L406.00,176.17 L570.00,313.94" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="83.5897170658775" r="2.8" fill="#dc2626"/>
+<circle cx="242.00000000000006" cy="116.0182323894262" r="2.8" fill="#dc2626"/>
+<circle cx="406.0000000000001" cy="176.16955021355656" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="313.9376377623616" r="2.8" fill="#dc2626"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">total coefficient budget K</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">mean relative L2 error</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">per-frame / v=0.005</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">3D / v=0.005</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">per-frame / v=0.02</text>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">3D / v=0.02</text>
+</svg>
