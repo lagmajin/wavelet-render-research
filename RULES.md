@@ -1,0 +1,48 @@
+# 研究テーマと進め方のルール
+
+このリポジトリで扱う研究テーマの優先度と、作業の進め方を定める。
+実験・診断を追加するときは、必ずどれかのテーマに紐づける。
+
+## 優先度付きテーマ
+
+| 優先度 | 研究テーマ | 期待する成果 | 状態 |
+| --- | --- | --- | --- |
+| S | Wavelet Integral Skipping | 積分計算の省略 | 未着手 |
+| S | Wavelet Residual Rendering | 差分だけを再計算 | 未着手 |
+| S | Wavelet × Monte Carlo | サンプル数の削減 | 部分 (実験 B, C) |
+| S | Wavelet × Multigrid | 流体圧力計算の高速化 | 未着手 |
+| A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F) |
+| A | Wavelet Transport | 移流計算の省略 | 未着手 |
+| A | Wavelet Visibility | 不可視領域の計算省略 | 未着手 |
+| A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 未着手 |
+| B | Wavelet GPU Kernel | GPU実行効率の検証 | 未着手 |
+
+## 進め方のルール
+
+1. 着手は S → A → B の順。同じ優先度の中では表の順に上から。
+2. 1 テーマにつき 1 つ以上の実験または診断を追加し、`results/` に数値と再現コマンドを残す。
+3. 主張には必ず検証を付ける: テスト、診断、Node/Julia の比較出力など、会話とリポジトリの両方で確認できる形にする。
+4. テーマの状態を上の表で更新する (未着手 → 部分 → 完了)。
+5. 表にないテーマは、先にこの表へ追加してから着手する。
+6. 数値は固定シードで再現可能にする (`node run-all.mjs`, `node run-diagnostics.mjs`)。
+7. 理論的な主張は `docs/theory.md` に、実験結果は `results/results.md` にと、置き場所を分ける。
+
+## テーマと既存成果の対応
+
+| テーマ | 既存の成果 | 次の一手 |
+| --- | --- | --- |
+| Wavelet × Monte Carlo | 実験 B (適応 Haar サンプリング), 実験 C (多重解像度制御変量), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー) | 適応分割の構造改善 (パイロット型 2 段階は劣ると確認済み) |
+| Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド) | せん断に沿った基底、視差補償 |
+| Wavelet Integral Skipping | なし | 有意でない係数の積分を省略する推定器の設計 |
+| Wavelet Residual Rendering | なし | フレーム間差分のウェーブレット表現 |
+| Wavelet × Multigrid | なし | 圧力ポアソン方程式のウェーブレット前処理 |
+| Wavelet Transport | なし | 移流方程式のウェーブレット適応 |
+| Wavelet Visibility | なし | 可視性関数の多重解像度化 |
+| Wavelet × Temporal Coherence | なし | 時間方向の再利用 |
+| Wavelet GPU Kernel | なし | 変換カーネルの GPU 実装 |
+
+## 現行のパイプライン
+
+- `node run-all.mjs` -- 実験 A–F とレポート・図の生成
+- `node run-diagnostics.mjs` -- 検証診断 (バイアス/分散分解、誤差相殺、指数の要因分離、レート歪み基準、checker のスパース性)
+- `julia julia/run_all.jl` + `node julia/compare.mjs` -- Julia 移植の数値一致検証

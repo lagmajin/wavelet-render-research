@@ -1,4 +1,4 @@
-// Experiment B -- adaptive Haar sampling driven by quadtree refinement.
+﻿// Experiment B -- adaptive Haar sampling driven by quadtree refinement.
 //
 // The image is a Haar multiresolution field: a quadtree of blocks. Each leaf
 // stores point samples and their mean; leaves with a large estimated
@@ -193,6 +193,182 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
 }
 
 // Uniform renderer at a fixed dyadic level.
+// Two-stage sampler for the same estimator family:
+//   1. stratified pilot: one uniform sample per block at the finest affordable
+//      level, plus uniform extras -- gives pooled variance estimates at every
+//      coarser node,
+//   2. optimal pruning of the quadtree with a rate-distortion Lagrangian
+//      (bias + lambda * sqrt-sum), iterating lambda,
+//   3. variance-optimal allocation of the remaining samples.
+// Returns { img, leaves, leafList, spent } like adaptiveRender.
+export function twoStageRender(field, budget, seed, opts = {}) {
+  const { pilotFrac = 0.5, lambdaRounds = 3, lambdaScale = 2 } = opts;
+  const rng = mulberry32(seed);
+  const n1 = Math.max(4, Math.min(budget, Math.floor(budget * pilotFrac)));
+  const pilotLevel = Math.min(PIXEL_LEVEL, Math.max(0, Math.floor(Math.log2(Math.sqrt(n1 / 2)))));
+  const B = 1 << pilotLevel;
+  const bs = GRID / B;
+
+  // ---- stage 1: stratified pilot, pooled stats at every level ----
+  const nL = [];
+  const sL = [];
+  const qL = [];
+  for (let l = 0; l <= pilotLevel; l++) {
+    const Bl = 1 << l;
+    nL.push(new Float64Array(Bl * Bl));
+    sL.push(new Float64Array(Bl * Bl));
+    qL.push(new Float64Array(Bl * Bl));
+  }
+  let drawn = 0;
+  const draw = (r0, c0, size) => {
+    const x = (c0 + rng() * size) / GRID;
+    const y = (r0 + rng() * size) / GRID;
+    const v = field(x, y);
+    const r = Math.min(B - 1, (y * B) | 0);
+    const c = Math.min(B - 1, (x * B) | 0);
+    const k = r * B + c;
+    nL[pilotLevel][k] += 1;
+    sL[pilotLevel][k] += v;
+    qL[pilotLevel][k] += v * v;
+    drawn++;
+  };
+  for (let r = 0; r < B; r++) {
+    for (let c = 0; c < B; c++) draw(r * bs, c * bs, bs);
+  }
+  while (drawn < n1) draw(0, 0, GRID);
+  for (let l = pilotLevel - 1; l >= 0; l--) {
+    const Bl = 1 << l;
+    for (let r = 0; r < Bl; r++) {
+      for (let c = 0; c < Bl; c++) {
+        const k = r * Bl + c;
+        for (let dr = 0; dr < 2; dr++) {
+          for (let dc = 0; dc < 2; dc++) {
+            const kc = (2 * r + dr) * (2 * Bl) + (2 * c + dc);
+            nL[l][k] += nL[l + 1][kc];
+            sL[l][k] += sL[l + 1][kc];
+            qL[l][k] += qL[l + 1][kc];
+          }
+        }
+      }
+    }
+  }
+
+  const nodeVar = (l, k) => {
+    const n = nL[l][k];
+    const m = sL[l][k] / n;
+    return Math.max(0, qL[l][k] / n - m * m);
+  };
+
+  // ---- stage 2: rate-distortion pruning ----
+  let lambda = 0;
+  let leavesFinal = [];
+  for (let round = 0; round < lambdaRounds; round++) {
+    const keep = [];
+    const dp = [];
+    for (let l = 0; l <= pilotLevel; l++) {
+      const Bl = 1 << l;
+      keep.push(new Uint8Array(Bl * Bl));
+      dp.push(new Float64Array(Bl * Bl));
+    }
+    for (let k = 0; k < B * B; k++) {
+      const A = 1 / (B * B);
+      const v = nodeVar(pilotLevel, k);
+      dp[pilotLevel][k] = A * v + lambda * Math.sqrt(A * v);
+      keep[pilotLevel][k] = 1;
+    }
+    for (let l = pilotLevel - 1; l >= 0; l--) {
+      const Bl = 1 << l;
+      for (let r = 0; r < Bl; r++) {
+        for (let c = 0; c < Bl; c++) {
+          const k = r * Bl + c;
+          const A = 1 / (Bl * Bl);
+          const v = nodeVar(l, k);
+          const leaf = A * v + lambda * Math.sqrt(A * v);
+          let split = 0;
+          for (let dr = 0; dr < 2; dr++) {
+            for (let dc = 0; dc < 2; dc++) split += dp[l + 1][(2 * r + dr) * (2 * Bl) + (2 * c + dc)];
+          }
+          if (split <= leaf) {
+            dp[l][k] = split;
+            keep[l][k] = 0;
+          } else {
+            dp[l][k] = leaf;
+            keep[l][k] = 1;
+          }
+        }
+      }
+    }
+    leavesFinal = [];
+    const walk = (l, k) => {
+      if (keep[l][k] === 1) {
+        leavesFinal.push({ level: l, index: k });
+        return;
+      }
+      const Bl = 1 << l;
+      const r = Math.floor(k / Bl);
+      const c = k % Bl;
+      for (let dr = 0; dr < 2; dr++) {
+        for (let dc = 0; dc < 2; dc++) walk(l + 1, (2 * r + dr) * (2 * Bl) + (2 * c + dc));
+      }
+    };
+    walk(0, 0);
+    let sqrtSum = 0;
+    for (const lf of leavesFinal) {
+      const A = 1 / ((1 << lf.level) ** 2);
+      sqrtSum += Math.sqrt(A * nodeVar(lf.level, lf.index));
+    }
+    lambda = (lambdaScale * sqrtSum) / budget;
+    if (lambda === 0) break;
+  }
+
+  // ---- stage 3: variance-optimal allocation of the remaining samples ----
+  const leaves = leavesFinal.map((lf) => {
+    const Bl = 1 << lf.level;
+    return {
+      level: lf.level,
+      ox: (lf.index % Bl) * (GRID / Bl),
+      oy: Math.floor(lf.index / Bl) * (GRID / Bl),
+      size: GRID / Bl,
+      area: 1 / (Bl * Bl),
+      n: nL[lf.level][lf.index],
+      sum: sL[lf.level][lf.index],
+      var: nodeVar(lf.level, lf.index),
+    };
+  });
+
+  const remaining = budget - n1;
+  const weights = leaves.map((b) => Math.sqrt(b.area * b.var));
+  const totalW = weights.reduce((a, b) => a + b, 0);
+  const alloc = weights.map((w) =>
+    totalW > 0 ? Math.floor((remaining * w) / totalW) : Math.floor(remaining / leaves.length),
+  );
+  let rem = remaining - alloc.reduce((a, b) => a + b, 0);
+  const order = weights.map((w, i) => [w, i]).sort((p, q) => q[0] - p[0]);
+  for (let k = 0; rem > 0; k = (k + 1) % order.length) {
+    alloc[order[k][1]] += 1;
+    rem -= 1;
+  }
+  for (let i = 0; i < leaves.length; i++) {
+    const b = leaves[i];
+    for (let j = 0; j < alloc[i]; j++) {
+      const x = (b.ox + rng() * b.size) / GRID;
+      const y = (b.oy + rng() * b.size) / GRID;
+      b.n += 1;
+      b.sum += field(x, y);
+    }
+  }
+
+  const img = new Float64Array(GRID * GRID);
+  for (const b of leaves) {
+    const m = b.sum / b.n;
+    for (let r = 0; r < b.size; r++) {
+      const off = (b.oy + r) * GRID + b.ox;
+      for (let c = 0; c < b.size; c++) img[off + c] = m;
+    }
+  }
+  return { img, leaves: leaves.length, leafList: leaves, spent: budget };
+}
+
 export function uniformRender(field, budget, seed, level) {
   const rng = mulberry32(seed * 1000 + level);
   const B = 1 << level;

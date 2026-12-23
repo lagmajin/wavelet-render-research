@@ -81,6 +81,7 @@ const bScene = (N) => B.filter((r) => r.field === "scene" && r.budget === N);
 const bSmooth = (N) => B.filter((r) => r.field === "smooth" && r.budget === N);
 const aOf = (rows) => rows.find((r) => r.method === "adaptive");
 const uOf = (rows) => rows.find((r) => r.method.startsWith("uniform"));
+const tOf = (rows) => rows.find((r) => r.method === "two-stage");
 
 const report = `# 検証・考察メモ
 
@@ -105,6 +106,7 @@ ${bTable}
 - 適応法は同一分割上の最適配分とほぼ同じ MSE (例: scene N=4096 で ${f4(aOf(bScene(4096)).mse)} vs ${f4(aOf(bScene(4096)).oracleAlloc)})。**配分はほぼ最適**で、残る差は分割の粗さ (バイアス)。
 - smooth N=1024 では適応のバイアス ${f4(aOf(bSmooth(1024)).bias)} が一様法の ${f4(uOf(bSmooth(1024)).bias)} の約 7 倍。滑らかな場では細かい格子の方がバイアスが小さく、これが負けの原因である。
 - scene では逆に適応の分散が一様法より 2〜6 倍小さく、バイアスの増加を上回って勝っている。
+- 2 段階サンプラー (層化パイロット → 最適剪定 → 配分) は smooth のバイアスを適応法より 3〜4 割減らす (N=1024: ${f4(tOf(bSmooth(1024)).bias)} vs ${f4(aOf(bSmooth(1024)).bias)}) が、パイロット解像度が上限になり一様法 (${f4(uOf(bSmooth(1024)).bias)}) には届かない。scene では適応法より悪化する (N=4096 MSE ${f4(tOf(bScene(4096)).mse)} vs ${f4(aOf(bScene(4096)).mse)})。パイロット比率を 0.75 に上げても smooth は一様法の約 1.6 倍で、適応法の置き換えにはならない。
 
 ## C: 制御変量の誤差相殺
 

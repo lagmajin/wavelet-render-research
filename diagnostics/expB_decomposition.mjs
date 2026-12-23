@@ -9,7 +9,12 @@
 //   var_opt = (sum sqrt(A_b D_b^2))^2 / N_total.
 
 import { FIELDS } from "../src/fields.mjs";
-import { adaptiveRender, groundTruth, GRID } from "../experiments/expB_adaptive_sampling.mjs";
+import {
+  adaptiveRender,
+  twoStageRender,
+  groundTruth,
+  GRID,
+} from "../experiments/expB_adaptive_sampling.mjs";
 import { mean } from "../src/metrics.mjs";
 
 const GT_N = 512;
@@ -39,7 +44,7 @@ function partitionStats(leaves, gt) {
   for (const b of leaves) {
     const s = b.size;
     const A = (s / GRID) ** 2;
-    const n = b.samples.length;
+    const n = b.n;
     totalN += n;
     const d2 = blockVariance(gt, b.oy * SUB, b.ox * SUB, s * SUB);
     bias += A * d2;
@@ -74,38 +79,44 @@ export function runBDecomposition() {
     const field = FIELDS[fname].fn;
     const gt = groundTruth(field);
     for (const budget of budgets) {
-      const stats = [];
-      const mses = [];
-      for (let s = 0; s < seeds; s++) {
-        const res = adaptiveRender(field, budget, 100 + s);
-        stats.push(partitionStats(res.leafList, gt));
-        // measured MSE on the GT grid
-        let err = 0;
-        for (let r = 0; r < GT_N; r++) {
-          for (let c = 0; c < GT_N; c++) {
-            const d = gt[r * GT_N + c] - res.img[((r / SUB) | 0) * GRID + ((c / SUB) | 0)];
-            err += d * d;
+      const methods = [
+        ["adaptive", adaptiveRender],
+        ["two-stage", twoStageRender],
+      ];
+      for (const [method, render] of methods) {
+        const stats = [];
+        const mses = [];
+        for (let s = 0; s < seeds; s++) {
+          const res = render(field, budget, 100 + s);
+          stats.push(partitionStats(res.leafList, gt));
+          // measured MSE on the GT grid
+          let err = 0;
+          for (let r = 0; r < GT_N; r++) {
+            for (let c = 0; c < GT_N; c++) {
+              const d = gt[r * GT_N + c] - res.img[((r / SUB) | 0) * GRID + ((c / SUB) | 0)];
+              err += d * d;
+            }
           }
+          mses.push(err / (GT_N * GT_N));
         }
-        mses.push(err / (GT_N * GT_N));
+        const p = {
+          bias: mean(stats.map((x) => x.bias)),
+          varActual: mean(stats.map((x) => x.varActual)),
+          oracleVar: mean(stats.map((x) => x.oracleVar)),
+          leaves: mean(stats.map((x) => x.leaves)),
+        };
+        rows.push({
+          field: fname,
+          budget,
+          method,
+          leaves: p.leaves,
+          mse: mean(mses),
+          bias: p.bias,
+          varActual: p.varActual,
+          model: p.bias + p.varActual,
+          oracleAlloc: p.bias + p.oracleVar,
+        });
       }
-      const p = {
-        bias: mean(stats.map((x) => x.bias)),
-        varActual: mean(stats.map((x) => x.varActual)),
-        oracleVar: mean(stats.map((x) => x.oracleVar)),
-        leaves: mean(stats.map((x) => x.leaves)),
-      };
-      rows.push({
-        field: fname,
-        budget,
-        method: "adaptive",
-        leaves: p.leaves,
-        mse: mean(mses),
-        bias: p.bias,
-        varActual: p.varActual,
-        model: p.bias + p.varActual,
-        oracleAlloc: p.bias + p.oracleVar,
-      });
 
       // Best uniform level by the same model.
       let best = null;
