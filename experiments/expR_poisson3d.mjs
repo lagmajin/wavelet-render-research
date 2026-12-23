@@ -659,6 +659,47 @@ export function runExpRSemi({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
       }
       if (it === maxIter) rows.push({ case: kase.name, method: "semicoarsening", iterations: it, converged: false, finalResidual: rel });
     }
+    const solve = (usePrecond) => {
+      const n = N * N * N;
+      const x = new Float64Array(n);
+      const r = Float64Array.from(f);
+      const mkZ = () => {
+        if (!usePrecond) return Float64Array.from(r);
+        const t = new Float64Array(n);
+        vcycleSemi(t, r, N, N, N, opts);
+        return t;
+      };
+      const z = mkZ();
+      const p = Float64Array.from(z);
+      let rz = 0;
+      for (let i = 0; i < n; i++) rz += r[i] * z[i];
+      let nf = 0;
+      for (const v of f) nf += v * v;
+      nf = Math.sqrt(nf);
+      for (let it = 1; it <= 200; it++) {
+        const Ap = applyADims(p, N, N, N, new Float64Array(n), kase.ax, kase.ay, kase.az);
+        let pAp = 0;
+        for (let i = 0; i < n; i++) pAp += p[i] * Ap[i];
+        const al = rz / pAp;
+        for (let i = 0; i < n; i++) {
+          x[i] += al * p[i];
+          r[i] -= al * Ap[i];
+        }
+        let rn = 0;
+        for (const v of r) rn += v * v;
+        rn = Math.sqrt(rn);
+        if (rn / nf < tol) return { iterations: it, converged: true, finalResidual: rn / nf };
+        const zNew = mkZ();
+        let rzN = 0;
+        for (let i = 0; i < n; i++) rzN += r[i] * zNew[i];
+        const be = rzN / rz;
+        rz = rzN;
+        for (let i = 0; i < n; i++) p[i] = zNew[i] + be * p[i];
+      }
+      return { iterations: 200, converged: false, finalResidual: 0 };
+    };
+    rows.push({ case: kase.name, method: "cg", ...solve(false) });
+    rows.push({ case: kase.name, method: "pcg (y,z semicoarsening)", ...solve(true) });
   }
   return { N, tol, rows };
 }
