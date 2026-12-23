@@ -546,11 +546,12 @@ export function runExpTExact({ N = 8, mode = "both", smoother = "point", ratio =
       V[i][j] = u[i];
     }
   }
-  // Orthonormal mean-zero basis Q (n x (n-1)).
+  // Orthonormal mean-zero basis Q (n x (n-1)): Helmert basis.
   const Q = Array.from({ length: n }, () => new Float64Array(n - 1));
   for (let j = 0; j < n - 1; j++) {
-    Q[j][j] = 1 / Math.SQRT2;
-    Q[j + 1][j] = -1 / Math.SQRT2;
+    const norm = Math.sqrt((j + 1) * (j + 2));
+    for (let i = 0; i <= j; i++) Q[i][j] = 1 / norm;
+    Q[j + 1][j] = -(j + 1) / norm;
   }
   const Qt = Array.from({ length: n - 1 }, (_, j) => Float64Array.from({ length: n }, (_, i) => Q[i][j]));
   const Ap = matMul(matMul(Qt, A), Q);
