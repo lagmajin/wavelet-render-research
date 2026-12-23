@@ -687,29 +687,62 @@ function makeGalerkinChain(dims0, ax, ay, az) {
 
 function smoothGalerkin(u, f, level, chain, nu, omega = 2 / 3, smoother = "point") {
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
-  if (smoother === "line-x") {
-    const [Nk, Nr, Nc] = chain.dims[level];
-    const lower = new Float64Array(Nc);
-    const diagRow = new Float64Array(Nc);
-    const upper = new Float64Array(Nc);
-    const rhs = new Float64Array(Nc);
-    const get = (k, r, c) => u[(k * Nr + r) * Nc + c];
-    for (let it = 0; it < nu; it++) {
+  const [Nk, Nr, Nc] = chain.dims[level];
+  const get = (k, r, c) => u[(k * Nr + r) * Nc + c];
+
+  const lineSweep = (dir) => {
+    const n = dir === "x" ? Nc : dir === "y" ? Nr : Nk;
+    const a = dir === "x" ? chain.ax : dir === "y" ? chain.ay : chain.az;
+    const lower = new Float64Array(n);
+    const dg = new Float64Array(n);
+    const upper = new Float64Array(n);
+    const rhs = new Float64Array(n);
+    if (dir === "x") {
       for (let k = 0; k < Nk; k++) {
         for (let r = 0; r < Nr; r++) {
-          for (let c = 0; c < Nc; c++) {
-            lower[c] = -chain.ax;
-            diagRow[c] = diag;
-            upper[c] = -chain.ax;
-            rhs[c] =
-              f[(k * Nr + r) * Nc + c] +
-              chain.ay * (get(k, (r - 1 + Nr) % Nr, c) + get(k, (r + 1) % Nr, c)) +
-              chain.az * (get((k - 1 + Nk) % Nk, r, c) + get((k + 1) % Nk, r, c));
+          for (let c = 0; c < n; c++) {
+            lower[c] = -a;
+            dg[c] = diag;
+            upper[c] = -a;
+            rhs[c] = f[(k * Nr + r) * Nc + c] + chain.ay * (get(k, (r - 1 + Nr) % Nr, c) + get(k, (r + 1) % Nr, c)) + chain.az * (get((k - 1 + Nk) % Nk, r, c) + get((k + 1) % Nk, r, c));
           }
-          const x = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
-          for (let c = 0; c < Nc; c++) u[(k * Nr + r) * Nc + c] = x[c];
+          const sol = solveCyclicTridiagonal(lower, dg, upper, rhs);
+          for (let c = 0; c < n; c++) u[(k * Nr + r) * Nc + c] = sol[c];
         }
       }
+    } else if (dir === "y") {
+      for (let k = 0; k < Nk; k++) {
+        for (let c = 0; c < Nc; c++) {
+          for (let r = 0; r < n; r++) {
+            lower[r] = -a;
+            dg[r] = diag;
+            upper[r] = -a;
+            rhs[r] = f[(k * Nr + r) * Nc + c] + chain.ax * (get(k, r, (c - 1 + Nc) % Nc) + get(k, r, (c + 1) % Nc)) + chain.az * (get((k - 1 + Nk) % Nk, r, c) + get((k + 1) % Nk, r, c));
+          }
+          const sol = solveCyclicTridiagonal(lower, dg, upper, rhs);
+          for (let r = 0; r < n; r++) u[(k * Nr + r) * Nc + c] = sol[r];
+        }
+      }
+    } else {
+      for (let r = 0; r < Nr; r++) {
+        for (let c = 0; c < Nc; c++) {
+          for (let k = 0; k < n; k++) {
+            lower[k] = -a;
+            dg[k] = diag;
+            upper[k] = -a;
+            rhs[k] = f[(k * Nr + r) * Nc + c] + chain.ax * (get(k, r, (c - 1 + Nc) % Nc) + get(k, r, (c + 1) % Nc)) + chain.ay * (get(k, (r - 1 + Nr) % Nr, c) + get(k, (r + 1) % Nr, c));
+          }
+          const sol = solveCyclicTridiagonal(lower, dg, upper, rhs);
+          for (let k = 0; k < n; k++) u[(k * Nr + r) * Nc + c] = sol[k];
+        }
+      }
+    }
+  };
+
+  if (smoother.startsWith("line")) {
+    const dirs = smoother === "line-yz" ? ["y", "z"] : smoother === "line-yzx" ? ["y", "z", "x"] : [smoother.slice(-1)];
+    for (let it = 0; it < nu; it++) {
+      for (const dir of dirs) lineSweep(dir);
     }
     return;
   }
@@ -718,7 +751,6 @@ function smoothGalerkin(u, f, level, chain, nu, omega = 2 / 3, smoother = "point
     for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - Au[i]) / diag);
   }
 }
-
 function vcycleGalerkin(u, f, level, chain, opts) {
   const [nk, nr, nc] = chain.dims[level];
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
@@ -751,7 +783,7 @@ export function runExpRSemiGalerkin({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
   for (const kase of cases) {
     const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
     const chain = makeGalerkinChain([N, N, N], kase.ax, kase.ay, kase.az);
-    for (const smoother of ["point", "line-x"]) {
+    for (const smoother of ["point", "line-x", "line-yz"]) {
       const u = new Float64Array(N * N * N);
       for (let it = 1; it <= maxIter; it++) {
         vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother });
