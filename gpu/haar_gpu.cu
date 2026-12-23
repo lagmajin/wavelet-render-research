@@ -16,6 +16,34 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <limits>
+
+static double checkedAbsError(float expected, float actual) {
+  if (!std::isfinite(expected) || !std::isfinite(actual))
+    return std::numeric_limits<double>::infinity();
+  return std::fabs((double)expected - actual);
+}
+
+struct ErrorMetrics {
+  double maxAbs, relativeL2;
+  size_t nonfinite;
+};
+
+static ErrorMetrics errorMetrics(const float *expected, const float *actual, size_t count) {
+  double maxAbs = 0, e2 = 0, r2 = 0;
+  size_t nonfinite = 0;
+  for (size_t i = 0; i < count; ++i) {
+    double e = checkedAbsError(expected[i], actual[i]);
+    if (!std::isfinite(e)) { ++nonfinite; continue; }
+    maxAbs = std::fmax(maxAbs, e);
+    e2 += e * e;
+    r2 += (double)expected[i] * expected[i];
+  }
+  double inf = std::numeric_limits<double>::infinity();
+  double relativeL2 = nonfinite ? inf : (r2 > 0 ? std::sqrt(e2 / r2) : (e2 == 0 ? 0 : inf));
+  return {nonfinite ? inf : maxAbs, relativeL2, nonfinite};
+}
+
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("CUDA error %s at line %d\n", cudaGetErrorString(e_), __LINE__); exit(1); } } while (0)
 
@@ -395,7 +423,23 @@ static float timeMs(F launch, int reps) {
   return best;
 }
 
+static bool testErrorMetrics() {
+  const float expected[] = {3, 4}, actual[] = {3, 3};
+  const float invalid[] = {3, std::numeric_limits<float>::quiet_NaN()};
+  const float zero[] = {0, 0};
+  ErrorMetrics good = errorMetrics(expected, actual, 2);
+  ErrorMetrics bad = errorMetrics(expected, invalid, 2);
+  ErrorMetrics noReference = errorMetrics(zero, actual, 2);
+  return good.maxAbs == 1 && std::fabs(good.relativeL2 - 0.2) < 1e-12 &&
+         good.nonfinite == 0 && bad.nonfinite == 1 && std::isinf(bad.maxAbs) &&
+         std::isinf(bad.relativeL2) && std::isinf(noReference.relativeL2);
+}
+
 int main() {
+  if (!testErrorMetrics()) {
+    std::fprintf(stderr, "Error metric self-test failed\n");
+    return 1;
+  }
   const int sizes[] = {512, 1024, 2048, 4096};
   const int reps = 100;
   const int threads = 256;
@@ -440,7 +484,7 @@ int main() {
     float *got = (float *)malloc(bytes);
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrFused = 0;
-    for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, checkedAbsError(ref[i], got[i]));
 
     // ---- Daubechies-2 fused (4x4 halo), one level ----
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
@@ -452,7 +496,7 @@ int main() {
     hostD4(h, refD4, N);
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrD4 = 0;
-    for (size_t i = 0; i < count; i++) maxErrD4 = fmax(maxErrD4, fabs((double)refD4[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrD4 = fmax(maxErrD4, checkedAbsError(refD4[i], got[i]));
     free(refD4);
 
     // ---- float4 vectorized fused, one level ----
@@ -464,7 +508,7 @@ int main() {
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrVec4 = 0;
-    for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, checkedAbsError(ref[i], got[i]));
 
     // ---- fully vectorized fused (float4 loads and stores), one level ----
     int blocksVecIO = (int)((count / 16 + threads - 1) / threads);
@@ -475,7 +519,7 @@ int main() {
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrVec4io = 0;
-    for (size_t i = 0; i < count; i++) maxErrVec4io = fmax(maxErrVec4io, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrVec4io = fmax(maxErrVec4io, checkedAbsError(ref[i], got[i]));
 
     // ---- shared-memory tiled, one level ----
     int C = 256;
@@ -488,7 +532,7 @@ int main() {
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrShared = 0;
-    for (size_t i = 0; i < count; i++) maxErrShared = fmax(maxErrShared, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrShared = fmax(maxErrShared, checkedAbsError(ref[i], got[i]));
 
     // ---- fused multilevel (vectorized) ----
     int levels = 0;
@@ -527,7 +571,7 @@ int main() {
     }
     CK(cudaMemcpy(got, dA, bytes, cudaMemcpyDeviceToHost));
     double maxErrMulti = 0;
-    for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, checkedAbsError(hMulti[i], got[i]));
 
     // ---- ping-pong multilevel: scalar vs vectorized split kernel ----
     float multiPP = 0;
@@ -557,31 +601,29 @@ int main() {
       if (variant == 0) multiPP = t;
       else multiPPV = t;
     }
-    // correctness of the vectorized ping-pong multilevel
-    double maxErrMultiPP = 0;
-    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
-    {
-      float *src = dA;
-      float *dst = dB;
+    // Validate each timed ping-pong variant independently.
+    double maxErrMultiPP = 0, maxErrMultiPPV = 0;
+    for (int variant = 0; variant < 2; ++variant) {
+      CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+      float *src = dA, *dst = dB;
       for (int Mm = N; Mm >= 4; Mm >>= 1) {
         int h2 = (Mm >> 1) * (Mm >> 1);
-        if (Mm >= 8) {
-          int need = h2 / 2;
-          int bl = (need + threads - 1) / threads;
+        if (variant == 1 && Mm >= 8) {
+          int bl = (h2 / 2 + threads - 1) / threads;
           haar_split_vec4<<<bl, threads>>>(src, dst, dC, N, Mm);
         } else {
           int bl = (h2 + threads - 1) / threads;
           haar_fused_split<<<bl, threads>>>(src, dst, dC, N, Mm);
         }
-        float *tmp = src;
-        src = dst;
-        dst = tmp;
+        float *tmp = src; src = dst; dst = tmp;
       }
       CK(cudaMemcpy2D(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice));
+      CK(cudaDeviceSynchronize());
+      CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
+      double error = errorMetrics(hMulti, got, count).maxAbs;
+      if (variant == 0) maxErrMultiPP = error;
+      else maxErrMultiPPV = error;
     }
-    CK(cudaDeviceSynchronize());
-    CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
-    for (size_t i = 0; i < count; i++) maxErrMultiPP = fmax(maxErrMultiPP, fabs((double)hMulti[i] - got[i]));
 
     // ---- ping-pong multilevel with the D4 split kernel ----
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
@@ -600,7 +642,7 @@ int main() {
     }, reps);
     CK(cudaDeviceSynchronize());
     // correctness of the D4 multilevel transform
-    double maxErrMultiPPD4 = 0;
+    double maxErrMultiPPD4 = 0, relL2MultiPPD4 = 0;
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
     {
       float *src = dA;
@@ -624,13 +666,15 @@ int main() {
         hostD4Block(hMultiD4, ref, N, M);
         for (int r = 0; r < M; r++) for (int c = 0; c < M; c++) hMultiD4[r * N + c] = ref[r * N + c];
       }
-      for (size_t i = 0; i < count; i++) maxErrMultiPPD4 = fmax(maxErrMultiPPD4, fabs((double)hMultiD4[i] - got[i]));
+      ErrorMetrics d4Errors = errorMetrics(hMultiD4, got, count);
+      maxErrMultiPPD4 = d4Errors.maxAbs;
+      relL2MultiPPD4 = d4Errors.relativeL2;
       free(hMultiD4);
     }
 
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f multippd4_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrD4=%.2e maxErrMultiPPD4=%.2e\n",
-           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, multiPPD4, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrD4, maxErrMultiPPD4);
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f multippd4_ms=%.5f vec4io_GBps=%6.1f maxErrVec4=%.2e maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e maxErrD4=%.2e maxErrMultiPPD4=%.2e relL2MultiPPD4=%.2e\n",
+           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, multiPPD4, gbVec4, maxErrVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPPV, maxErrD4, maxErrMultiPPD4, relL2MultiPPD4);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));
