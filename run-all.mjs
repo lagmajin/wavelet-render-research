@@ -88,9 +88,9 @@ const RVC = runExpRVarCoeff();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
 console.log("exp S: temporal rank ...");
-const STR = runExpSTemporalRank();
+const STR = [0, 1].map((shear) => ({ shear, ...runExpSTemporalRank({ shear }) }));
 console.log("exp S: temporal low-rank coding ...");
-const SLR = runExpSLowRankCoding();
+const SLR = [0, 1].map((shear) => ({ shear, ...runExpSLowRankCoding({ shear }) }));
 console.log("exp T: 2D semicoarsening cross-check ...");
 const Tres = runExpT();
 console.log("exp T: exact rho at N=8 ...");
@@ -1098,14 +1098,14 @@ const sTable = table(
   ["pan/frame", "予算 K", "per-frame 2D", "3D 時空間", "gain"],
   Sres.rows.filter((r) => r.shear === 0).map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.spatioTemporal), f2(r.gain)]),
 );
-const strRow = (v) => STR.rows.find((r) => r.velocity === v);
+const strRow = (v, shear = 0) => STR.find((r) => r.shear === shear).rows.find((r) => r.velocity === v);
 const strTable = table(
-  ["pan/frame", "実効時間ランク (エネルギー重み付き)", "最大特異値の割合", "最大ランク"],
-  STR.rows.map((r) => [r.velocity, f2(r.meanRank), f3(r.meanTop1), `${r.maxRank}/${STR.T}`]),
+  ["pan/frame", "せん断", "実効時間ランク (エネルギー重み付き)", "最大特異値の割合", "最大ランク"],
+  STR.flatMap((res) => res.rows.map((r) => [r.velocity, res.shear, f2(r.meanRank), f3(r.meanTop1), `${r.maxRank}/${res.T}`])),
 );
 const slrTable = table(
-  ["pan/frame", "総予算 B", "フレーム独立 2D", "時間低ランク", "gain"],
-  SLR.rows.map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.temporalLowRank), f2(r.gain)]),
+  ["pan/frame", "せん断", "総予算 B", "フレーム独立 2D", "時間低ランク", "gain"],
+  SLR.flatMap((res) => res.rows.map((r) => [r.velocity, res.shear, r.budget, sci(r.perFrame), sci(r.temporalLowRank), f2(r.gain)])),
 );
 const sShearTable = table(
   ["pan/frame", "せん断", "K=256 gain", "K=1024 gain", "K=4096 gain"],
@@ -1929,7 +1929,7 @@ ${strTable}
 
 ${slrTable}
 
-- 極小予算ではわずかに勝つ (B=64 で gain ${f2(SLR.rows[0].gain)}) が、予算が増えると大きく負ける (B=4096 で ${f2(SLR.rows[3].gain)})。
+- 極小予算ではわずかに勝つ (B=64 で gain ${f2(SLR[0].rows[0].gain)}) が、予算が増えると大きく負ける (B=4096 で ${f2(SLR[0].rows[3].gain)})。
 - 理由: 1 モードのコストが空間サイズ n_s に比例し、最細サブバンドでは 1 モード = 4096 係数。同じコストで M 項近似は 4096 個のスパース係数を取れる。
 - 含意: 時間方向の低ランク性 (実効 2〜3 モード) は存在するが、コスト構造のためスパース性に勝てない。実験 N の低ランク vs スパースと同じ結論である。
 

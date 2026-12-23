@@ -106,12 +106,12 @@ export function runExpS({
 // spatial subband. For a pan, frames are shifted copies: slow motion makes the
 // time vectors nearly parallel (spectrum concentrated) while fast motion
 // spreads the singular values.
-export function runExpSTemporalRank({ N = 128, T = 8, levels2 = 6, velocities = [0.005, 0.02], tol = 0.01 } = {}) {
+export function runExpSTemporalRank({ N = 128, T = 8, levels2 = 6, velocities = [0.005, 0.02], tol = 0.01, shear = 0 } = {}) {
   const rows = [];
   for (const v of velocities) {
     const frames = [];
     for (let t = 0; t < T; t++) {
-      frames.push(sampleFrame((x, y) => sceneField(frac(x - v * t), frac(y - 0.6 * v * t)), N));
+      frames.push(sampleFrame((x, y) => sceneField(frac(x + (shear - 1) * v * t), frac(y + (shear - 1) * 0.6 * v * t)), N));
     }
     const coefs = frames.map((f) => dwt2(f, N, levels2, HAAR.h));
     const K = N >> levels2;
@@ -161,6 +161,7 @@ export function runExpSTemporalRank({ N = 128, T = 8, levels2 = 6, velocities = 
     }
     rows.push({
       velocity: v,
+      shear,
       meanRank: rankSum / energySum,
       meanTop1: top1Sum / energySum,
       maxRank: Math.max(...detail.map((x) => x.rank)),
@@ -182,12 +183,13 @@ export function runExpSLowRankCoding({
   levels2 = 6,
   velocities = [0.005, 0.02],
   budgets = [64, 256, 1024, 4096],
+  shear = 0,
 } = {}) {
   const rows = [];
   for (const v of velocities) {
     const frames = [];
     for (let t = 0; t < T; t++) {
-      frames.push(sampleFrame((x, y) => sceneField(frac(x - v * t), frac(y - 0.6 * v * t)), N));
+      frames.push(sampleFrame((x, y) => sceneField(frac(x + (shear - 1) * v * t), frac(y + (shear - 1) * 0.6 * v * t)), N));
     }
     const coefs = frames.map((f) => dwt2(f, N, levels2, HAAR.h));
     const K = N >> levels2;
@@ -291,7 +293,7 @@ export function runExpSLowRankCoding({
       }
       eInd /= T;
 
-      rows.push({ velocity: v, budget: B, perFrame: eInd, temporalLowRank: eLR, gain: eInd / eLR, usedCost: cost });
+      rows.push({ velocity: v, shear, budget: B, perFrame: eInd, temporalLowRank: eLR, gain: eInd / eLR, usedCost: cost });
     }
   }
   return { N, T, levels2, budgets, rows };
