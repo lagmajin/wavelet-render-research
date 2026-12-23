@@ -11,7 +11,7 @@
 // the unscaled stencil).
 
 import { HAAR, D4 } from "../src/wavelets.mjs";
-import { solveCyclicTridiagonal } from "../src/linalg.mjs";
+import { solveCyclicTridiagonal, eigenSym } from "../src/linalg.mjs";
 import { mwtND, imwtND } from "../src/wavelets_nd.mjs";
 
 const TAU = 2 * Math.PI;
@@ -674,7 +674,7 @@ function makeGalerkinChain(dims0, ax, ay, az, coarsenK = true) {
   for (;;) {
     dims.push([nk, nr, nc]);
     if (nr <= 4) break;
-    nk >>= 1;
+    if (coarsenK) nk >>= 1;
     nr >>= 1;
   }
   const apply = (level, u) => {
@@ -1783,4 +1783,32 @@ export function exactHaarDiagonal3(N, ax, ay, az) {
     }
   }
   return dg;
+}
+// Smallest eigenvalue of the level-1 Galerkin operator, to test whether
+// y-only coarsening makes it indefinite (a likely cause of the NaN).
+export function runExpRMinEig({ N = 8, ax = 1e-3, ay = 1, az = 1 } = {}) {
+  const out = [];
+  for (const coarsenK of [true, false]) {
+    const chain = makeGalerkinChain([N, N, N], ax, ay, az, coarsenK);
+    const d = chain.dims[1];
+    const n = d[0] * d[1] * d[2];
+    const A = Array.from({ length: n }, () => new Float64Array(n));
+    for (let j = 0; j < n; j++) {
+      const e = new Float64Array(n);
+      e[j] = 1;
+      const Ae = chain.apply(1, e);
+      for (let i = 0; i < n; i++) A[i][j] = Ae[i];
+    }
+    const { values } = eigenSym(A);
+    const sorted = [...values].sort((a, b) => a - b);
+    out.push({
+      coarsenK,
+      dims: d,
+      n,
+      minEig: sorted[0],
+      maxEig: sorted[sorted.length - 1],
+      negativeCount: sorted.filter((v) => v < -1e-10).length,
+    });
+  }
+  return { N, out };
 }
