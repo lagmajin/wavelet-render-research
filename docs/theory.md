@@ -1,0 +1,273 @@
+# 理論ノート: ウェーブレットによるレンダリング計算量の削減
+
+この文書はリポジトリ内の実験 A–C の数学的背景をまとめる。記号は 2 次元の画像平面
+$\Omega = [0,1)^2$ を基本とし、必要に応じて高次元化する。
+
+## 1. レンダリングは積分である
+
+画素 $p$ の色は、放射輝度 $L$ と画素フィルタ $k_p$ の積分で与えられる:
+
+$$
+I_p = \int_\Omega L(x)\, k_p(x)\, dx .
+$$
+
+より一般にはパストレーシングのように、光輸送の積分を経路空間上で評価する:
+
+$$
+I = \int_{\mathcal{P}} f(\bar{x})\, d\mu(\bar{x}), \qquad
+\hat{I}_N = \frac{1}{N}\sum_{i=1}^N \frac{f(\bar{x}_i)}{q(\bar{x}_i)},
+\quad \bar{x}_i \sim q .
+$$
+
+計算量 = 被積分関数 $f$ の評価回数 $N$。したがって削減のレバーは 3 つに整理できる:
+
+1. **表現**: $f$ をスパースな基底で表し、有意な係数だけを扱う (近似誤差の削減)。
+2. **配分**: 有限のサンプルをどこに割り当てるか (分散の削減)。
+3. **分散削減**: 安価な近似を使った制御変量・重点サンプリング。
+
+実験 A が 1、実験 B が 2、実験 C が 3 に対応する。
+
+## 2. 多重解像度解析 (MRA)
+
+### 2.1 定義
+
+$L^2(\mathbb{R}^d)$ の閉部分空間の列 $\{V_j\}_{j\in\mathbb{Z}}$ が MRA であるとは、
+
+- $V_j \subset V_{j+1}$ (入れ子),
+- $\bigcup_j V_j$ が $L^2$ で稠密、$\bigcap_j V_j = \{0\}$,
+- $f \in V_j \iff f(2\,\cdot) \in V_{j+1}$,
+- スケーリング関数 $\varphi$ が存在し $V_0 = \overline{\mathrm{span}}\{\varphi(\cdot - k)\}_{k\in\mathbb{Z}^d}$
+
+を満たすこと。$W_j$ を $V_{j+1} = V_j \oplus W_j$ で定めると、ウェーブレット $\psi$ が $W_0$ を張る。
+正規直交ウェーブレットでは
+
+$$
+f = \sum_k c_{j_0,k}\, \varphi_{j_0,k}
+  + \sum_{j \ge j_0} \sum_k \sum_{\epsilon} d^{\epsilon}_{j,k}\, \psi^{\epsilon}_{j,k},
+\qquad
+c_{j,k} = \langle f, \varphi_{j,k}\rangle,\quad
+d^{\epsilon}_{j,k} = \langle f, \psi^{\epsilon}_{j,k}\rangle .
+$$
+
+2 次元では分離可能基底 $\varphi\otimes\varphi$, $\varphi\otimes\psi$, $\psi\otimes\varphi$, $\psi\otimes\psi$ を使う
+(LL, LH, HL, HH の 4 チャネル)。本リポジトリの `src/wavelets.mjs` は周期境界でこれを実装し、
+完全再構成とエネルギー保存 (Parseval) をテストで確認している。
+
+### 2.2 Haar と Daubechies
+
+- **Haar**: $p=1$ 次 (消滅モーメント 1)。$\varphi = \mathbf{1}_{[0,1)}$, $\psi = \mathbf{1}_{[0,1/2)} - \mathbf{1}_{[1/2,1)}$。
+  最も局所的だが粗い。
+- **Daubechies-2 (D4)**: $p=2$ 次のコンパクトサポート直交ウェーブレット。4 タップのフィルタで、
+  滑らかな部分に対して係数がより速く減衰する。
+
+消滅モーメント $p$ は「多項式次数 $< p$ の成分を係数が感じない」ことを意味し、
+滑らかな領域での係数減衰の速さを決める。
+
+## 3. 非線形近似と誤差評価 (実験 A)
+
+### 3.1 最良 M 項近似
+
+$$
+\sigma_M(f)_{L^2} = \inf_{\#\Lambda \le M} \Big\| f - \sum_{\lambda\in\Lambda} c_\lambda \psi_\lambda \Big\|_2 .
+$$
+
+係数を大きさの順に $M$ 個残すのが最良 (のオラクル) に近い。誤差は残した係数の二乗和:
+
+$$
+\sigma_M(f)^2 \approx \sum_{m > M} |c|_{(m)}^2 ,
+$$
+
+$|c|_{(m)}$ は $m$ 番目に大きい係数の絶対値。
+
+### 3.2 係数の減衰からのヒューリスティック導出
+
+2 次元 ($d=2$)、スケール $j$ の係数は $\sim 4^j$ 個、支持領域は $2^{-2j}$ 面積。
+
+- **滑らかな領域**: $p$ 次ウェーブレットなら $|d_{j,k}| \lesssim C\, 2^{-j(p+1)}$
+  (面積 $2^{-2j}$ × 振幅 $2^{j}$ × テイラー残差 $2^{-jp}$)。
+  レベル $J$ まで全部残すと $M \sim 4^J$、誤差の二乗は
+  $\sum_{j>J} 4^j \, 2^{-2j(p+1)} = \sum_{j>J} 4^{-jp} \sim 4^{-Jp} \sim M^{-p}$、すなわち
+
+  $$
+  \sigma_M \sim M^{-p/2} \quad \text{(滑らかな場)} .
+  $$
+
+- **ジャンプ不連続 (曲線状のエッジ)**: レベル $j$ で曲線を横切る係数は $\sim 2^j$ 個、
+  大きさは $\sim J\,2^{-j}$ ($J$ はジャンプ幅)。$M \sim 2^J$、誤差の二乗は
+  $\sum_{j>J} 2^j\, 2^{-2j} = \sum_{j>J} 2^{-j} \sim 2^{-J} \sim M^{-1}$、すなわち
+
+  $$
+  \sigma_M \sim M^{-1/2} \quad \text{(エッジ支配の場)} .
+  $$
+
+この 2 つが実験 A の読み方の基準になる:
+
+| 場の性質 | 予測指数 | 実験 (Haar / D4) |
+| --- | --- | --- |
+| 滑らか | $-p/2$: Haar $-0.5$, D4 $-1$ | $-0.56$ / $-1.02$ |
+| エッジ支配 | $-0.5$ (次数によらない) | scene $-0.80$ / $-0.86$, checker $-0.37$ / $-0.32$ |
+
+scene がエッジと滑らかな領域の混合であるため中間的な指数になり、checker はいたるところ
+不連続なので次数を上げても改善しない、という結果と整合する。
+
+### 3.3 Besov 空間による定式化
+
+上記のヒューリスティックは Besov 空間 $B^s_q(L^q)$ を使うと厳密化できる。
+代表的な定理 (Cohen 1993; DeVore–Jawerth–Popov 1992) は、適切な正則性と $0 < s < q$ の下で
+
+$$
+\sigma_M(f)_{L^q} \lesssim M^{-s/d}\, \|f\|_{B^s_{q,\infty}} .
+$$
+
+$q=2$ なら指数は $-s/2$。ただしこの評価はクラスに対する一様評価であり、
+特定の $f$ (例えば直線エッジ) には最良でないことがある。実用上は 3.2 の係数数え上げの
+方が鋭い予測を与える。要点は「指数は場の特異性の構造に依存し、ウェーブレットの次数は
+滑らかな部分にしか効かない」こと。
+
+## 4. 雑音つき係数の推定としきい値
+
+レンダリングでは係数 $c_\lambda = \int f\, \psi_\lambda$ をモンテカルロで推定する:
+
+$$
+\hat{c}_\lambda = \frac{1}{n_\lambda}\sum_{i=1}^{n_\lambda} \frac{f(x_i)\,\psi_\lambda(x_i)}{q_\lambda(x_i)},
+\qquad \mathrm{Var}(\hat{c}_\lambda) = \frac{\sigma_\lambda^2}{n_\lambda} .
+$$
+
+重点サンプリング $q_\lambda \propto |\psi_\lambda|$ を使うと重みが有界になり分散が小さい。
+係数を推定誤差込みで扱うと、二乗誤差の期待値は近似誤差と推定誤差に分解される:
+
+$$
+\mathbb{E}\|f - \hat f\|_2^2
+\;\approx\; \sum_{\lambda \notin \Lambda} c_\lambda^2
+\;+\; \sum_{\lambda \in \Lambda} \frac{\sigma_\lambda^2}{n_\lambda} .
+$$
+
+しきい値 $\tau$ で「統計的に有意な係数だけ残す」と、$|c_\lambda| \lesssim \tau$ の係数は
+落とされるがその真値は高々 $\tau$ 程度なので損は小さい。古典的な universal threshold は
+$\tau = \sigma\sqrt{2\log P}$ ($P$ は係数の総数) で、白色雑音の最大振幅を抑える
+(Donoho–Johnstone 1994)。これは「近似誤差と推定誤差のバランス点を自動で選ぶ」操作に
+ほかならない。
+
+実験 A は雑音なしで近似誤差だけを見ており、実験 B・C が推定誤差の側を扱う。
+
+## 5. 適応分割とサンプル配分 (実験 B)
+
+### 5.1 リスクの分解
+
+画像をリーフからなる分割 $\mathcal{P}$ で区切り、リーフ $b$ の面積 $A_b$、
+サンプル数 $n_b$、平均 $\bar f_b$ で再構成すると
+
+$$
+\mathbb{E}\|f - \hat f_{\mathcal P}\|_2^2
+= \sum_{b} A_b \frac{\sigma_b^2}{n_b}
++ \sum_b A_b \Delta_b^2 ,
+\qquad \Delta_b^2 = \mathrm{Var}\big(f \mid b\big) .
+$$
+
+第 1 項は分散、第 2 項はブロック内の未解像成分による二乗バイアス。
+これは Haar の詳細係数のエネルギー $\Delta_b^2$ がそのままリスクに出てくる形で、
+「有意な詳細係数のブロックを分割する」ことがバイアス項を減らすことを意味する。
+
+### 5.2 分散最適配分
+
+$\sum_b n_b = N$ の下で第 1 項を最小化すると (Lagrange 乗数法)
+
+$$
+n_b \propto \sqrt{A_b\, \sigma_b^2}
+\;\;\Rightarrow\;\;
+\sum_b A_b \frac{\sigma_b^2}{n_b} = \frac{\Big(\sum_b \sqrt{A_b \sigma_b^2}\Big)^2}{N} .
+$$
+
+本実装は分割終了後にこの配分で残予算を使う。
+
+### 5.3 分割の基準と限界
+
+実装は $A_b \Delta_b^2$ が最大のリーフを分割する貪欲法。分割でサンプルは捨てず、
+子リーフに引き継ぐ。理論的な最適性は保証されない (レート歪み最適化は未実装) が、
+重要な定性的帰結がある:
+
+- 滑らかな場では $\Delta_b^2 \sim |\nabla f|^2 A_b$ なので、バイアス項は $O(A_b)$ で
+  分割とともに速く減る。一方、等しい $\sigma$ の下では分散項の最適値はブロック数に
+  よらず $\sigma^2/N$ 程度。したがって**薄く広く細かい格子でサンプルする**のが最適になり、
+  少数のブロックにサンプルを集中させる適応法は不利になりうる (n≥2 の分散推定が必要な
+  こともあり、実験 B の smooth 場で実際に負けている)。
+- エッジ支配の場では大きな $\Delta_b^2$ を持つリーフが曲線状にしかないので、
+  適応法はそこに予算を集中できる (scene で勝つ)。
+
+## 6. 制御変量 (実験 C)
+
+### 6.1 標準的な制御変量
+
+$g$ を安価な近似、$\mu_g = \mathbb{E}[g]$ を既知として
+
+$$
+\hat\mu = \bar f_N - \beta\,(\bar g_N - \mu_g),
+\qquad
+\mathrm{Var}(\hat\mu) = \mathrm{Var}(f - \beta g)/N .
+$$
+
+最適 $\beta = \mathrm{Cov}(f,g)/\mathrm{Var}(g)$ で最小分散は $(1-\rho^2)\,\mathrm{Var}(f)/N$。
+
+### 6.2 ウェーブレット射影の場合
+
+$g = P_j f$ (レベル $j$ の Haar 射影) は直交射影なので
+
+$$
+\mathrm{Var}(f) = \mathrm{Var}(g) + \mathrm{Var}(f-g),
+\qquad \rho^2 = \frac{\mathrm{Var}(g)}{\mathrm{Var}(f)} = \frac{\|P_j f\|_2^2}{\|f\|_2^2}.
+$$
+
+$g$ の平均は $\mu_g = \int g = \sum_b A_b \mu_b$ で、ブロック平均から直接計算できる。
+実験 C の "exact control" はこの場合で、理論比 $(1-\rho^2)$ を数値で確認している
+(公平のため、一様 MC のサンプル数が多い分 $(N_0+N)/N$ を掛けて比較)。
+
+### 6.3 平均をサンプルから推定する場合
+
+実際には $\mu_g$ もサンプルから推定する: $\hat\mu_g = \sum_b A_b \bar f_b$。
+推定量 $\hat\mu = \hat\mu_g + \overline{(f - \hat g)}_N$ は不偏である
+($\mathbb{E}[\hat\mu_g] = \mu_g$)。素朴には「粗い平均の推定コストが無駄」に見えるが、
+同じブロック平均 $\bar f_b$ が 2 つの項に逆符号で入るため、推定誤差が相殺される:
+
+$$
+\hat\mu = \bar f_{N} + \big(\hat\mu_g - \bar{\hat g}_{N}\big).
+$$
+
+補正項は「2 つの独立な $\mu_g$ 推定値の差」で、その分散は小さい。実験 C ではこれが
+中程度のレベル ($j \le 4$) で exact control に近い分散削減 (約 0.5) を与えるが、
+$j=5$ のようにブロックあたりのサンプルが 1 個になると劣化する、という結果になった。
+
+## 7. 高次元への拡張と限界
+
+- レンダリングの積分は 2D 画像平面にとどまらない: 半球上の入射輝度、ライトフィールド、
+  経路空間 (数十次元)。ウェーブレットの指数 $-s/d$ は次元 $d$ とともに悪化する。
+  高次元ではスパース性だけに頼れず、重点サンプリングや階層構造との組合せが必須。
+- 本リポジトリは 2D の合成放射輝度場で「表現・配分・分散削減」の基本的な振る舞いを
+  切り出して調べる最小構成であり、実際の光輸送の高次元性は扱っていない。
+- 画像平面のウェーブレットは、被写界深度・モーションブラー・グロッシー反射のような
+  「レンズ/角度的な」次元とは別に考える必要がある。
+
+## 8. 記号表
+
+| 記号 | 意味 |
+| --- | --- |
+| $V_j, W_j$ | MRA の近似空間と詳細空間 |
+| $\varphi, \psi$ | スケーリング関数、ウェーブレット |
+| $c_{j,k}, d_{j,k}$ | 近似係数、詳細係数 |
+| $p$ | 消滅モーメント数 (Haar 1, D4 2) |
+| $\sigma_M(f)$ | 最良 M 項近似誤差 |
+| $s$ | Besov 正則性指数 |
+| $\Delta_b^2$ | ブロック $b$ 内の分散 (バイアス項) |
+| $\rho^2$ | 制御変量が説明する分散の割合 |
+
+## 9. 代表的な文献
+
+- S. Mallat, *A Wavelet Tour of Signal Processing*, 3rd ed., Academic Press, 2009.
+- I. Daubechies, *Ten Lectures on Wavelets*, SIAM, 1992.
+- R. DeVore, B. Jawerth, V. Popov, "Compression of wavelet decompositions", *SIAM J. Math. Anal.*, 1992.
+- D. Donoho, I. Johnstone, "Ideal spatial adaptation by wavelet shrinkage", *Biometrika*, 1994.
+- D. Donoho, "Wedgelets: nearly minimax estimation of edges", *Annals of Statistics*, 1999.
+- P. Hanrahan, D. Salzman, L. Aupperle, "A rapid hierarchical radiance method for unstructured environments", SIGGRAPH 1991.
+- S. Gortler, P. Schröder, M. Cohen, P. Hanrahan, "Wavelet radiosity", SIGGRAPH 1993.
+- M. Levoy, P. Hanrahan, "Light field rendering", SIGGRAPH 1996.
+- R. Ramamoorthi, P. Hanrahan, "Frequency space environment map rendering", SIGGRAPH 2002.
+- J. Krivanek, P. Gautron, S. Pattanaik, K. Bouatouch, "Radiance caching for efficient global illumination computation", *IEEE TVCG*, 2005.

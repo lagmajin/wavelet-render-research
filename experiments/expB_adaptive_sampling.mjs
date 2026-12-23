@@ -1,0 +1,294 @@
+// Experiment B -- adaptive Haar sampling driven by quadtree refinement.
+//
+// The image is a Haar multiresolution field: a quadtree of blocks. Each leaf
+// stores point samples and their mean; leaves with a large estimated
+// area * within-block variance are split. This is exactly wavelet-driven
+// refinement (significant detail => refine), with the estimator being the
+// piecewise-constant synthesis at the final leaves.
+//
+// Baselines: uniform sampling at full pixel resolution, and the best uniform
+// sampling level (oracle-tuned over levels, generous to the baseline).
+
+import { mulberry32 } from "../src/rng.mjs";
+import { FIELDS } from "../src/fields.mjs";
+
+export const GRID = 128; // finest cell grid (pixel level)
+const PIXEL_LEVEL = 7; // log2(GRID)
+const BASE_LEVEL = 3;
+const INIT_SAMPLES = 8;
+const SPLIT_SAMPLES = 8;
+const GT_N = 512;
+const BUDGETS = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536];
+const SEEDS = 5;
+
+class Block {
+  constructor(level, ox, oy) {
+    this.level = level;
+    this.ox = ox;
+    this.oy = oy;
+    this.samples = []; // [x, y, value]
+    this.children = null;
+  }
+  get size() {
+    return 1 << (PIXEL_LEVEL - this.level);
+  }
+  get area() {
+    return (this.size / GRID) ** 2;
+  }
+  get n() {
+    return this.samples.length;
+  }
+  get mean() {
+    let s = 0;
+    for (const p of this.samples) s += p[2];
+    return this.n ? s / this.n : 0.5;
+  }
+  get sampleVar() {
+    const n = this.n;
+    if (n < 2) return 0;
+    const m = this.mean;
+    let s = 0;
+    for (const p of this.samples) s += (p[2] - m) ** 2;
+    return s / (n - 1);
+  }
+}
+
+function fillLeaves(leaves) {
+  const img = new Float64Array(GRID * GRID);
+  for (const b of leaves) {
+    const s = b.size;
+    const m = b.mean;
+    for (let r = 0; r < s; r++) {
+      const off = (b.oy + r) * GRID + b.ox;
+      for (let c = 0; c < s; c++) img[off + c] = m;
+    }
+  }
+  return img;
+}
+
+export function mseGT(img, gt) {
+  const f = GT_N / GRID;
+  let s = 0;
+  for (let r = 0; r < GT_N; r++) {
+    const rr = (r / f) | 0;
+    const rowOff = rr * GRID;
+    for (let c = 0; c < GT_N; c++) {
+      const d = gt[r * GT_N + c] - img[rowOff + ((c / f) | 0)];
+      s += d * d;
+    }
+  }
+  return s / (GT_N * GT_N);
+}
+
+export function groundTruth(field) {
+  const gt = new Float64Array(GT_N * GT_N);
+  for (let r = 0; r < GT_N; r++) {
+    for (let c = 0; c < GT_N; c++) gt[r * GT_N + c] = field((c + 0.5) / GT_N, (r + 0.5) / GT_N);
+  }
+  return gt;
+}
+
+// Adaptive quadtree renderer. Returns { img, leaves, spent }.
+export function adaptiveRender(field, budget, seed, opts = {}) {
+  const {
+    baseLevel = BASE_LEVEL,
+    initSamples = INIT_SAMPLES,
+    splitSamples = SPLIT_SAMPLES,
+    minSamplesToSplit = 8,
+  } = opts;
+  const rng = mulberry32(seed);
+  let spent = 0;
+
+  const sampleBlock = (b, n) => {
+    const s = b.size;
+    for (let i = 0; i < n; i++) {
+      const x = (b.ox + rng() * s) / GRID;
+      const y = (b.oy + rng() * s) / GRID;
+      b.samples.push([x, y, field(x, y)]);
+    }
+    spent += n;
+  };
+
+  const leaves = [];
+  const B0 = 1 << baseLevel;
+  const rootSize = GRID >> baseLevel;
+  const initN = Math.max(2, Math.min(initSamples, Math.floor(budget / (B0 * B0))));
+  for (let r = 0; r < B0; r++) {
+    for (let c = 0; c < B0; c++) {
+      const b = new Block(baseLevel, c * rootSize, r * rootSize);
+      sampleBlock(b, initN);
+      leaves.push(b);
+    }
+  }
+
+  const split = (b) => {
+    const half = b.size / 2;
+    const children = [];
+    for (let dr = 0; dr < 2; dr++) {
+      for (let dc = 0; dc < 2; dc++) {
+        children.push(new Block(b.level + 1, b.ox + dc * half, b.oy + dr * half));
+      }
+    }
+    // Reuse every sample: assign it to the child that contains it.
+    for (const p of b.samples) {
+      const ci = (p[1] >= b.oy + half ? 2 : 0) + (p[0] >= b.ox + half ? 1 : 0);
+      children[ci].samples.push(p);
+    }
+    b.samples = [];
+    b.children = children;
+    for (const ch of children) sampleBlock(ch, splitSamples);
+    const i = leaves.indexOf(b);
+    leaves.splice(i, 1, ...children);
+  };
+
+  // Greedy refinement: split the leaf with the largest area * sample variance.
+  for (;;) {
+    let best = null;
+    let bestScore = 0;
+    for (const b of leaves) {
+      if (b.level >= PIXEL_LEVEL || b.n < minSamplesToSplit) continue;
+      const score = b.area * b.sampleVar;
+      if (score > bestScore) {
+        bestScore = score;
+        best = b;
+      }
+    }
+    if (!best || spent + 4 * splitSamples > budget) break;
+    split(best);
+  }
+
+  // Spend the remainder with the optimal variance allocation for the final
+  // partition: n_b proportional to sqrt(area_b * var_b).
+  const remaining = budget - spent;
+  if (remaining > 0) {
+    const weights = leaves.map((b) => Math.sqrt(b.area * Math.max(b.sampleVar, 1e-12)));
+    const total = weights.reduce((a, b) => a + b, 0);
+    let assigned = 0;
+    const counts = weights.map((w) => Math.floor((remaining * w) / total));
+    assigned = counts.reduce((a, b) => a + b, 0);
+    let rem = remaining - assigned;
+    const order = weights.map((w, i) => [w, i]).sort((p, q) => q[0] - p[0]);
+    for (let k = 0; rem > 0; k = (k + 1) % order.length) {
+      counts[order[k][1]]++;
+      rem--;
+    }
+    leaves.forEach((b, i) => {
+      if (counts[i] > 0) sampleBlock(b, counts[i]);
+    });
+  }
+
+  return { img: fillLeaves(leaves), leaves: leaves.length, spent };
+}
+
+// Uniform renderer at a fixed dyadic level.
+export function uniformRender(field, budget, seed, level) {
+  const rng = mulberry32(seed * 1000 + level);
+  const B = 1 << level;
+  const bs = GRID / B;
+  const counts = new Int32Array(B * B);
+  const base = Math.floor(budget / (B * B));
+  let rem = budget - base * B * B;
+  counts.fill(base);
+  while (rem > 0) {
+    counts[(rng() * counts.length) | 0]++;
+    rem--;
+  }
+  const sums = new Float64Array(B * B);
+  let total = 0;
+  for (let r = 0; r < B; r++) {
+    for (let c = 0; c < B; c++) {
+      const idx = r * B + c;
+      let s = 0;
+      for (let i = 0; i < counts[idx]; i++) {
+        const x = (c * bs + rng() * bs) / GRID;
+        const y = (r * bs + rng() * bs) / GRID;
+        s += field(x, y);
+      }
+      sums[idx] = s;
+      total += s;
+    }
+  }
+  const globalMean = total / budget;
+  const img = new Float64Array(GRID * GRID);
+  for (let r = 0; r < B; r++) {
+    for (let c = 0; c < B; c++) {
+      const idx = r * B + c;
+      const m = counts[idx] > 0 ? sums[idx] / counts[idx] : globalMean;
+      for (let rr = 0; rr < bs; rr++) {
+        const off = (r * bs + rr) * GRID + c * bs;
+        for (let cc = 0; cc < bs; cc++) img[off + cc] = m;
+      }
+    }
+  }
+  return img;
+}
+
+const mean = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+const std = (arr) => {
+  const m = mean(arr);
+  return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, arr.length - 1));
+};
+
+export function runExpB({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth"] } = {}) {
+  const out = [];
+  for (const fname of fieldNames) {
+    const field = FIELDS[fname].fn;
+    const gt = groundTruth(field);
+    const adaptive = [];
+    const uniformPixel = [];
+    const uniformBest = [];
+    const uniformBestLevel = [];
+    for (const budget of budgets) {
+      const errs = [];
+      for (let s = 0; s < seeds; s++) {
+        const { img } = adaptiveRender(field, budget, 100 + s);
+        errs.push(Math.sqrt(mseGT(img, gt)));
+      }
+      adaptive.push({ mean: mean(errs), std: std(errs) });
+
+      const pixErrs = [];
+      for (let s = 0; s < seeds; s++) {
+        pixErrs.push(Math.sqrt(mseGT(uniformRender(field, budget, 7 + s, PIXEL_LEVEL), gt)));
+      }
+      uniformPixel.push(mean(pixErrs));
+
+      let best = { err: Infinity, level: -1 };
+      for (let level = BASE_LEVEL; level <= PIXEL_LEVEL; level++) {
+        if (4 ** level > budget) continue;
+        const e = [];
+        for (let s = 0; s < seeds; s++) e.push(Math.sqrt(mseGT(uniformRender(field, budget, 7 + s, level), gt)));
+        const m = mean(e);
+        if (m < best.err) best = { err: m, level };
+      }
+      uniformBest.push(best.err);
+      uniformBestLevel.push(best.level);
+    }
+    out.push({
+      field: fname,
+      label: FIELDS[fname].label,
+      budgets,
+      seeds,
+      adaptive,
+      uniformPixel,
+      uniformBest,
+      uniformBestLevel,
+    });
+  }
+  return out;
+}
+
+// One representative reconstruction for visual inspection (PGM output).
+export function adaptiveSampleImage(fieldName, budget, seed = 123) {
+  const field = FIELDS[fieldName].fn;
+  const { img, leaves } = adaptiveRender(field, budget, seed);
+  return { img, leaves, N: GRID };
+}
+
+export function groundTruthImage(fieldName) {
+  const field = FIELDS[fieldName].fn;
+  const img = new Float64Array(GRID * GRID);
+  for (let r = 0; r < GRID; r++) {
+    for (let c = 0; c < GRID; c++) img[r * GRID + c] = field((c + 0.5) / GRID, (r + 0.5) / GRID);
+  }
+  return { img, N: GRID };
+}

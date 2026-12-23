@@ -1,0 +1,460 @@
+{
+  "N": 256,
+  "levels": 6,
+  "keepList": [
+    16,
+    32,
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048,
+    4096,
+    8192,
+    16384,
+    32768
+  ],
+  "rows": [
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 16,
+      "relError": 0.25412917472526964
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 32,
+      "relError": 0.23648723290962206
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 64,
+      "relError": 0.21525964282004423
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 128,
+      "relError": 0.1892466562424665
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 256,
+      "relError": 0.15244333833677892
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 512,
+      "relError": 0.11279513013394107
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 1024,
+      "relError": 0.057663519337477306
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 2048,
+      "relError": 0.02629001122865525
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 4096,
+      "relError": 0.011992934861846098
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 8192,
+      "relError": 0.004639556800312953
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 16384,
+      "relError": 0.0015719020440593035
+    },
+    {
+      "field": "scene",
+      "bank": "haar",
+      "keep": 32768,
+      "relError": 0.00009059026054170246
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 16,
+      "relError": 0.24017921137286022
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 32,
+      "relError": 0.22135195331636512
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 64,
+      "relError": 0.19842218853683374
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 128,
+      "relError": 0.17010448617983923
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 256,
+      "relError": 0.1440059179877374
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 512,
+      "relError": 0.11383621056352175
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 1024,
+      "relError": 0.08140137826080199
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 2048,
+      "relError": 0.041576858491407395
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 4096,
+      "relError": 0.013246900463587974
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 8192,
+      "relError": 0.00174298643721946
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 16384,
+      "relError": 0.00009414222863919076
+    },
+    {
+      "field": "scene",
+      "bank": "d4",
+      "keep": 32768,
+      "relError": 0.000005587794685085714
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 16,
+      "relError": 0.2381611033178269
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 32,
+      "relError": 0.20264480579401162
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 64,
+      "relError": 0.15367486104640357
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 128,
+      "relError": 0.1069789966739488
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 256,
+      "relError": 0.07747739894961171
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 512,
+      "relError": 0.053324886948578155
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 1024,
+      "relError": 0.0368435052119537
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 2048,
+      "relError": 0.02493846262786691
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 4096,
+      "relError": 0.016542001975916192
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 8192,
+      "relError": 0.009525653412333286
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 16384,
+      "relError": 0.004771739481868783
+    },
+    {
+      "field": "smooth",
+      "bank": "haar",
+      "keep": 32768,
+      "relError": 0.0011770746285762776
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 16,
+      "relError": 0.16089829927189597
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 32,
+      "relError": 0.1039561555298002
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 64,
+      "relError": 0.06341419676450849
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 128,
+      "relError": 0.0354616708257183
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 256,
+      "relError": 0.018218790524084354
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 512,
+      "relError": 0.009696060455239143
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 1024,
+      "relError": 0.004681692139416664
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 2048,
+      "relError": 0.0022151310314460415
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 4096,
+      "relError": 0.0010281629968526612
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 8192,
+      "relError": 0.0004519772780827132
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 16384,
+      "relError": 0.00013536200450175835
+    },
+    {
+      "field": "smooth",
+      "bank": "d4",
+      "keep": 32768,
+      "relError": 0.000024747158422904226
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 16,
+      "relError": 0.5613082462918435
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 32,
+      "relError": 0.5464225993386307
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 64,
+      "relError": 0.521773989116186
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 128,
+      "relError": 0.47908069300047595
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 256,
+      "relError": 0.42410518900149746
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 512,
+      "relError": 0.3640851105178597
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 1024,
+      "relError": 0.30148837385663746
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 2048,
+      "relError": 0.23586045872388609
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 4096,
+      "relError": 0.16142325683973408
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 8192,
+      "relError": 0.07057143303401785
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 16384,
+      "relError": 1.5975954885560796e-15
+    },
+    {
+      "field": "checker",
+      "bank": "haar",
+      "keep": 32768,
+      "relError": 1.5975954885560796e-15
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 16,
+      "relError": 0.5581556832998963
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 32,
+      "relError": 0.536632681050328
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 64,
+      "relError": 0.5009932907762326
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 128,
+      "relError": 0.457868040247427
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 256,
+      "relError": 0.40596185270408486
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 512,
+      "relError": 0.34591517405180666
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 1024,
+      "relError": 0.28210181675327134
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 2048,
+      "relError": 0.22258815618656297
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 4096,
+      "relError": 0.1638436953921732
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 8192,
+      "relError": 0.096971288109257
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 16384,
+      "relError": 0.030306431714234937
+    },
+    {
+      "field": "checker",
+      "bank": "d4",
+      "keep": 32768,
+      "relError": 2.947885372473559e-15
+    }
+  ],
+  "slopes": {
+    "scene/haar": -0.800318077324292,
+    "scene/d4": -0.8582167912621448,
+    "smooth/haar": -0.5593887140105511,
+    "smooth/d4": -1.0194968929797048,
+    "checker/haar": -0.36741216532944954,
+    "checker/d4": -0.32014636905752597
+  }
+}

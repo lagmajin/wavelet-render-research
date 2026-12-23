@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">B: adaptive vs uniform sampling -- smooth (Gaussian mixture)</text>
+<line x1="198.89573350671833" y1="46" x2="198.89573350671833" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="198.89573350671833" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1000</text>
+<line x1="403.19431134229114" y1="46" x2="403.19431134229114" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="403.19431134229114" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1e4</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.003</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.017</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.09</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<line x1="78" y1="121.86600669969607" x2="78" y2="115.63140952392354" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="121.86600669969607" x2="81" y2="121.86600669969607" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="115.63140952392354" x2="81" y2="115.63140952392354" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="139.5" y1="127.38059287374784" x2="139.5" y2="124.94199669978588" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="136.5" y1="127.38059287374784" x2="142.5" y2="127.38059287374784" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="136.5" y1="124.94199669978588" x2="142.5" y2="124.94199669978588" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="201.00000000000003" y1="172.60991171134438" x2="201.00000000000003" y2="167.24370352853077" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="198.00000000000003" y1="172.60991171134438" x2="204.00000000000003" y2="172.60991171134438" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="198.00000000000003" y1="167.24370352853077" x2="204.00000000000003" y2="167.24370352853077" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="262.5" y1="205.46827372916732" x2="262.5" y2="195.78826910633168" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="259.5" y1="205.46827372916732" x2="265.5" y2="205.46827372916732" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="259.5" y1="195.78826910633168" x2="265.5" y2="195.78826910633168" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="323.99999999999994" y1="237.90776061994333" x2="323.99999999999994" y2="236.10111371346952" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="320.99999999999994" y1="237.90776061994333" x2="326.99999999999994" y2="237.90776061994333" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="320.99999999999994" y1="236.10111371346952" x2="326.99999999999994" y2="236.10111371346952" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="385.49999999999994" y1="271.2212373139423" x2="385.49999999999994" y2="269.4871167903973" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="382.49999999999994" y1="271.2212373139423" x2="388.49999999999994" y2="271.2212373139423" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="382.49999999999994" y1="269.4871167903973" x2="388.49999999999994" y2="269.4871167903973" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="447" y1="306.49296216982316" x2="447" y2="303.3945605186218" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="444" y1="306.49296216982316" x2="450" y2="306.49296216982316" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="444" y1="303.3945605186218" x2="450" y2="303.3945605186218" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="508.5" y1="341.5283981351148" x2="508.5" y2="339.96204602348485" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="505.5" y1="341.5283981351148" x2="511.5" y2="341.5283981351148" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="505.5" y1="339.96204602348485" x2="511.5" y2="339.96204602348485" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="570" y1="371.26653155000565" x2="570" y2="369.4459965106891" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="371.26653155000565" x2="573" y2="371.26653155000565" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="369.4459965106891" x2="573" y2="369.4459965106891" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<path d="M78.00,118.70 L139.50,126.15 L201.00,169.89 L262.50,200.52 L324.00,237.00 L385.50,270.35 L447.00,304.93 L508.50,340.74 L570.00,370.35" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="118.70405207541955" r="2.8" fill="#2563eb"/>
+<circle cx="139.5" cy="126.1544620689939" r="2.8" fill="#2563eb"/>
+<circle cx="201.00000000000003" cy="169.89372394010573" r="2.8" fill="#2563eb"/>
+<circle cx="262.5" cy="200.52064206918317" r="2.8" fill="#2563eb"/>
+<circle cx="323.99999999999994" cy="237.00068688085426" r="2.8" fill="#2563eb"/>
+<circle cx="385.49999999999994" cy="270.3507218237988" r="2.8" fill="#2563eb"/>
+<circle cx="447" cy="304.93273114004495" r="2.8" fill="#2563eb"/>
+<circle cx="508.5" cy="340.74240306135096" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="370.3524558648388" r="2.8" fill="#2563eb"/>
+<path d="M78.00,46.00 L139.50,46.70 L201.00,48.55 L262.50,52.02 L324.00,58.94 L385.50,72.16 L447.00,384.88 L508.50,401.37 L570.00,412.00" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#dc2626"/>
+<circle cx="139.5" cy="46.69917088930953" r="2.8" fill="#dc2626"/>
+<circle cx="201.00000000000003" cy="48.545989996204014" r="2.8" fill="#dc2626"/>
+<circle cx="262.5" cy="52.01906558826664" r="2.8" fill="#dc2626"/>
+<circle cx="323.99999999999994" cy="58.94336141864187" r="2.8" fill="#dc2626"/>
+<circle cx="385.49999999999994" cy="72.15976390938283" r="2.8" fill="#dc2626"/>
+<circle cx="447" cy="384.8778117321887" r="2.8" fill="#dc2626"/>
+<circle cx="508.5" cy="401.37191472954123" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="412" r="2.8" fill="#dc2626"/>
+<path d="M78.00,161.60 L139.50,177.20 L201.00,233.48 L262.50,249.28 L324.00,308.30 L385.50,323.60 L447.00,384.88 L508.50,401.37 L570.00,412.00" fill="none" stroke="#16a34a" stroke-width="2"/>
+<circle cx="78" cy="161.59685663425773" r="2.8" fill="#16a34a"/>
+<circle cx="139.5" cy="177.1960945431632" r="2.8" fill="#16a34a"/>
+<circle cx="201.00000000000003" cy="233.48027502932516" r="2.8" fill="#16a34a"/>
+<circle cx="262.5" cy="249.28337410313117" r="2.8" fill="#16a34a"/>
+<circle cx="323.99999999999994" cy="308.29695164772625" r="2.8" fill="#16a34a"/>
+<circle cx="385.49999999999994" cy="323.5996987287658" r="2.8" fill="#16a34a"/>
+<circle cx="447" cy="384.8778117321887" r="2.8" fill="#16a34a"/>
+<circle cx="508.5" cy="401.37191472954123" r="2.8" fill="#16a34a"/>
+<circle cx="570" cy="412" r="2.8" fill="#16a34a"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">sample budget N</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">RMSE</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">wavelet-adaptive</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">uniform, pixel level</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">best uniform level</text>
+</svg>
