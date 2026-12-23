@@ -134,6 +134,47 @@ __global__ void haar_shared(const float *in, float *out, int N, int C) {
   }
 }
 
+// Fully vectorized fused kernel: one thread per 2x8 input tile (four quads),
+// with float4 loads and float4 stores in all four output quadrants.
+__global__ void haar_fused_vec4io(const float *in, float *out, int N, int M) {
+  int half = M >> 1;
+  int groups = half >> 2;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * groups) return;
+  int r = idx / groups;
+  int t = idx - r * groups;
+  int r0 = 2 * r;
+  int c0 = 8 * t;
+  const float4 top0 = *reinterpret_cast<const float4 *>(&in[r0 * N + c0]);
+  const float4 top1 = *reinterpret_cast<const float4 *>(&in[r0 * N + c0 + 4]);
+  const float4 bot0 = *reinterpret_cast<const float4 *>(&in[(r0 + 1) * N + c0]);
+  const float4 bot1 = *reinterpret_cast<const float4 *>(&in[(r0 + 1) * N + c0 + 4]);
+  const float top[8] = {top0.x, top0.y, top0.z, top0.w, top1.x, top1.y, top1.z, top1.w};
+  const float bot[8] = {bot0.x, bot0.y, bot0.z, bot0.w, bot1.x, bot1.y, bot1.z, bot1.w};
+  float llA[4];
+  float hdA[4];
+  float vdA[4];
+  float hhA[4];
+  for (int q = 0; q < 4; q++) {
+    float a = top[2 * q];
+    float b = top[2 * q + 1];
+    float cc = bot[2 * q];
+    float d = bot[2 * q + 1];
+    llA[q] = 0.5f * (a + b + cc + d);
+    hdA[q] = 0.5f * (a - b + cc - d);
+    vdA[q] = 0.5f * (a + b - cc - d);
+    hhA[q] = 0.5f * (a - b - cc + d);
+  }
+  const float4 ll = make_float4(llA[0], llA[1], llA[2], llA[3]);
+  const float4 hd = make_float4(hdA[0], hdA[1], hdA[2], hdA[3]);
+  const float4 vd = make_float4(vdA[0], vdA[1], vdA[2], vdA[3]);
+  const float4 hh = make_float4(hhA[0], hhA[1], hhA[2], hhA[3]);
+  *reinterpret_cast<float4 *>(&out[r * N + 4 * t]) = ll;
+  *reinterpret_cast<float4 *>(&out[r * N + half + 4 * t]) = hd;
+  *reinterpret_cast<float4 *>(&out[(half + r) * N + 4 * t]) = vd;
+  *reinterpret_cast<float4 *>(&out[(half + r) * N + half + 4 * t]) = hh;
+}
+
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
   int half = M >> 1;
@@ -230,6 +271,17 @@ int main() {
     double maxErrVec4 = 0;
     for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, fabs((double)ref[i] - got[i]));
 
+    // ---- fully vectorized fused (float4 loads and stores), one level ----
+    int blocksVecIO = (int)((count / 16 + threads - 1) / threads);
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float vec4io = timeMs([&] {
+      haar_fused_vec4io<<<blocksVecIO, threads>>>(dA, dB, N, N);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
+    double maxErrVec4io = 0;
+    for (size_t i = 0; i < count; i++) maxErrVec4io = fmax(maxErrVec4io, fabs((double)ref[i] - got[i]));
+
     // ---- shared-memory tiled, one level ----
     int C = 256;
     dim3 gridShared((N / 2 + C - 1) / C, N / 2);
@@ -249,9 +301,16 @@ int main() {
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
     float multi = timeMs([&] {
       for (int M = N; M >= 4; M >>= 1) {
-        int h2 = (M >> 1) * (M >> 1);
-        int bl = (h2 / 2 + threads - 1) / threads;
-        haar_fused_vec4<<<bl, threads>>>(dA, dB, N, M);
+        if (M >= 8) {
+          int half = M >> 1;
+          int need = half * (half >> 2);
+          int bl = (need + threads - 1) / threads;
+          haar_fused_vec4io<<<bl, threads>>>(dA, dB, N, M);
+        } else {
+          int h2 = (M >> 1) * (M >> 1);
+          int bl = (h2 + threads - 1) / threads;
+          haar_fused_block<<<bl, threads>>>(dA, dB, N, M);
+        }
         cudaMemcpy2DAsync(dA, N * sizeof(float), dB, N * sizeof(float), M * sizeof(float), M, cudaMemcpyDeviceToDevice);
       }
     }, reps);
@@ -275,9 +334,9 @@ int main() {
     double maxErrMulti = 0;
     for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
 
-    double gbVec4 = (2.0 * (double)bytes) / (vec4 * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f shared_ms=%.5f multi_ms=%.5f vec4_GBps=%6.1f maxErrVec4=%.2e maxErrShared=%.2e maxErrMulti=%.2e\n",
-           N, naive, fused, vec4, sharedTile, multi, gbVec4, maxErrVec4, maxErrShared, maxErrMulti);
+    double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e\n",
+           N, naive, fused, vec4, vec4io, sharedTile, multi, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti);
 
     free(h);
     free(ref);
