@@ -767,3 +767,94 @@ export function runExpIWMG({ N = 64, tol = 1e-8, maxIter = 100, nu = 1, omega = 
   }
   return { N, nu, iterations: maxIter, converged: false, finalResidual: history[history.length - 1], history };
 }
+
+// WMG preconditioner for the 2D constant-coefficient Poisson problem, with the
+// exact Galerkin diagonal at every level (SPD V-cycle), used inside CG.
+export function runExpIWMGPCG({ N = 32, tol = 1e-8, maxIter = 100, nu = 2, omega = 2 / 3 } = {}) {
+  const uStar = exactSolution(N);
+  const f = applyA(uStar, N);
+  const levels = Math.max(1, Math.log2(N) - 2);
+  const Ahat = (v) => dwt2(applyA(idwt2(v, N, levels, HAAR.h), N), N, levels, HAAR.h);
+  const fHat = dwt2(f, N, levels, HAAR.h);
+  const applyLevel = (level, v) => {
+    const M = N >> level;
+    const full = new Float64Array(N * N);
+    for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) full[r * N + c] = v[r * M + c];
+    const res = Ahat(full);
+    const out = new Float64Array(M * M);
+    for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) out[r * M + c] = res[r * N + c];
+    return out;
+  };
+  const diags = [];
+  for (let level = 0; ; level++) {
+    const M = N >> level;
+    const n = M * M;
+    const dg = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = new Float64Array(n);
+      e[i] = 1;
+      dg[i] = applyLevel(level, e)[i];
+    }
+    diags.push(dg);
+    if (M <= 4) break;
+  }
+  const vc = (u, rhs, level) => {
+    const M = N >> level;
+    const n = M * M;
+    const dg = diags[level];
+    if (M <= 4) {
+      for (let q = 0; q < 60; q++) {
+        const Au = applyLevel(level, u);
+        for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au[i]) / dg[i]);
+      }
+      return;
+    }
+    for (let q = 0; q < nu; q++) {
+      const Au = applyLevel(level, u);
+      for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au[i]) / dg[i]);
+    }
+    const Au = applyLevel(level, u);
+    const half = M >> 1;
+    const rc = new Float64Array(half * half);
+    for (let r = 0; r < half; r++) for (let c = 0; c < half; c++) rc[r * half + c] = rhs[r * M + c] - Au[r * M + c];
+    const ec = new Float64Array(half * half);
+    vc(ec, rc, level + 1);
+    for (let r = 0; r < half; r++) for (let c = 0; c < half; c++) u[r * M + c] += ec[r * half + c];
+    for (let q = 0; q < nu; q++) {
+      const Au2 = applyLevel(level, u);
+      for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au2[i]) / dg[i]);
+    }
+  };
+  const precond = (r) => {
+    const u = new Float64Array(N * N);
+    vc(u, r, 0);
+    return u;
+  };
+  const solve = (usePrecond) => {
+    const n = N * N;
+    const x = new Float64Array(n);
+    const r = Float64Array.from(fHat);
+    const z = usePrecond ? precond(r) : Float64Array.from(r);
+    const p = Float64Array.from(z);
+    const Ap = new Float64Array(n);
+    let rz = dot(r, z);
+    const nf = norm(fHat);
+    for (let it = 1; it <= maxIter; it++) {
+      Ap.set(Ahat(p));
+      const alpha = rz / dot(p, Ap);
+      for (let i = 0; i < n; i++) {
+        x[i] += alpha * p[i];
+        r[i] -= alpha * Ap[i];
+      }
+      const rel = norm(r) / nf;
+      if (rel < tol) return { iterations: it, converged: true, finalResidual: rel };
+      const zNew = usePrecond ? precond(r) : Float64Array.from(r);
+      const rzNew = dot(r, zNew);
+      const beta = rzNew / rz;
+      rz = rzNew;
+      for (let i = 0; i < n; i++) p[i] = zNew[i] + beta * p[i];
+    }
+    return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
+  };
+  return { N, rows: [{ method: "cg", ...solve(false) }, { method: "wmg-pcg", ...solve(true) }] };
+}

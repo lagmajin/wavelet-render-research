@@ -1,0 +1,19 @@
+﻿# 実験 I: WMG 前処理付き CG (2D 定数係数ポアソン)
+#
+# コマンド:
+#   node --input-type=module -e "import { runExpIWMGPCG } from './experiments/expI_wavelet_multigrid.mjs'; runExpIWMGPCG({ N: 64 })"
+#
+# 前処理 = Haar 係数空間の 1 V サイクル。各レベルの対角は Galerkin 作用素の
+# 厳密値 (SPD)、nu=2+2、最粗 60 反復。
+#
+# N      CG       WMG-PCG   改善
+# 32     19       11        1.7x
+# 64     45       14        3.2x
+# 128    95       18        5.3x
+#
+# 結論:
+#   - 定数係数 2D では WMG 前処理が有効で、改善幅は N とともに広がる
+#     (1.7 -> 3.2 -> 5.3 倍)。Haar 粗空間が問題と整合しているため。
+#   - 3D 変係数では N=8 で 6.2 倍だったが N=16 で CG に負けた
+#     (results/wmg_pcg_3d.txt)。前処理の劣化は WMG の原理ではなく、
+#     係数変動による粗空間の不一致に由来する。
