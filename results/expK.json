@@ -173,5 +173,39 @@
         "leaves": 1522
       }
     ]
+  },
+  "temporalBound": {
+    "N": 128,
+    "frames": 4,
+    "rows": [
+      {
+        "frame": 0,
+        "fullTests": 741,
+        "boundaryPixels": 184,
+        "minimalNodes": 369,
+        "overhead": 2.008130081300813
+      },
+      {
+        "frame": 1,
+        "fullTests": 749,
+        "boundaryPixels": 184,
+        "minimalNodes": 371,
+        "overhead": 2.018867924528302
+      },
+      {
+        "frame": 2,
+        "fullTests": 725,
+        "boundaryPixels": 184,
+        "minimalNodes": 365,
+        "overhead": 1.9863013698630136
+      },
+      {
+        "frame": 3,
+        "fullTests": 725,
+        "boundaryPixels": 184,
+        "minimalNodes": 365,
+        "overhead": 1.9863013698630136
+      }
+    ]
   }
 }

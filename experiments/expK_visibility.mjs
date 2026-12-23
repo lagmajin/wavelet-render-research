@@ -292,3 +292,61 @@ export function runExpKTime({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius
   }
   return { N, frames, rows };
 }
+
+// How close is the full traversal to the unavoidable work? Every correct
+// hierarchical mask must inspect the blocks that intersect the occluder
+// boundary and their ancestors. This measures that minimal node set against
+// the tests actually performed, which bounds what a motion-predicted scheme
+// could ever save.
+export function runExpKTimeBound({ N = 128, frames = 4, vx = 0.01, vy = 0.006, radius = 0.18 } = {}) {
+  const center = (t) => [0.35 + vx * t, 0.45 + vy * t];
+  const classify = (ox, oy, size, c) => {
+    const x0 = ox / N;
+    const x1 = (ox + size) / N;
+    const y0 = oy / N;
+    const y1 = (oy + size) / N;
+    const nearest = Math.hypot(Math.max(x0 - c[0], 0, c[0] - x1), Math.max(y0 - c[1], 0, c[1] - y1));
+    const farthest = Math.max(
+      Math.hypot(x0 - c[0], y0 - c[1]),
+      Math.hypot(x1 - c[0], y0 - c[1]),
+      Math.hypot(x0 - c[0], y1 - c[1]),
+      Math.hypot(x1 - c[0], y1 - c[1]),
+    );
+    if (farthest < radius) return "inside";
+    if (nearest > radius) return "outside";
+    return "boundary";
+  };
+  const rows = [];
+  for (let t = 0; t < frames; t++) {
+    const c = center(t);
+    let tests = 0;
+    const boundary = [];
+    const walk = (l, r, cc) => {
+      tests++;
+      const size = N >> l;
+      const cls = classify(cc * size, r * size, size, c);
+      if (cls === "inside" || cls === "outside") return;
+      if (size === 1) {
+        boundary.push([l, r, cc]);
+        return;
+      }
+      const half = size / 2;
+      for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) walk(l + 1, 2 * r + dr, 2 * cc + dc);
+    };
+    walk(0, 0, 0);
+    const minimal = new Set();
+    for (const [l, r, cc] of boundary) {
+      let ll = l;
+      let rr = r;
+      let ccc = cc;
+      while (ll >= 0) {
+        minimal.add(`${ll}:${rr}:${ccc}`);
+        rr >>= 1;
+        ccc >>= 1;
+        ll--;
+      }
+    }
+    rows.push({ frame: t, fullTests: tests, boundaryPixels: boundary.length, minimalNodes: minimal.size, overhead: tests / minimal.size });
+  }
+  return { N, frames, rows };
+}

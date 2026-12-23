@@ -17,6 +17,12 @@
 | A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 部分 (実験 M) |
 | B | Wavelet GPU Kernel | GPU実行効率の検証 | 部分 (実験 P) |
 
+## 作業開始時のチェック
+
+1. 作業を始めるときは GitHub Issues と未マージ PR を確認する (`gh issue list`, `gh pr list`)。
+2. raytracing-research からの実測結果・反例・追加研究依頼は研究計画に反映する。
+3. 反映は優先度表とテーマ対応表を更新して行う。現在進行中の研究を中断する必要はない。
+
 ## 進め方のルール
 
 総合考察は docs/synthesis.md にまとめる (肯定・否定・未解決・方法論)。
