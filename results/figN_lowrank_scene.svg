@@ -28,6 +28,14 @@
 <circle cx="406" cy="122.05435183122836" r="2.8" fill="#dc2626"/>
 <circle cx="487.99999999999994" cy="172.82077982420597" r="2.8" fill="#dc2626"/>
 <circle cx="570" cy="219.40116576806503" r="2.8" fill="#dc2626"/>
+<path d="M78.00,47.13 L160.00,55.15 L242.00,69.80 L324.00,91.05 L406.00,120.17 L488.00,172.35 L570.00,234.40" fill="none" stroke="#f59e0b" stroke-width="2"/>
+<circle cx="78" cy="47.12606844894805" r="2.8" fill="#f59e0b"/>
+<circle cx="159.99999999999994" cy="55.14650695027245" r="2.8" fill="#f59e0b"/>
+<circle cx="241.99999999999997" cy="69.80434281404007" r="2.8" fill="#f59e0b"/>
+<circle cx="324" cy="91.04644861430427" r="2.8" fill="#f59e0b"/>
+<circle cx="406" cy="120.1726766956483" r="2.8" fill="#f59e0b"/>
+<circle cx="487.99999999999994" cy="172.34624487731833" r="2.8" fill="#f59e0b"/>
+<circle cx="570" cy="234.40036729024501" r="2.8" fill="#f59e0b"/>
 <path d="M78.00,61.82 L160.00,76.19 L242.00,93.73 L324.00,132.03 L406.00,208.53 L488.00,297.03 L570.00,412.00" fill="none" stroke="#16a34a" stroke-width="2"/>
 <circle cx="78" cy="61.81982353796013" r="2.8" fill="#16a34a"/>
 <circle cx="159.99999999999994" cy="76.18936667878609" r="2.8" fill="#16a34a"/>
@@ -52,6 +60,14 @@
 <circle cx="406" cy="125.50052483332149" r="2.8" fill="#dc2626"/>
 <circle cx="487.99999999999994" cy="181.2778122656299" r="2.8" fill="#dc2626"/>
 <circle cx="570" cy="228.09791957535472" r="2.8" fill="#dc2626"/>
+<path d="M78.00,51.62 L160.00,59.04 L242.00,73.62 L324.00,97.57 L406.00,128.15 L488.00,176.35 L570.00,239.83" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="51.61895382197633" r="2.8" fill="#f59e0b"/>
+<circle cx="159.99999999999994" cy="59.04108086423827" r="2.8" fill="#f59e0b"/>
+<circle cx="241.99999999999997" cy="73.62428872024282" r="2.8" fill="#f59e0b"/>
+<circle cx="324" cy="97.5696578404125" r="2.8" fill="#f59e0b"/>
+<circle cx="406" cy="128.15454061502874" r="2.8" fill="#f59e0b"/>
+<circle cx="487.99999999999994" cy="176.35466166828903" r="2.8" fill="#f59e0b"/>
+<circle cx="570" cy="239.8289847764184" r="2.8" fill="#f59e0b"/>
 <path d="M78.00,70.33 L160.00,81.94 L242.00,99.34 L324.00,122.80 L406.00,164.20 L488.00,240.61 L570.00,381.28" fill="none" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4"/>
 <circle cx="78" cy="70.33487971124907" r="2.8" fill="#16a34a"/>
 <circle cx="159.99999999999994" cy="81.94286195287486" r="2.8" fill="#16a34a"/>
@@ -66,12 +82,16 @@
 <text x="618" y="64" font-size="11" fill="#374151">M-term / haar</text>
 <line x1="588" y1="80" x2="612" y2="80" stroke="#dc2626" stroke-width="2.5"/>
 <text x="618" y="84" font-size="11" fill="#374151">low-rank / haar</text>
-<line x1="588" y1="100" x2="612" y2="100" stroke="#16a34a" stroke-width="2.5"/>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#f59e0b" stroke-width="2.5"/>
 <text x="618" y="104" font-size="11" fill="#374151">low-rank / haar</text>
-<line x1="588" y1="120" x2="612" y2="120" stroke="#2563eb" stroke-width="2.5"/>
-<text x="618" y="124" font-size="11" fill="#374151">M-term / d4</text>
-<line x1="588" y1="140" x2="612" y2="140" stroke="#dc2626" stroke-width="2.5"/>
-<text x="618" y="144" font-size="11" fill="#374151">low-rank / d4</text>
-<line x1="588" y1="160" x2="612" y2="160" stroke="#16a34a" stroke-width="2.5"/>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">low-rank / haar</text>
+<line x1="588" y1="140" x2="612" y2="140" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="144" font-size="11" fill="#374151">M-term / d4</text>
+<line x1="588" y1="160" x2="612" y2="160" stroke="#dc2626" stroke-width="2.5"/>
 <text x="618" y="164" font-size="11" fill="#374151">low-rank / d4</text>
+<line x1="588" y1="180" x2="612" y2="180" stroke="#f59e0b" stroke-width="2.5"/>
+<text x="618" y="184" font-size="11" fill="#374151">low-rank / d4</text>
+<line x1="588" y1="200" x2="612" y2="200" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="204" font-size="11" fill="#374151">low-rank / d4</text>
 </svg>

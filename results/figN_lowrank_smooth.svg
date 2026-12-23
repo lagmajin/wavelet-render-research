@@ -28,6 +28,14 @@
 <circle cx="406" cy="116.39282514210447" r="2.8" fill="#dc2626"/>
 <circle cx="487.99999999999994" cy="150.63880825657293" r="2.8" fill="#dc2626"/>
 <circle cx="570" cy="243.337122148219" r="2.8" fill="#dc2626"/>
+<path d="M78.00,46.00 L160.00,57.79 L242.00,75.17 L324.00,99.59 L406.00,127.41 L488.00,161.32 L570.00,208.31" fill="none" stroke="#f59e0b" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#f59e0b"/>
+<circle cx="159.99999999999994" cy="57.79233322387819" r="2.8" fill="#f59e0b"/>
+<circle cx="241.99999999999997" cy="75.17451614129271" r="2.8" fill="#f59e0b"/>
+<circle cx="324" cy="99.59187807977759" r="2.8" fill="#f59e0b"/>
+<circle cx="406" cy="127.40715365951928" r="2.8" fill="#f59e0b"/>
+<circle cx="487.99999999999994" cy="161.31556653537103" r="2.8" fill="#f59e0b"/>
+<circle cx="570" cy="208.30941294032755" r="2.8" fill="#f59e0b"/>
 <path d="M78.00,67.72 L160.00,79.09 L242.00,92.81 L324.00,107.28 L406.00,126.29 L488.00,154.69 L570.00,251.22" fill="none" stroke="#16a34a" stroke-width="2"/>
 <circle cx="78" cy="67.71550036446098" r="2.8" fill="#16a34a"/>
 <circle cx="159.99999999999994" cy="79.0880394353187" r="2.8" fill="#16a34a"/>
@@ -52,6 +60,14 @@
 <circle cx="406" cy="191.48030293486204" r="2.8" fill="#dc2626"/>
 <circle cx="487.99999999999994" cy="252.63066180828451" r="2.8" fill="#dc2626"/>
 <circle cx="570" cy="390.26323254330526" r="2.8" fill="#dc2626"/>
+<path d="M78.00,83.89 L160.00,104.56 L242.00,127.28 L324.00,173.60 L406.00,213.26 L488.00,267.40 L570.00,338.37" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="83.88631474507662" r="2.8" fill="#f59e0b"/>
+<circle cx="159.99999999999994" cy="104.5627493742922" r="2.8" fill="#f59e0b"/>
+<circle cx="241.99999999999997" cy="127.28031045773082" r="2.8" fill="#f59e0b"/>
+<circle cx="324" cy="173.60172442353087" r="2.8" fill="#f59e0b"/>
+<circle cx="406" cy="213.26163201561968" r="2.8" fill="#f59e0b"/>
+<circle cx="487.99999999999994" cy="267.4009891263273" r="2.8" fill="#f59e0b"/>
+<circle cx="570" cy="338.3730840593004" r="2.8" fill="#f59e0b"/>
 <path d="M78.00,117.62 L160.00,134.04 L242.00,157.72 L324.00,185.87 L406.00,217.61 L488.00,273.01 L570.00,412.00" fill="none" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 4"/>
 <circle cx="78" cy="117.61902004953077" r="2.8" fill="#16a34a"/>
 <circle cx="159.99999999999994" cy="134.0400314312796" r="2.8" fill="#16a34a"/>
@@ -66,12 +82,16 @@
 <text x="618" y="64" font-size="11" fill="#374151">M-term / haar</text>
 <line x1="588" y1="80" x2="612" y2="80" stroke="#dc2626" stroke-width="2.5"/>
 <text x="618" y="84" font-size="11" fill="#374151">low-rank / haar</text>
-<line x1="588" y1="100" x2="612" y2="100" stroke="#16a34a" stroke-width="2.5"/>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#f59e0b" stroke-width="2.5"/>
 <text x="618" y="104" font-size="11" fill="#374151">low-rank / haar</text>
-<line x1="588" y1="120" x2="612" y2="120" stroke="#2563eb" stroke-width="2.5"/>
-<text x="618" y="124" font-size="11" fill="#374151">M-term / d4</text>
-<line x1="588" y1="140" x2="612" y2="140" stroke="#dc2626" stroke-width="2.5"/>
-<text x="618" y="144" font-size="11" fill="#374151">low-rank / d4</text>
-<line x1="588" y1="160" x2="612" y2="160" stroke="#16a34a" stroke-width="2.5"/>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">low-rank / haar</text>
+<line x1="588" y1="140" x2="612" y2="140" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="144" font-size="11" fill="#374151">M-term / d4</text>
+<line x1="588" y1="160" x2="612" y2="160" stroke="#dc2626" stroke-width="2.5"/>
 <text x="618" y="164" font-size="11" fill="#374151">low-rank / d4</text>
+<line x1="588" y1="180" x2="612" y2="180" stroke="#f59e0b" stroke-width="2.5"/>
+<text x="618" y="184" font-size="11" fill="#374151">low-rank / d4</text>
+<line x1="588" y1="200" x2="612" y2="200" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="204" font-size="11" fill="#374151">low-rank / d4</text>
 </svg>

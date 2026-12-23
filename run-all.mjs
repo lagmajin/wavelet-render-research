@@ -561,6 +561,7 @@ for (const field of ["scene", "smooth"]) {
     for (const [key, color] of [
       ["mTerm", "#2563eb"],
       ["lowRank", "#dc2626"],
+      ["blockLowRank", "#f59e0b"],
       ["hybrid", "#16a34a"],
     ]) {
       seriesN.push({
@@ -1116,12 +1117,12 @@ const mRefreshTable = table(
 
 const nRow = (field, bank, K) => Nres.rows.find((r) => r.field === field && r.bank === bank && r.budget === K);
 const nTable = table(
-  ["場", "基底", "予算 K", "M-term", "低ランク", "ハイブリッド", "hybrid/min(純粋)"],
+  ["場", "基底", "予算 K", "M-term", "低ランク", "ブロック低ランク", "ハイブリッド", "hybrid/min(純粋)"],
   [256, 1024, 2048].flatMap((K) =>
     ["scene", "smooth"].flatMap((field) =>
       ["haar", "d4"].map((bank) => {
         const r = nRow(field, bank, K);
-        return [field, bank, K, sci(r.mTerm), sci(r.lowRank), sci(r.hybrid), f2(r.hybrid / Math.min(r.mTerm, r.lowRank))];
+        return [field, bank, K, sci(r.mTerm), sci(r.lowRank), sci(r.blockLowRank), sci(r.hybrid), f2(r.hybrid / Math.min(r.mTerm, r.lowRank, r.blockLowRank))];
       }),
     ),
   ),
@@ -1541,6 +1542,7 @@ ${nTable}
 - smooth では K が大きいとき低ランクが勝つ (Haar, K=1024: ${sci(nRow("smooth", "haar", 1024).lowRank)} vs ${sci(nRow("smooth", "haar", 1024).mTerm)}、K=2048: ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。滑らかな部分帯域は特異値が急減衰し、r(2n+1) のコストで帯域全体を表現できるため。
 - 小予算では低ランクは不利 (1 ランクのコスト 2n+1 が大きい)。
 - ハイブリッド (各サブバンドをスパースか低ランクに割り当て、限界利得/コストで配分) は、scene では M 項近似と完全に一致し回帰しない (K=2048: ${sci(nRow("scene", "haar", 2048).hybrid)})。smooth では K≥1024 で両方の純粋手法を上回る (Haar K=2048: ${sci(nRow("smooth", "haar", 2048).hybrid)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)} / ${sci(nRow("smooth", "haar", 2048).lowRank)}; D4 K=2048: ${sci(nRow("smooth", "d4", 2048).hybrid)} vs ${sci(nRow("smooth", "d4", 2048).mTerm)} / ${sci(nRow("smooth", "d4", 2048).lowRank)})。
+- ブロック低ランク (8×8 ブロックごとの SVD、1 ランクのコスト 2b+1) は全帯域低ランクより中間予算で良い (smooth Haar K=1024: ${sci(nRow("smooth", "haar", 1024).blockLowRank)} で全手法中 best) が、高予算では全帯域低ランク/ハイブリッドに負ける (K=2048: ${sci(nRow("smooth", "haar", 2048).blockLowRank)} vs ${sci(nRow("smooth", "haar", 2048).lowRank)} / ${sci(nRow("smooth", "haar", 2048).hybrid)})。scene では M 項に負け続ける。
 - 小予算ではハイブリッドは M 項と一致する (低ランクに回す余裕がない)。低ランクは「滑らかで相関の強い部分帯域 × 高予算」で有効で、スパース性と相補的である。
 
 ## O. Wavelet × Monte Carlo: 係数ごとの重点サンプリング

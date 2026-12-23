@@ -166,6 +166,80 @@ function hybridAllocate(subs, K) {
   return { ...state, modes };
 }
 
+// Block low-rank (H-matrix style): each subband is split into b x b blocks and
+// every block gets its own SVD. One rank then costs 2*min(h,w)+1 coefficients
+// instead of 2n+1, which is the main handicap of full-subband low rank.
+function blockAnalyze(A, b) {
+  const n = A.length;
+  const blocks = [];
+  for (let r0 = 0; r0 < n; r0 += b) {
+    for (let c0 = 0; c0 < n; c0 += b) {
+      const h = Math.min(b, n - r0);
+      const w = Math.min(b, n - c0);
+      const M = Array.from({ length: h }, (_, i) => Float64Array.from({ length: w }, (_, j) => A[r0 + i][c0 + j]));
+      let sigma;
+      let modes;
+      let side;
+      if (w <= h) {
+        const G = Array.from({ length: w }, () => new Float64Array(w));
+        for (let i = 0; i < w; i++) {
+          for (let j = i; j < w; j++) {
+            let s = 0;
+            for (let k = 0; k < h; k++) s += M[k][i] * M[k][j];
+            G[i][j] = s;
+            G[j][i] = s;
+          }
+        }
+        const { values, vectors } = eigenSym(G);
+        const order = [...values.keys()].sort((a, bb) => values[bb] - values[a]);
+        sigma = order.map((i) => Math.sqrt(Math.max(0, values[i])));
+        modes = order.map((i) => vectors.map((row) => row[i]));
+        side = "right";
+      } else {
+        const G = Array.from({ length: h }, () => new Float64Array(h));
+        for (let i = 0; i < h; i++) {
+          for (let j = i; j < h; j++) {
+            let s = 0;
+            for (let k = 0; k < w; k++) s += M[i][k] * M[j][k];
+            G[i][j] = s;
+            G[j][i] = s;
+          }
+        }
+        const { values, vectors } = eigenSym(G);
+        const order = [...values.keys()].sort((a, bb) => values[bb] - values[a]);
+        sigma = order.map((i) => Math.sqrt(Math.max(0, values[i])));
+        modes = order.map((i) => vectors.map((row) => row[i]));
+        side = "left";
+      }
+      blocks.push({ r0, c0, h, w, M, sigma, modes, side });
+    }
+  }
+  return blocks;
+}
+
+function blockReconstructInto(bl, r, out) {
+  for (let m = 0; m < r; m++) {
+    const v = bl.modes[m];
+    if (bl.side === "right") {
+      const wv = new Float64Array(bl.h);
+      for (let i = 0; i < bl.h; i++) {
+        let s = 0;
+        for (let j = 0; j < bl.w; j++) s += bl.M[i][j] * v[j];
+        wv[i] = s;
+      }
+      for (let i = 0; i < bl.h; i++) for (let j = 0; j < bl.w; j++) out[bl.r0 + i][bl.c0 + j] += wv[i] * v[j];
+    } else {
+      const wv = new Float64Array(bl.w);
+      for (let j = 0; j < bl.w; j++) {
+        let s = 0;
+        for (let i = 0; i < bl.h; i++) s += bl.M[i][j] * v[i];
+        wv[j] = s;
+      }
+      for (let i = 0; i < bl.h; i++) for (let j = 0; j < bl.w; j++) out[bl.r0 + i][bl.c0 + j] += v[i] * wv[j];
+    }
+  }
+}
+
 function hybridReconstruct(state, subs, N, levels, h) {
   const coefs = new Float64Array(N * N);
   for (let s = 0; s < subs.length; s++) {
@@ -200,6 +274,8 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
       const ranked = rankDetails(coefs, N, levels);
       const mask = approxMask(N, levels);
       const subs = gatherSubbands(coefs, N, levels).map((s) => (s.kind === "a" ? s : { ...analyzeSubband(s), sortedAbs: sortedAbsOf(s.m) }));
+      const blockSize = 8;
+      const blockData = subs.map((s) => (s.kind === "a" ? null : blockAnalyze(s.m, blockSize)));
 
       for (const K of budgets) {
         // ---- M-term ----
@@ -241,6 +317,48 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
         const hybridState = hybridAllocate(subs, K);
         const hybrid = relError(hybridReconstruct(hybridState, subs, N, levels, bank.h), img) / Math.sqrt(energy);
 
+        // ---- block low-rank (H-matrix style) ----
+        const chosen = blockData.map((bl) => (bl ? bl.map(() => 0) : null));
+        let blockCost = 0;
+        for (;;) {
+          let bestS = -1;
+          let bestB = -1;
+          let bestStep = 0;
+          let bestScore = 0;
+          for (let s = 0; s < subs.length; s++) {
+            if (!blockData[s]) continue;
+            for (let bi = 0; bi < blockData[s].length; bi++) {
+              const bl = blockData[s][bi];
+              const rr = chosen[s][bi];
+              if (rr >= bl.sigma.length) continue;
+              const step = 2 * Math.min(bl.h, bl.w) + 1;
+              if (blockCost + step > K) continue;
+              const score = bl.sigma[rr] ** 2 / step;
+              if (score > bestScore) {
+                bestScore = score;
+                bestS = s;
+                bestB = bi;
+                bestStep = step;
+              }
+            }
+          }
+          if (bestS < 0) break;
+          chosen[bestS][bestB]++;
+          blockCost += bestStep;
+        }
+        const blockMats = subs.map((s) => (s.kind === "a" ? s.m : Array.from({ length: s.size }, () => new Float64Array(s.size))));
+        for (let s = 0; s < subs.length; s++) {
+          if (!blockData[s]) continue;
+          for (let bi = 0; bi < blockData[s].length; bi++) blockReconstructInto(blockData[s][bi], chosen[s][bi], blockMats[s]);
+        }
+        const coefsB = new Float64Array(N * N);
+        for (let i = 0; i < coefsB.length; i++) if (mask[i]) coefsB[i] = coefs[i];
+        for (let s = 0; s < subs.length; s++) {
+          const sub = subs[s];
+          for (let i = 0; i < sub.size; i++) for (let j = 0; j < sub.size; j++) coefsB[(sub.r0 + i) * N + sub.c0 + j] = blockMats[s][i][j];
+        }
+        const blockLowRank = relError(idwt2(coefsB, N, levels, bank.h), img) / Math.sqrt(energy);
+
         rows.push({
           field: fname,
           bank: bankName,
@@ -248,6 +366,8 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
           mTerm,
           lowRank,
           hybrid,
+          blockLowRank,
+          blockCost,
           lowRankCost: cost,
           hybridCost: hybridState.cost,
           hybridModes: hybridState.modes,

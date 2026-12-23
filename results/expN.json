@@ -18,6 +18,8 @@
       "mTerm": 0.21736228643673705,
       "lowRank": 0.24576410894492498,
       "hybrid": 0.21736228643673705,
+      "blockLowRank": 0.24573678175905905,
+      "blockCost": 17,
       "lowRankCost": 17,
       "hybridCost": 32,
       "hybridModes": [
@@ -58,6 +60,8 @@
       "mTerm": 0.19278531764084586,
       "lowRank": 0.23217780977915753,
       "hybrid": 0.19278531764084586,
+      "blockLowRank": 0.22981827148041759,
+      "blockCost": 51,
       "lowRankCost": 50,
       "hybridCost": 64,
       "hybridModes": [
@@ -98,6 +102,8 @@
       "mTerm": 0.16651980174995504,
       "lowRank": 0.22539856499576608,
       "hybrid": 0.16651980174995504,
+      "blockLowRank": 0.20334281906073792,
+      "blockCost": 119,
       "lowRankCost": 67,
       "hybridCost": 128,
       "hybridModes": [
@@ -138,6 +144,8 @@
       "mTerm": 0.12093599048496155,
       "lowRank": 0.179858147142041,
       "hybrid": 0.12093599048496155,
+      "blockLowRank": 0.1702925655171936,
+      "blockCost": 255,
       "lowRankCost": 230,
       "hybridCost": 256,
       "hybridModes": [
@@ -178,6 +186,8 @@
       "mTerm": 0.06384717787791885,
       "lowRank": 0.13144603503020388,
       "hybrid": 0.06384717787791885,
+      "blockLowRank": 0.133527668587614,
+      "blockCost": 510,
       "lowRankCost": 508,
       "hybridCost": 512,
       "hybridModes": [
@@ -218,6 +228,8 @@
       "mTerm": 0.030493273941697867,
       "lowRank": 0.08602927312004308,
       "hybrid": 0.030493273941697867,
+      "blockLowRank": 0.08637083623291131,
+      "blockCost": 1020,
       "lowRankCost": 984,
       "hybridCost": 1024,
       "hybridModes": [
@@ -258,6 +270,8 @@
       "mTerm": 0.01167556630011124,
       "lowRank": 0.05830763586547008,
       "hybrid": 0.01167556630011124,
+      "blockLowRank": 0.051443650403950436,
+      "blockCost": 2040,
       "lowRankCost": 2026,
       "hybridCost": 2048,
       "hybridModes": [
@@ -298,6 +312,8 @@
       "mTerm": 0.20244398691173127,
       "lowRank": 0.2480583109717731,
       "hybrid": 0.20244398691173127,
+      "blockLowRank": 0.236688415322669,
+      "blockCost": 17,
       "lowRankCost": 0,
       "hybridCost": 32,
       "hybridModes": [
@@ -338,6 +354,8 @@
       "mTerm": 0.18374235103507888,
       "lowRank": 0.21698937898979503,
       "hybrid": 0.18374235103507888,
+      "blockLowRank": 0.22246471017490702,
+      "blockCost": 51,
       "lowRankCost": 50,
       "hybridCost": 64,
       "hybridModes": [
@@ -378,6 +396,8 @@
       "mTerm": 0.1588939925075995,
       "lowRank": 0.1971588205911083,
       "hybrid": 0.1588939925075995,
+      "blockLowRank": 0.19695909866978192,
+      "blockCost": 119,
       "lowRankCost": 116,
       "hybridCost": 128,
       "hybridModes": [
@@ -418,6 +438,8 @@
       "mTerm": 0.13063481946230357,
       "lowRank": 0.1758090174546037,
       "hybrid": 0.13063481946230357,
+      "blockLowRank": 0.1612648374156949,
+      "blockCost": 255,
       "lowRankCost": 198,
       "hybridCost": 256,
       "hybridModes": [
@@ -458,6 +480,8 @@
       "mTerm": 0.09244976073865348,
       "lowRank": 0.12771742747783688,
       "hybrid": 0.09244976073865348,
+      "blockLowRank": 0.12491814949077905,
+      "blockCost": 510,
       "lowRankCost": 476,
       "hybridCost": 512,
       "hybridModes": [
@@ -498,6 +522,8 @@
       "mTerm": 0.04884475148681755,
       "lowRank": 0.08016362739584962,
       "hybrid": 0.04884475148681755,
+      "blockLowRank": 0.08352776380757432,
+      "blockCost": 1020,
       "lowRankCost": 1017,
       "hybridCost": 1024,
       "hybridModes": [
@@ -538,6 +564,8 @@
       "mTerm": 0.015089585111070931,
       "lowRank": 0.05422345742568281,
       "hybrid": 0.015089585111070931,
+      "blockLowRank": 0.0491637770571157,
+      "blockCost": 2040,
       "lowRankCost": 2043,
       "hybridCost": 2048,
       "hybridModes": [
@@ -578,6 +606,8 @@
       "mTerm": 0.14638649260761707,
       "lowRank": 0.22099434218917816,
       "hybrid": 0.14638649260761707,
+      "blockLowRank": 0.22099434218917816,
+      "blockCost": 17,
       "lowRankCost": 17,
       "hybridCost": 32,
       "hybridModes": [
@@ -618,6 +648,8 @@
       "mTerm": 0.11798325872910137,
       "lowRank": 0.17670242421317275,
       "hybrid": 0.11798325872910137,
+      "blockLowRank": 0.17670242421317275,
+      "blockCost": 51,
       "lowRankCost": 51,
       "hybridCost": 64,
       "hybridModes": [
@@ -658,6 +690,8 @@
       "mTerm": 0.09094675087706706,
       "lowRank": 0.13914058644767685,
       "hybrid": 0.09094675087706706,
+      "blockLowRank": 0.12707432281288888,
+      "blockCost": 119,
       "lowRankCost": 118,
       "hybridCost": 128,
       "hybridModes": [
@@ -698,6 +732,8 @@
       "mTerm": 0.0691167193579331,
       "lowRank": 0.09154744942843153,
       "hybrid": 0.0691167193579331,
+      "blockLowRank": 0.0799689197032196,
+      "blockCost": 255,
       "lowRankCost": 251,
       "hybridCost": 256,
       "hybridModes": [
@@ -738,6 +774,8 @@
       "mTerm": 0.04860578837614935,
       "lowRank": 0.05814661286698481,
       "hybrid": 0.04819409836469265,
+      "blockLowRank": 0.04718397680700963,
+      "blockCost": 510,
       "lowRankCost": 498,
       "hybridCost": 512,
       "hybridModes": [
@@ -778,6 +816,8 @@
       "mTerm": 0.032573554973206284,
       "lowRank": 0.03036862725211286,
       "hybrid": 0.028123159023428854,
+      "blockLowRank": 0.024801388545289637,
+      "blockCost": 1020,
       "lowRankCost": 988,
       "hybridCost": 1024,
       "hybridModes": [
@@ -818,6 +858,8 @@
       "mTerm": 0.01939959304619828,
       "lowRank": 0.005233934495201292,
       "hybrid": 0.004506842071356976,
+      "blockLowRank": 0.010171077555372533,
+      "blockCost": 2040,
       "lowRankCost": 2023,
       "hybridCost": 2048,
       "hybridModes": [
@@ -858,6 +900,8 @@
       "mTerm": 0.05680985926843857,
       "lowRank": 0.10771963626252488,
       "hybrid": 0.05680985926843857,
+      "blockLowRank": 0.10771963626252488,
+      "blockCost": 17,
       "lowRankCost": 17,
       "hybridCost": 32,
       "hybridModes": [
@@ -898,6 +942,8 @@
       "mTerm": 0.041606061183725784,
       "lowRank": 0.07277361869371152,
       "hybrid": 0.041606061183725784,
+      "blockLowRank": 0.07277361869371152,
+      "blockCost": 51,
       "lowRankCost": 51,
       "hybridCost": 64,
       "hybridModes": [
@@ -938,6 +984,8 @@
       "mTerm": 0.026552559905053088,
       "lowRank": 0.05533850896250024,
       "hybrid": 0.026552559905053088,
+      "blockLowRank": 0.04729763278209121,
+      "blockCost": 119,
       "lowRankCost": 118,
       "hybridCost": 128,
       "hybridModes": [
@@ -978,6 +1026,8 @@
       "mTerm": 0.015567981638535452,
       "lowRank": 0.023806187114269312,
       "hybrid": 0.015567981638535452,
+      "blockLowRank": 0.019645789991376526,
+      "blockCost": 255,
       "lowRankCost": 251,
       "hybridCost": 256,
       "hybridModes": [
@@ -1018,6 +1068,8 @@
       "mTerm": 0.008525648413789045,
       "lowRank": 0.013995736719742103,
       "hybrid": 0.008525648413789045,
+      "blockLowRank": 0.009259197635709641,
+      "blockCost": 510,
       "lowRankCost": 481,
       "hybridCost": 512,
       "hybridModes": [
@@ -1058,6 +1110,8 @@
       "mTerm": 0.004128542084641399,
       "lowRank": 0.004388067501405787,
       "hybrid": 0.0029811984109919983,
+      "blockLowRank": 0.0033159166236299575,
+      "blockCost": 1020,
       "lowRankCost": 988,
       "hybridCost": 1024,
       "hybridModes": [
@@ -1098,6 +1152,8 @@
       "mTerm": 0.0018414947251885448,
       "lowRank": 0.00032250253930376095,
       "hybrid": 0.00021353929383801114,
+      "blockLowRank": 0.0008629292051983977,
+      "blockCost": 2040,
       "lowRankCost": 1926,
       "hybridCost": 2048,
       "hybridModes": [
