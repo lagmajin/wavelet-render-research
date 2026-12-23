@@ -1465,7 +1465,7 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
         const Az = applyLevel(level, z);
         for (let i = 0; i < n; i++) dg[i] += (Az[i] * z[i]) / probes;
       }
-    } else if (level === 0) {
+    } else if (level === 0 && diagMode !== "exact-all") {
       // Probe-based diagonal: exact constant-operator class values scaled by
       // the local average of the coefficient field over each support (exact
       // when the coefficient field is constant).
