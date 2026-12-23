@@ -15,6 +15,7 @@
 import { HAAR, dwt2, idwt2, rankDetails, composeKept, l2sq } from "../src/wavelets.mjs";
 import { mwt4, imwt4 } from "../src/wavelets_nd.mjs";
 import { sceneField } from "../src/fields.mjs";
+import { eigenSym } from "../src/linalg.mjs";
 import { logLogSlope } from "../src/metrics.mjs";
 
 const KEEPS = [16, 64, 256, 1024, 4096, 16384, 65536];
@@ -123,4 +124,46 @@ export function runExpFShear({ dims = [32, 32, 16, 16], keeps = KEEPS, shears = 
     rows.push({ shear, curve, slope: slopeOf(curve) });
   }
   return { dims, keeps, rows };
+}
+
+// Angular rank of the light field: at every spatial point the 16x16 angular
+// slice is a matrix; its effective rank (singular values above tol * max) is
+// 1 for a view-independent field and high when parallax mixes views.
+export function runExpFAngularRank({ dims = [32, 32, 16, 16], shears = [0, 0.5], tol = 0.01, disparity = 0.5 } = {}) {
+  const [D0, D1, D2, D3] = dims;
+  const rows = [];
+  for (const shear of shears) {
+    const ranks = [];
+    for (let i0 = 0; i0 < D0; i0++) {
+      for (let i1 = 0; i1 < D1; i1++) {
+        // angular slice A[u][v]
+        const A = Array.from({ length: D2 }, () => new Float64Array(D3));
+        for (let i2 = 0; i2 < D2; i2++) {
+          for (let i3 = 0; i3 < D3; i3++) {
+            const s = (i0 + 0.5) / D0;
+            const t = (i1 + 0.5) / D1;
+            const u = (i2 + 0.5) / D2;
+            const v = (i3 + 0.5) / D3;
+            A[i2][i3] = sceneField(frac(s + (disparity - shear) * u), frac(t + (disparity - shear) * v));
+          }
+        }
+        // singular values of the D2 x D3 matrix via the Gram of the smaller side
+        const G = Array.from({ length: D3 }, () => new Float64Array(D3));
+        for (let i = 0; i < D3; i++) {
+          for (let j = i; j < D3; j++) {
+            let s2 = 0;
+            for (let k = 0; k < D2; k++) s2 += A[k][i] * A[k][j];
+            G[i][j] = s2;
+            G[j][i] = s2;
+          }
+        }
+        const { values } = eigenSym(G);
+        const sig = values.map((v) => Math.sqrt(Math.max(0, v)));
+        const smax = Math.max(...sig);
+        ranks.push(smax > 0 ? sig.filter((v) => v > tol * smax).length : 0);
+      }
+    }
+    rows.push({ shear, meanRank: ranks.reduce((a, b) => a + b, 0) / ranks.length, maxRank: Math.max(...ranks), angularSize: D3 });
+  }
+  return { dims, tol, rows };
 }

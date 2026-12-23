@@ -267,5 +267,28 @@
         "slope": -0.22587187821348872
       }
     ]
+  },
+  "angularRank": {
+    "dims": [
+      32,
+      32,
+      16,
+      16
+    ],
+    "tol": 0.01,
+    "rows": [
+      {
+        "shear": 0,
+        "meanRank": 7.4951171875,
+        "maxRank": 13,
+        "angularSize": 16
+      },
+      {
+        "shear": 0.5,
+        "meanRank": 1,
+        "maxRank": 1,
+        "angularSize": 16
+      }
+    ]
   }
 }
