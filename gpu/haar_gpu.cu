@@ -516,15 +516,15 @@ int main() {
       if (variant == 0) multiPP = t;
       else multiPPV = t;
     }
-    // correctness of the vectorized ping-pong multilevel
-    double maxErrMultiPP = 0;
-    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
-    {
+    // Validate each timed ping-pong variant independently.
+    double maxErrMultiPP = 0, maxErrMultiPPV = 0;
+    for (int variant = 0; variant < 2; ++variant) {
+      CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
       float *src = dA;
       float *dst = dB;
       for (int Mm = N; Mm >= 4; Mm >>= 1) {
         int h2 = (Mm >> 1) * (Mm >> 1);
-        if (Mm >= 8) {
+        if (variant == 1 && Mm >= 8) {
           int need = h2 / 2;
           int bl = (need + threads - 1) / threads;
           haar_split_vec4<<<bl, threads>>>(src, dst, dC, N, Mm);
@@ -537,14 +537,17 @@ int main() {
         dst = tmp;
       }
       CK(cudaMemcpy2D(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice));
+      CK(cudaDeviceSynchronize());
+      CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
+      double error = 0;
+      for (size_t i = 0; i < count; ++i)
+        error = fmax(error, fabs((double)hMulti[i] - got[i]));
+      if (variant == 0) maxErrMultiPP = error;
+      else maxErrMultiPPV = error;
     }
-    CK(cudaDeviceSynchronize());
-    CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
-    for (size_t i = 0; i < count; i++) maxErrMultiPP = fmax(maxErrMultiPP, fabs((double)hMulti[i] - got[i]));
-
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
     printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e maxErrD4=%.2e\n",
-           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPP);
+           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPPV, maxErrD4);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));

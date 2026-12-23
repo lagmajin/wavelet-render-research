@@ -1,3 +1,5 @@
+# Legacy output: maxErrD4 and maxErrMultiPPV were invalid due to printf arguments.
+# Rebuild and rerun gpu/haar_gpu.cu to obtain valid error metrics.
 device: NVIDIA GeForce RTX 4070 Ti (sm_89, 60 SMs)
 N=512  naive_ms=0.01809 fused_ms=0.00556 d4_ms=0.00605 vec4_ms=0.00509 vec4io_ms=0.00586 shared_ms=0.00556 multi_ms=0.08106 multipp_ms=0.04898 multippv_ms=0.05277 vec4io_GBps= 358.1 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00 maxErrD4=4.14e-317
 N=1024 naive_ms=0.06758 fused_ms=0.00756 d4_ms=0.00927 vec4_ms=0.00801 vec4io_ms=0.00844 shared_ms=0.00833 multi_ms=0.16012 multipp_ms=0.08245 multippv_ms=0.08435 vec4io_GBps= 994.2 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00 maxErrD4=4.14e-317
