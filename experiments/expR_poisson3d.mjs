@@ -2175,3 +2175,144 @@ export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, sm
   }
   return { N, rows };
 }
+
+// x-only semicoarsening (the strong direction is x here), Galerkin coarse
+// space with the exact diagonal, point smoother. This mirrors the verified y,z
+// semicoarsening but coarsens along x.
+function restrictX(r, Nk, Nr, Nc) {
+  const Mc = Nc >> 1;
+  const rc = new Float64Array(Nk * Nr * Mc);
+  for (let k = 0; k < Nk; k++) {
+    for (let rr = 0; rr < Nr; rr++) {
+      for (let C = 0; C < Mc; C++) {
+        const c0 = 2 * C;
+        const base = (k * Nr + rr) * Nc;
+        rc[(k * Nr + rr) * Mc + C] = (r[base + ((c0 - 1 + Nc) % Nc)] + 2 * r[base + c0] + r[base + ((c0 + 1) % Nc)]) / 4;
+      }
+    }
+  }
+  return rc;
+}
+function prolongX(ec, Nk, Nr, Nc) {
+  const Mc = Nc >> 1;
+  const u = new Float64Array(Nk * Nr * Nc);
+  for (let k = 0; k < Nk; k++) {
+    for (let rr = 0; rr < Nr; rr++) {
+      for (let c = 0; c < Nc; c++) {
+        const cf = c / 2;
+        const c0 = Math.floor(cf);
+        const tc = cf - c0;
+        u[(k * Nr + rr) * Nc + c] = (1 - tc) * ec[(k * Nr + rr) * Mc + (c0 % Mc)] + tc * ec[(k * Nr + rr) * Mc + ((c0 + 1) % Mc)];
+      }
+    }
+  }
+  return u;
+}
+
+export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } = {}) {
+  const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
+  const base = faceFields3(N, aFn);
+  const ax0 = base.ax;
+  const ay0 = Float64Array.from(base.ay, (v) => v * 1e-2);
+  const az0 = Float64Array.from(base.az, (v) => v * 1e-2);
+  const uStar = exactSolution3(N);
+  const f = applyA3Var(uStar, N, new Float64Array(N * N * N), ax0, ay0, az0);
+
+  const levels = [];
+  {
+    let axL = ax0;
+    let ayL = ay0;
+    let azL = az0;
+    let nk = N;
+    let nr = N;
+    let nc = N;
+    for (;;) {
+      levels.push({ Nk: nk, Nr: nr, Nc: nc, ax: axL, ay: ayL, az: azL });
+      if (nc <= 4) break;
+      const M = nc >> 1;
+      const axc = new Float64Array(nk * nr * M);
+      const ayc = new Float64Array(nk * nr * M);
+      const azc = new Float64Array(nk * nr * M);
+      for (let k = 0; k < nk; k++) {
+        for (let r = 0; r < nr; r++) {
+          for (let C = 0; C < M; C++) {
+            const i = (k * nr + r) * nc + C;
+            const iF = (k * nr + r) * nc + C; // placeholder
+            axc[(k * nr + r) * M + C] = 0.25 * (axL[(k * nr + r) * nc + 2 * C] + axL[(k * nr + r) * nc + 2 * C + 1] + axL[(k * nr + r) * nc + ((2 * C - 1 + nc) % nc)] + axL[(k * nr + r) * nc + ((2 * C + 2) % nc)]);
+            ayc[(k * nr + r) * M + C] = 0.5 * (ayL[(k * nr + r) * nc + 2 * C] + ayL[(k * nr + r) * nc + 2 * C + 1]);
+            azc[(k * nr + r) * M + C] = 0.5 * (azL[(k * nr + r) * nc + 2 * C] + azL[(k * nr + r) * nc + 2 * C + 1]);
+          }
+        }
+      }
+      axL = axc;
+      ayL = ayc;
+      azL = azc;
+      nc = M;
+    }
+  }
+
+  const apply = (level, u) => {
+    if (level === 0) return applyA3Var(u, N, new Float64Array(u.length), ax0, ay0, az0);
+    const L = levels[level - 1];
+    const P = prolongX(u, L.Nk, L.Nr, L.Nc);
+    const AP = apply(level - 1, P);
+    return restrictX(AP, L.Nk, L.Nr, L.Nc);
+  };
+
+  const diags = levels.map((L, l) => {
+    const n = L.Nk * L.Nr * L.Nc;
+    const dg = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = new Float64Array(n);
+      e[i] = 1;
+      dg[i] = apply(l, e)[i];
+    }
+    let mx = 0;
+    for (const v of dg) mx = Math.max(mx, Math.abs(v));
+    for (let i = 0; i < n; i++) dg[i] = Math.max(Math.abs(dg[i]), 1e-8 * mx);
+    return dg;
+  });
+
+  const u = new Float64Array(N * N * N);
+  const vc = (uu, ff, level) => {
+    const L = levels[level];
+    const n = L.Nk * L.Nr * L.Nc;
+    const dg = diags[level];
+    if (L.Nc <= 4) {
+      for (let q = 0; q < 60; q++) {
+        const Au = apply(level, uu);
+        for (let i = 0; i < n; i++) uu[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+      }
+      return;
+    }
+    for (let q = 0; q < nu; q++) {
+      const Au = apply(level, uu);
+      for (let i = 0; i < n; i++) uu[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+    }
+    const Au = apply(level, uu);
+    const r = new Float64Array(uu.length);
+    for (let i = 0; i < r.length; i++) r[i] = ff[i] - Au[i];
+    const rc = restrictX(r, L.Nk, L.Nr, L.Nc);
+    const ec = new Float64Array(rc.length);
+    vc(ec, rc, level + 1);
+    const e = prolongX(ec, L.Nk, L.Nr, L.Nc);
+    for (let i = 0; i < uu.length; i++) uu[i] += e[i];
+    for (let q = 0; q < nu; q++) {
+      const Au2 = apply(level, uu);
+      for (let i = 0; i < n; i++) uu[i] += (2 / 3) * ((ff[i] - Au2[i]) / dg[i]);
+    }
+  };
+  for (let it = 1; it <= maxIter; it++) {
+    vc(u, f, 0);
+    const r = applyA3Var(u, N, new Float64Array(u.length), ax0, ay0, az0);
+    let rn = 0;
+    let fn = 0;
+    for (let i = 0; i < r.length; i++) {
+      rn += (f[i] - r[i]) ** 2;
+      fn += f[i] * f[i];
+    }
+    const res = Math.sqrt(rn / fn);
+    if (res < tol) return { N, iterations: it, converged: true, finalResidual: res };
+    if (it === maxIter) return { N, iterations: it, converged: false, finalResidual: res };
+  }
+}
