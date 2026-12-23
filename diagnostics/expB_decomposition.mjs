@@ -80,8 +80,9 @@ export function runBDecomposition() {
     const gt = groundTruth(field);
     for (const budget of budgets) {
       const methods = [
-        ["adaptive", adaptiveRender],
-        ["two-stage", twoStageRender],
+        ["adaptive", (f, n, s) => adaptiveRender(f, n, s)],
+        ["breadth-first", (f, n, s) => adaptiveRender(f, n, s, { priority: "area" })],
+        ["two-stage", (f, n, s) => twoStageRender(f, n, s)],
       ];
       for (const [method, render] of methods) {
         const stats = [];

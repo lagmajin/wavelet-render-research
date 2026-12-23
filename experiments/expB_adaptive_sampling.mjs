@@ -96,6 +96,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     splitSamples = SPLIT_SAMPLES,
     minSamplesToSplit = 8,
     criterion = "variance",
+    priority = "variance",
   } = opts;
   const rng = mulberry32(seed);
   let spent = 0;
@@ -153,7 +154,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     let bestSampleScore = 0;
     for (const b of leaves) {
       if (b.n < 2) continue;
-      const v = b.area * b.sampleVar;
+      const v = priority === "area" ? b.area : b.area * b.sampleVar;
       if (b.level < PIXEL_LEVEL && b.n >= minSamplesToSplit) {
         const score = v / (4 * splitSamples);
         if (score > bestSplitScore) {
