@@ -1110,7 +1110,7 @@ function vcycle3Var(u, f, level, levels, opts) {
   else smoothPointVar(u, f, N, opts.nu2, ax, ay, az, diag);
 }
 
-export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
+export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60, nu = 2 } = {}) {
   const uStar = exactSolution3(N);
   const cases = [
     { name: "smooth a (isotropic)", fn: (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z), sz: 1 },
@@ -1138,7 +1138,7 @@ export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
       const u = new Float64Array(N * N * N);
       let done = false;
       for (let it = 1; it <= maxIter && !done; it++) {
-        vcycle3Var(u, f, 0, levels, { smoother, nu1: 2, nu2: 2 });
+        vcycle3Var(u, f, 0, levels, { smoother, nu1: nu, nu2: nu });
         const r = applyA3Var(u, N, new Float64Array(u.length), ax, ay, az);
         let rn = 0;
         let fn2 = 0;
