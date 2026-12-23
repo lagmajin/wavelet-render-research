@@ -935,3 +935,20 @@ export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60 } = {}) 
   }
   return { N, tol, rows };
 }
+
+// Verify that the rediscretised semicoarsening cycle already uses the exact
+// diagonal: the operator at every level is the same 5-point stencil, whose
+// diagonal is 2(ax+ay+az) by construction. Checked numerically at N=8 by
+// applying the operator to all unit vectors.
+export function runExpRDiagCheck({ N = 8, ax = 1e-3, ay = 1, az = 1 } = {}) {
+  const n = N * N * N;
+  const expected = 2 * ax + 2 * ay + 2 * az;
+  let maxDev = 0;
+  for (let i = 0; i < n; i++) {
+    const e = new Float64Array(n);
+    e[i] = 1;
+    const Ae = applyADims(e, N, N, N, new Float64Array(n), ax, ay, az);
+    maxDev = Math.max(maxDev, Math.abs(Ae[i] - expected));
+  }
+  return { N, expected, maxDeviation: maxDev };
+}
