@@ -21,7 +21,7 @@ import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
 import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGalerkinExact, runExpRSemiGalerkinY, runExpRVarCoeff } from "./experiments/expR_poisson3d.mjs";
 import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiments/expS_spatiotemporal.mjs";
-import { runExpT } from "./experiments/expT_semicoarsening_2d.mjs";
+import { runExpT, runExpTExact } from "./experiments/expT_semicoarsening_2d.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -87,6 +87,9 @@ console.log("exp S: temporal low-rank coding ...");
 const SLR = runExpSLowRankCoding();
 console.log("exp T: 2D semicoarsening cross-check ...");
 const Tres = runExpT();
+console.log("exp T: exact rho at N=8 ...");
+const T8 = runExpT({ N: 8, cycles: 200 });
+const TE8 = T8.rows.map((r) => ({ mode: r.mode, smoother: r.smoother, power: r.rho, exact: runExpTExact({ N: 8, mode: r.mode, smoother: r.smoother }).rhoTrue }));
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -1245,6 +1248,11 @@ const oTable = table(
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
 const tRow = (mode, smoother) => Tres.rows.find((r) => r.mode === mode && r.smoother === smoother);
+const teRow = (mode, smoother) => TE8.find((r) => r.mode === mode && r.smoother === smoother);
+const tExactTable = table(
+  ["構成 (N=8)", "スムーザ", "冪乗 ρ", "厳密 ρ"],
+  TE8.map((r) => [r.mode === "both" ? "全粗" : "半粗 y", r.smoother, f4(r.power), f4(r.exact)]),
+);
 const tTable = table(
   ["構成", "スムーザ", "我々の ρ (80 サイクル)", "provable-skips の報告 ρ"],
   [
@@ -1892,7 +1900,11 @@ ${tTable}
 - ハーネスを彼らに合わせ (200 サイクル、べき乗正規化、最後の 20 反復の成長率平均)、厳密 y 線 GS を再測定しても ρ = ${f3(tRow("both", "line-y").rho)} で、彼らのハーネスでの 2.37 にはならない。残る差は彼らのスペクトル法によるスムーザ適用と Galerkin 作用素の実装細部による。この cross-repo の糸はここで一旦区切り、残差を記録して次のテーマに移る。
 - 最粗レベルを CG から厳密な密解法に置き換えると ρ は大きく変わる。V サイクルの ρ は最粗解の精度に非常に敏感で、これが cross-repo の残差の一因だった。
 - 記号線スムーザを Fourier 領域で厳密に実装し、平均除去・厳密最粗解・200 反復平均の下で測ると ρ = ${f3(tRow("both", "symbol-line-fft").rho)} / ${f3(tRow("y", "symbol-line-fft").rho)}。報告値 (0.219 / 95.03) にはならない。転送・最粗解・スムーザ評価領域・平均除去をすべて揃えても残る差は V サイクルの実装細部にあり、ここで打ち切る。
-- 注意: 我々の ρ は 80 サイクルのノルム比による推定で、厳密なスペクトル半径ではない (彼らの実験 21–24 も冪乗法の信頼性を議論している)。
+- 注意: 我々の ρ はノルム比による推定で、厳密なスペクトル半径ではない (彼らの実験 21–24 も冪乗法の信頼性を議論している)。N=8 で一般固有値解法 (一般固有値 + QR) と比較すると:
+
+${tExactTable}
+
+  点スムーザは一致する (0.751) が、線 y (Gauss-Seidel) は冪乗 ${f4(teRow("both", "line-y").power)} 対 厳密 ${f4(teRow("both", "line-y").exact)} と冪乗が過大評価する。V が非対称なためで、非対称スムーザの ρ は冪乗推定で判断すべきでない。
 - 結論: 「半粗格子化そのものが 2D で発散する」という未解決問題は、標準スムーザでは再現せず、記号スムーザでは発散が再現した。彼らの 0.219 は記号有理スムーザ固有の値で、線緩和一般の性質ではない。発散がスムーザ定義に由来するという説明を支持する。
 
 ## まとめ
