@@ -13,7 +13,7 @@ import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_mul
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft } from "./experiments/expK2_soft_visibility.mjs";
-import { runExpL, runExpLRD, runExpLAdaptive } from "./experiments/expL_transport.mjs";
+import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
@@ -106,6 +106,8 @@ console.log("exp L: rate-distortion allocation ...");
 const RD = runExpLRD();
 console.log("exp L: adaptive RD stopping ...");
 const ARD = [0.1, 0.03, 0.01].map((eps) => runExpLAdaptive({ eps }));
+console.log("exp L: error-feedback RD allocation ...");
+const ARDFB = [0.1, 0.03, 0.01].map((eps) => runExpLAdaptiveFB({ eps }));
 console.log("exp M: temporal coherence ...");
 const M = runExpM();
 console.log("exp N: low rank subbands ...");
@@ -125,7 +127,7 @@ writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS }, null, 2));
-writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD }, null, 2));
+writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
@@ -1051,6 +1053,10 @@ const ardTable = table(
   ["ε", "adaptive 平均レート", "adaptive 誤差", "固定 M 誤差", "gain"],
   ARD.map((r) => [r.eps, f2(r.adaptive.meanRate), sci(r.adaptive.error), sci(r.fixed.error), f2(r.gain)]),
 );
+const ardFBTable = table(
+  ["ε", "feedback 平均レート", "feedback 誤差", "固定 M 誤差", "gain"],
+  ARDFB.map((r) => [r.eps, f2(r.adaptive.meanRate), sci(r.adaptive.error), sci(r.fixed.error), f2(r.gain)]),
+);
 const rdTable = table(
   ["系列", "総レート B", "均等配分", "RD 配分", "gain"],
   RD.rows.map((r) => [r.sequence, r.totalRate, sci(r.uniform), sci(r.rateDistortion), f3(r.gain)]),
@@ -1450,6 +1456,17 @@ ${ardTable}
 - gain は ${f2(Math.min(...ARD.map((r) => r.gain)))}–${f2(Math.max(...ARD.map((r) => r.gain)))} で、適応規則は固定 M に勝てない。
 - 理由: この規則は序盤に係数を多く配り (367 → 25 → 3 → 2 …)、終盤を粗くする。最終誤差は終盤の精度に強く依存するため、均等配分の方が良い。
 - 自己強化的な崩壊: 現在フレームのエネルギーを目標にすると、剪定済みフレームから次の目標を作るため表現が急速に潰れる (誤差 0.385)。初期フレームのエネルギーを固定目標にすると崩壊は防げるが、利得は出ない。
+
+### 誤差フィードバック付き RD 配分
+
+総歪み予算 Dtot = ε·E0 を残りステップ数で割った許容量を各ステップの目標にし、実際に捨てたエネルギーを累積してフィードバックした。
+
+${ardFBTable}
+
+**読み取り**:
+- gain は ${f2(Math.min(...ARDFB.map((r) => r.gain)))}–${f2(Math.max(...ARDFB.map((r) => r.gain)))}。均質な列では配分の改善余地がなく、レートが大きいほど 1 に近づく。
+- 前の規則 (一定目標) より崩壊しないが、固定 M を超えない。誤差フィードバックは「崩壊」は防ぐが「利得」は生まない。
+- 一貫した結論: 均質な移流列では、どの時間方向配分規則も均等配分に勝てない (RD フレーム配分の gain 1.00 と同じ)。
 
 ## M. Wavelet × Temporal Coherence
 

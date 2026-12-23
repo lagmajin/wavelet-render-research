@@ -36,7 +36,7 @@
 | Wavelet Integral Skipping | 実験 G (消滅恒等式), 実験 J (重み付き積分・SNR 剪定), 実験 Q (時間重み・推定器比較) | 適応しきい値、時間方向の構造 |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算, キーフレーム再初期化, 適応間隔) | 動き補償との組合せ |
 | Wavelet × Multigrid | 実験 I (2D), 実験 R (3D 異方性, 線スムーザ, セミコアーセニング, Galerkin), 実験 T (cross-repo 再現) | 3D 変係数、スムーザ定義の切り分け |
-| Wavelet Transport | 実験 L (適応時間発展, 時間方向 RD 配分, RD 停止規則) | 誤差フィードバック付きの適応配分 |
+| Wavelet Transport | 実験 L (適応時間発展, RD 配分, RD 停止規則, 誤差フィードバック) | 異種内容での誤差フィードバック配分 |
 | Wavelet Visibility | 実験 K (ハードマスク・ソフトシャドウ上界) | 3D オクルーダ、可視性の時間変化 |
 | Wavelet × Temporal Coherence | 実験 M (支持集合の再利用・リフレッシュ), 実験 S (時空間 3D 変換) | 動き補償付き時空間変換 |
 | Wavelet GPU Kernel | 実験 P (融合 1 パス・float4・共有メモリ・マルチレベル) | 非分離カーネル、マルチレベル融合、帯域の追跡 |

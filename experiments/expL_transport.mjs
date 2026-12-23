@@ -258,3 +258,70 @@ export function runExpLAdaptive({
     keptPerStep: adaptive.keptPerStep,
   };
 }
+
+// Error-feedback RD allocation: the total distortion budget Dtot = eps * E0
+// is spread over the remaining steps. At step s the allowance is
+// (Dtot - accumulated) / (steps - s), where accumulated is the energy already
+// discarded. This feeds the realised error back into the target instead of
+// using a constant per-step target.
+export function runExpLAdaptiveFB({
+  N = 128,
+  levels = 6,
+  steps = 50,
+  dt = 0.02,
+  vx = 0.1,
+  vy = 0.05,
+  eps = 0.01,
+} = {}) {
+  const u0 = sampleField(sceneField, N);
+  let E0 = 0;
+  for (const v of u0) E0 += v * v;
+  const Dtot = eps * E0;
+  const exact = sampleField((x, y) => sceneField(frac(x - vx * steps * dt), frac(y - vy * steps * dt)), N);
+
+  const run = (rule) => {
+    let u = Float64Array.from(u0);
+    let totalKept = 0;
+    let accumulated = 0;
+    const keptPerStep = [];
+    for (let s = 0; s < steps; s++) {
+      u = semiLagrangianStep(u, N, vx, vy, dt);
+      const coefs = dwt2(u, N, levels, HAAR.h);
+      const ranked = rankDetails(coefs, N, levels);
+      let M;
+      if (rule === "feedback") {
+        const remaining = steps - s;
+        const allowance = Math.max(0, (Dtot - accumulated) / remaining);
+        let tail = 0;
+        for (const q of ranked) tail += q.v * q.v;
+        M = ranked.length;
+        for (let m = 0; m < ranked.length; m++) {
+          if (tail <= allowance) {
+            M = m;
+            break;
+          }
+          tail -= ranked[m].v * ranked[m].v;
+        }
+        accumulated += tail;
+      } else {
+        M = rule;
+      }
+      u = idwt2(composeKept(coefs, N, levels, ranked, M), N, levels, HAAR.h);
+      totalKept += M;
+      keptPerStep.push(M);
+    }
+    return { error: relError(u, exact), meanRate: totalKept / steps, keptPerStep };
+  };
+
+  const adaptive = run("feedback");
+  const fixed = run(Math.round(adaptive.meanRate));
+  return {
+    N,
+    steps,
+    eps,
+    adaptive: { error: adaptive.error, meanRate: adaptive.meanRate },
+    fixed: { error: fixed.error, meanRate: fixed.meanRate },
+    gain: fixed.error / adaptive.error,
+    keptPerStep: adaptive.keptPerStep,
+  };
+}
