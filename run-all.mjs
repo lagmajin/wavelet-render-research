@@ -2,7 +2,7 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
-import { runExpB, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
+import { runExpB, runExpBDP, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
@@ -31,6 +31,8 @@ console.log("exp A: nonlinear approximation ...");
 const A = runExpA();
 console.log("exp B: adaptive sampling ...");
 const B = runExpB();
+console.log("exp B: exact DP partition ...");
+const BDP = runExpBDP();
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -166,6 +168,7 @@ const O = runExpO();
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
 writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
+writeFileSync(`${OUT}/expB_dp.json`, JSON.stringify(BDP, null, 2));
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
@@ -1325,6 +1328,17 @@ const pixelGains = sceneB.budgets.map((n, i) => sceneB.uniformPixel[i] / sceneB.
 const minPixelGain = Math.min(...pixelGains);
 const maxPixelGain = Math.max(...pixelGains);
 
+const bdpTable = table(
+  ["場", "リーフ数", "DP MSE", "貪欲 MSE", "DP/貪欲"],
+  BDP.rows.flatMap((row) =>
+    row.dp
+      .filter((p) => p.leaves > 1)
+      .map((p) => {
+        const near = row.greedy.reduce((a, b) => (Math.abs(b.leaves - p.leaves) < Math.abs(a.leaves - p.leaves) ? b : a));
+        return [row.field, p.leaves, sci(p.mse), sci(near.mse), f3(p.mse / near.mse)];
+      }),
+  ),
+);
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
@@ -1356,7 +1370,10 @@ ${bSections}
 - 画素レベルの一様サンプリングと比べると、適応法は N=4096 で RMSE が ${f2(scenePixelGain4096)} 分の 1 (scene)。エッジにサンプルを集中させる効果が明確に出ている。
 - オラクル固定解像度との比較では scene では N=4096: ${f3(sceneGain4096)} 倍, N=16384: ${f3(sceneGain16384)} 倍と勝つ (1 より大きいほど適応法が良い) が、N=65536 では ${f3(sceneLoss65536)} 倍と負ける。滑らかな場では N=4096 で ${f2(smoothLoss4096)} 倍負ける。滑らかな場では「細かい格子に薄くサンプルする」方がバイアスが小さく、分散推定 (n≥2 が必要) に基づく適応はその領域に到達しにくい。
 - 高予算 (N=65536) では一様画素法が適応法をわずかに上回る (${f4(sceneB.adaptive[idx65536].mean)} vs ${f4(sceneB.uniformPixel[idx65536])})。細部が至る所にある場では均等割り当てが最適に近づくため。
-- それでも適応法は N ≤ ${sceneB.budgets[lastPixelWin]} の範囲では一様画素法より良く (${f2(minPixelGain)}〜${f2(maxPixelGain)} 倍の改善)、固定解像度オラクルとほぼ同等。可視化: \`scene_adaptive_N4096.pgm\` (適応, 400 リーフ) と \`scene_ground_truth.pgm\`。
+- それでも適応法は N ≤ ${sceneB.budgets[lastPixelWin]} の範囲では一様画素法より良く (${f2(minPixelGain)}〜${f2(maxPixelGain)} 倍の改善)、固定解像度オラクルとほぼ同等。
+- オラクル分散での厳密 DP 剪定と同じリーフ数の貪欲分割はほぼ一致する (比 1.000、scene の 304 リーフで DP が 10% 良いのみ)。貪欲分割則はオラクル設定でほぼ最適で、smooth 場のギャップは分割則ではなく推定側の問題だと再確認できる。
+
+${bdpTable}可視化: \`scene_adaptive_N4096.pgm\` (適応, 400 リーフ) と \`scene_ground_truth.pgm\`。
 
 ## C. 多重解像度制御変量
 

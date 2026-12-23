@@ -519,3 +519,136 @@ export function groundTruthImage(fieldName) {
   }
   return { img, N: GRID };
 }
+
+// Exact DP partition vs the greedy variance split, both using oracle block
+// variances from the ground truth (no sampling noise). For a Lagrange
+// multiplier lambda the DP minimises sum_leaf A_b D_b^2 + lambda * #leaves over
+// all pruned quadtrees (post-order pass), and the greedy oracle repeatedly
+// splits the leaf whose split reduces the bias most. Both are compared at
+// equal leaf counts.
+export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2] } = {}) {
+  const levels = Math.log2(N);
+  const out = [];
+  for (const fname of fields) {
+    const field = FIELDS[fname].fn;
+    const gt = new Float64Array(N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) gt[r * N + c] = field((c + 0.5) / N, (r + 0.5) / N);
+
+    // Per-level statistics.
+    const stats = [];
+    for (let l = 0; l <= levels; l++) {
+      const M = 1 << l;
+      const B = N >> l;
+      const n = new Float64Array(M * M);
+      const s = new Float64Array(M * M);
+      const q = new Float64Array(M * M);
+      for (let r = 0; r < M; r++) {
+        for (let c = 0; c < M; c++) {
+          let sum = 0;
+          let sq = 0;
+          for (let rr = 0; rr < B; rr++) {
+            for (let cc = 0; cc < B; cc++) {
+              const v = gt[(r * B + rr) * N + c * B + cc];
+              sum += v;
+              sq += v * v;
+            }
+          }
+          const i = r * M + c;
+          n[i] = B * B;
+          s[i] = sum;
+          q[i] = sq;
+        }
+      }
+      stats.push({ M, B, n, s, q });
+    }
+    const var2 = (l, i) => Math.max(0, stats[l].q[i] / stats[l].n[i] - (stats[l].s[i] / stats[l].n[i]) ** 2);
+    const area = (l) => (stats[l].B / N) ** 2;
+
+    // Greedy oracle.
+    const greedy = [{ leaves: 1, mse: var2(0, 0) }];
+    const gl = [{ l: 0, i: 0 }];
+    let gmse = var2(0, 0);
+    while (gl.length > 0) {
+      let best = -1;
+      let bestGain = -Infinity;
+      for (let j = 0; j < gl.length; j++) {
+        const { l, i } = gl[j];
+        if (l === levels) continue;
+        const M2 = stats[l].M * 2;
+        const r = Math.floor(i / stats[l].M);
+        const c = i % stats[l].M;
+        let child = 0;
+        for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) child += area(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
+        const gain = area(l) * var2(l, i) - child;
+        if (gain > bestGain) {
+          bestGain = gain;
+          best = j;
+        }
+      }
+      if (best < 0) break;
+      const { l, i } = gl[best];
+      const M2 = stats[l].M * 2;
+      const r = Math.floor(i / stats[l].M);
+      const c = i % stats[l].M;
+      gl.splice(best, 1);
+      let child = 0;
+      for (let dr = 0; dr < 2; dr++) {
+        for (let dc = 0; dc < 2; dc++) {
+          gl.push({ l: l + 1, i: (2 * r + dr) * M2 + 2 * c + dc });
+          child += area(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
+        }
+      }
+      gmse += child - area(l) * var2(l, i);
+      greedy.push({ leaves: gl.length, mse: gmse });
+    }
+
+    // Exact DP for each lambda.
+    const dpPoints = [];
+    for (const lambda of lambdas) {
+      const dp = [];
+      const keep = [];
+      for (let l = 0; l <= levels; l++) {
+        dp.push(new Float64Array((1 << l) ** 2));
+        keep.push(new Uint8Array((1 << l) ** 2));
+      }
+      for (let l = levels; l >= 0; l--) {
+        const M = stats[l].M;
+        for (let i = 0; i < M * M; i++) {
+          const leafCost = area(l) * var2(l, i) + lambda;
+          if (l === levels) {
+            dp[l][i] = leafCost;
+            keep[l][i] = 1;
+            continue;
+          }
+          const M2 = M * 2;
+          const r = Math.floor(i / M);
+          const c = i % M;
+          let child = 0;
+          for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) child += dp[l + 1][(2 * r + dr) * M2 + 2 * c + dc];
+          if (leafCost <= child) {
+            dp[l][i] = leafCost;
+            keep[l][i] = 1;
+          } else {
+            dp[l][i] = child;
+            keep[l][i] = 0;
+          }
+        }
+      }
+      let leaves = 0;
+      let mse = 0;
+      const walk = (l, r, c) => {
+        const i = r * (1 << l) + c;
+        if (keep[l][i]) {
+          leaves++;
+          mse += area(l) * var2(l, i);
+          return;
+        }
+        for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) walk(l + 1, 2 * r + dr, 2 * c + dc);
+      };
+      walk(0, 0, 0);
+      dpPoints.push({ lambda, leaves, mse });
+    }
+    out.push({ field: fname, greedy, dp: dpPoints });
+  }
+  return { N, levels, lambdas, rows: out };
+}
