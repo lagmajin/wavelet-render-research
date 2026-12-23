@@ -529,7 +529,7 @@ export function runExpRLine({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
 // Semicoarsening: coarsen only the strong directions (y, z), keeping x at full
 // resolution. Transfers act on (k, r) planes for each c.
 
-function applyADims(u, Nk, Nr, Nc, out, ax, ay, az) {
+export function applyADims(u, Nk, Nr, Nc, out, ax, ay, az) {
   const diag = 2 * ax + 2 * ay + 2 * az;
   for (let k = 0; k < Nk; k++) {
     const km = (k - 1 + Nk) % Nk;
@@ -561,7 +561,7 @@ function smoothPointDims(u, f, Nk, Nr, Nc, nu, ax, ay, az, omega = 2 / 3) {
   }
 }
 
-function restrictYZ(r, Nk, Nr, Nc, coarsenK = true) {
+export function restrictYZ(r, Nk, Nr, Nc, coarsenK = true) {
   const Mk = coarsenK ? Nk >> 1 : Nk;
   const Mr = Nr >> 1;
   const rc = new Float64Array(Mk * Mr * Nc);
@@ -585,7 +585,7 @@ function restrictYZ(r, Nk, Nr, Nc, coarsenK = true) {
   return rc;
 }
 
-function prolongYZ(ec, Nk, Nr, Nc, coarsenK = true) {
+export function prolongYZ(ec, Nk, Nr, Nc, coarsenK = true) {
   const Mk = coarsenK ? Nk >> 1 : Nk;
   const Mr = Nr >> 1;
   const u = new Float64Array(Nk * Nr * Nc);
