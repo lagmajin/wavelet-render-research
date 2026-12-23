@@ -988,10 +988,16 @@ const rTable = table(
   R.rows.map((r) => [r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
 );
 const rRow = (m) => R.rows.find((r) => r.method === m);
-const sRow = (v, K) => Sres.rows.find((r) => r.velocity === v && r.budget === K);
+const sRow = (v, K, shear = 0) => Sres.rows.find((r) => r.velocity === v && r.budget === K && r.shear === shear);
 const sTable = table(
   ["pan/frame", "予算 K", "per-frame 2D", "3D 時空間", "gain"],
-  Sres.rows.map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.spatioTemporal), f2(r.gain)]),
+  Sres.rows.filter((r) => r.shear === 0).map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.spatioTemporal), f2(r.gain)]),
+);
+const sShearTable = table(
+  ["pan/frame", "せん断", "K=256 gain", "K=1024 gain", "K=4096 gain"],
+  [0.005, 0.02].flatMap((v) =>
+    [0, 0.5, 1].map((s) => [v, s, ...[256, 1024, 4096].map((K) => f2(sRow(v, K, s).gain))]),
+  ),
 );
 const rlRow = (kase, smoother) => RLine.rows.find((r) => r.case === kase && r.smoother === smoother);
 const rLineTable = table(
@@ -1602,6 +1608,16 @@ ${sTable}
 - 遅い動きでは 3D が全予算で勝つ (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)})。時間方向のコヒーレンスを変換が利用できている。
 - 速い動きでは小予算では勝つ (${f2(sRow(0.02, 64).gain)}) が、K=4096 では負ける (gain ${f2(sRow(0.02, 4096).gain)})。時間方向の詳細係数が増え、フレーム独立のほうが効率的になる。
 - 含意: 時間的コヒーレンスの恩恵は「動きが小さく係数予算が小さい」領域に集中する。動きが大きい場合は動き補償付きの時空間変換が必要。
+
+### 動き補償 (せん断) を入れた場合
+
+${sShearTable}
+
+**読み取り**:
+- 既知の動きでせん断すると 3D 変換の利得は大幅に上がる: K=4096 で遅い動き ${f2(sRow(0.005, 4096, 0).gain)} → ${f2(sRow(0.005, 4096, 1).gain)}、速い動き ${f2(sRow(0.02, 4096, 0).gain)} → ${f2(sRow(0.02, 4096, 1).gain)}。
+- せん断 1 (完全補償) では列が静的になり、3D 変換は 1 フレーム分の係数でほぼ厳密に表現できる (誤差 ${sci(sRow(0.005, 4096, 1).spatioTemporal)})。
+- せん断 0.5 でも利得は ${f2(sRow(0.005, 4096, 0.5).gain)}–${f2(sRow(0.02, 256, 0.5).gain)} に改善する。
+- 含意: 時間方向のウェーブレットは動き補償と組み合わせて初めて本領を発揮する (実験 F のせん断整列と同じ構図)。
 
 ## T. 2D セミコアーセニングの cross-repo 検証
 

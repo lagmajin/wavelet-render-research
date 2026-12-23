@@ -7,9 +7,15 @@
     1024,
     4096
   ],
+  "shears": [
+    0,
+    0.5,
+    1
+  ],
   "rows": [
     {
       "velocity": 0.005,
+      "shear": 0,
       "budget": 64,
       "perFrame": 0.2991052924021158,
       "spatioTemporal": 0.23626782518162381,
@@ -17,6 +23,7 @@
     },
     {
       "velocity": 0.005,
+      "shear": 0,
       "budget": 256,
       "perFrame": 0.24710926697902588,
       "spatioTemporal": 0.19409338408620946,
@@ -24,6 +31,7 @@
     },
     {
       "velocity": 0.005,
+      "shear": 0,
       "budget": 1024,
       "perFrame": 0.18209535706047697,
       "spatioTemporal": 0.1415003218412616,
@@ -31,13 +39,79 @@
     },
     {
       "velocity": 0.005,
+      "shear": 0,
       "budget": 4096,
       "perFrame": 0.07696963803959293,
       "spatioTemporal": 0.06779948707111486,
       "gain": 1.1352539873769179
     },
     {
+      "velocity": 0.005,
+      "shear": 0.5,
+      "budget": 64,
+      "perFrame": 0.2975715487513309,
+      "spatioTemporal": 0.22558777400688504,
+      "gain": 1.3190943084630504
+    },
+    {
+      "velocity": 0.005,
+      "shear": 0.5,
+      "budget": 256,
+      "perFrame": 0.2466483322771468,
+      "spatioTemporal": 0.1741778213066888,
+      "gain": 1.4160719799270733
+    },
+    {
+      "velocity": 0.005,
+      "shear": 0.5,
+      "budget": 1024,
+      "perFrame": 0.18124225896999235,
+      "spatioTemporal": 0.11589391568118239,
+      "gain": 1.5638634513702994
+    },
+    {
+      "velocity": 0.005,
+      "shear": 0.5,
+      "budget": 4096,
+      "perFrame": 0.07819497192876744,
+      "spatioTemporal": 0.0481280445969018,
+      "gain": 1.6247277981827912
+    },
+    {
+      "velocity": 0.005,
+      "shear": 1,
+      "budget": 64,
+      "perFrame": 0.2953224466347542,
+      "spatioTemporal": 0.22100140106302454,
+      "gain": 1.3362921918786161
+    },
+    {
+      "velocity": 0.005,
+      "shear": 1,
+      "budget": 256,
+      "perFrame": 0.2482370949123598,
+      "spatioTemporal": 0.131775376644814,
+      "gain": 1.8837896823581501
+    },
+    {
+      "velocity": 0.005,
+      "shear": 1,
+      "budget": 1024,
+      "perFrame": 0.1789534949736786,
+      "spatioTemporal": 0.04064575798694623,
+      "gain": 4.40275944739796
+    },
+    {
+      "velocity": 0.005,
+      "shear": 1,
+      "budget": 4096,
+      "perFrame": 0.06954072017752382,
+      "spatioTemporal": 0.0019950130600254385,
+      "gain": 34.85727565945714
+    },
+    {
       "velocity": 0.02,
+      "shear": 0,
       "budget": 64,
       "perFrame": 0.2998821283822918,
       "spatioTemporal": 0.25741392407071256,
@@ -45,6 +119,7 @@
     },
     {
       "velocity": 0.02,
+      "shear": 0,
       "budget": 256,
       "perFrame": 0.2488582268525055,
       "spatioTemporal": 0.2256416455263979,
@@ -52,6 +127,7 @@
     },
     {
       "velocity": 0.02,
+      "shear": 0,
       "budget": 1024,
       "perFrame": 0.1852480980650693,
       "spatioTemporal": 0.17672413711636736,
@@ -59,10 +135,75 @@
     },
     {
       "velocity": 0.02,
+      "shear": 0,
       "budget": 4096,
       "perFrame": 0.07964219537938357,
       "spatioTemporal": 0.10097997422039463,
       "gain": 0.7886929660484946
+    },
+    {
+      "velocity": 0.02,
+      "shear": 0.5,
+      "budget": 64,
+      "perFrame": 0.3002021469828647,
+      "spatioTemporal": 0.24720555271759753,
+      "gain": 1.2143827016936362
+    },
+    {
+      "velocity": 0.02,
+      "shear": 0.5,
+      "budget": 256,
+      "perFrame": 0.24921804546610546,
+      "spatioTemporal": 0.2117147860559916,
+      "gain": 1.1771404827634264
+    },
+    {
+      "velocity": 0.02,
+      "shear": 0.5,
+      "budget": 1024,
+      "perFrame": 0.1863054088391837,
+      "spatioTemporal": 0.164674615617141,
+      "gain": 1.1313547515564455
+    },
+    {
+      "velocity": 0.02,
+      "shear": 0.5,
+      "budget": 4096,
+      "perFrame": 0.0799309324272347,
+      "spatioTemporal": 0.08976568994674232,
+      "gain": 0.8904396821843341
+    },
+    {
+      "velocity": 0.02,
+      "shear": 1,
+      "budget": 64,
+      "perFrame": 0.2953224466347542,
+      "spatioTemporal": 0.22100140106302454,
+      "gain": 1.3362921918786161
+    },
+    {
+      "velocity": 0.02,
+      "shear": 1,
+      "budget": 256,
+      "perFrame": 0.2482370949123598,
+      "spatioTemporal": 0.131775376644814,
+      "gain": 1.8837896823581501
+    },
+    {
+      "velocity": 0.02,
+      "shear": 1,
+      "budget": 1024,
+      "perFrame": 0.1789534949736786,
+      "spatioTemporal": 0.04064575798694623,
+      "gain": 4.40275944739796
+    },
+    {
+      "velocity": 0.02,
+      "shear": 1,
+      "budget": 4096,
+      "perFrame": 0.06954072017752382,
+      "spatioTemporal": 0.0019950130600254385,
+      "gain": 34.85727565945714
     }
   ]
 }

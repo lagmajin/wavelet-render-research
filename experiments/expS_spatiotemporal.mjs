@@ -18,12 +18,10 @@ import { sceneField } from "../src/fields.mjs";
 
 const frac = (v) => v - Math.floor(v);
 
-function sampleFrame(vx, vy, t, N) {
+function sampleFrame(fn, N) {
   const img = new Float64Array(N * N);
   for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      img[r * N + c] = sceneField(frac((c + 0.5) / N - vx * t), frac((r + 0.5) / N - vy * t));
-    }
+    for (let c = 0; c < N; c++) img[r * N + c] = fn((c + 0.5) / N, (r + 0.5) / N);
   }
   return img;
 }
@@ -44,12 +42,22 @@ export function runExpS({
   levels2 = 6,
   velocities = [0.005, 0.02],
   keeps = [64, 256, 1024, 4096],
+  shears = [0, 0.5, 1],
 } = {}) {
   const dims = [N, N, T];
   const rows = [];
   for (const v of velocities) {
+    for (const shear of shears) {
+    // Motion-compensated sampling: shear = 1 perfectly compensates the pan.
     const frames = [];
-    for (let t = 0; t < T; t++) frames.push(sampleFrame(v, 0.6 * v, t, N));
+    for (let t = 0; t < T; t++) {
+      frames.push(
+        sampleFrame(
+          (x, y) => sceneField(frac(x + (shear - 1) * v * t), frac(y + (shear - 1) * 0.6 * v * t)),
+          N,
+        ),
+      );
+    }
 
     // Per-frame 2D rankings (each frame gets K/T coefficients).
     const coefs2 = frames.map((img) => dwt2(img, N, levels2, HAAR.h));
@@ -86,8 +94,9 @@ export function runExpS({
       }
       const spatioTemporal = e3 / T;
 
-      rows.push({ velocity: v, budget: K, perFrame, spatioTemporal, gain: perFrame / spatioTemporal });
+      rows.push({ velocity: v, shear, budget: K, perFrame, spatioTemporal, gain: perFrame / spatioTemporal });
+    }
     }
   }
-  return { N, T, keeps, rows };
+  return { N, T, keeps, shears, rows };
 }
