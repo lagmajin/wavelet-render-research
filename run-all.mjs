@@ -1083,13 +1083,14 @@ const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
 const tRow = (mode, smoother) => Tres.rows.find((r) => r.mode === mode && r.smoother === smoother);
 const tTable = table(
-  ["構成", "我々の ρ (80 サイクル)", "provable-skips の報告 ρ"],
+  ["構成", "スムーザ", "我々の ρ (80 サイクル)", "provable-skips の報告 ρ"],
   [
-    ["全粗 + 点 Jacobi", tRow("both", "point").rho, 1.1320],
-    ["全粗 + y 線緩和", tRow("both", "line-y").rho, 0.2194],
-    ["半粗 y + 点", tRow("y", "point").rho, 13.1848],
-    ["半粗 y + y 線", tRow("y", "line-y").rho, 95.0288],
-  ].map(([name, ours, theirs]) => [name, f3(ours), f3(theirs)]),
+    ["全粗", "標準点 Jacobi", tRow("both", "point").rho, "—"],
+    ["全粗", "記号点 (彼ら)", tRow("both", "symbol-point").rho, 1.1320],
+    ["半粗 y", "標準点 Jacobi", tRow("y", "point").rho, "—"],
+    ["半粗 y", "記号点 (彼ら)", tRow("y", "symbol-point").rho, 13.1848],
+    ["全粗", "厳密 y 線 (我々)", tRow("both", "line-y").rho, "0.2194 (記号線)"],
+  ].map(([name, smoother, ours, theirs]) => [name, smoother, f3(ours), typeof theirs === "number" ? f3(theirs) : theirs]),
 );
 const gpu = (N, key) => gpuRows.find((r) => r.N === N)?.[key];
 const qRow = (M) => Q.rows.find((r) => r.M === M);
@@ -1543,10 +1544,11 @@ provable-skips の実験 20 (周期 64²、A = −(1/h²)(δxx + 4δyy)、Galerk
 ${tTable}
 
 **読み取り**:
-- 我々の標準スムーザ (真の残差と対角を使う重み付きヤコビ / 厳密 y 線 Gauss-Seidel) では 4 構成すべて収束する (ρ ${f3(tRow("both", "point").rho)}–${f3(tRow("y", "line-y").rho)})。半粗 y でも発散しない。
-- 一方、彼らの check.py のスムーザは記号ベースの近似 (点: 等方作用素の記号 sx+sy を異方問題に適用、線: y 部分の記号で Richardson) で、標準の重み付きヤコビとは別物。報告された ρ > 1 はこのスムーザ定義に由来すると考えられる。
-- 注意: 我々の ρ は 80 サイクルの残差比による推定で、厳密なスペクトル半径ではない (彼らの実験 21–24 も冪乗法の信頼性を議論している)。
-- 結論: 「半粗格子化そのものが 2D で発散する」という未解決問題は、標準スムーザでは再現しない。彼らの発散はスムーザの近似に起因する可能性が高く、その切り分けが次の検証になる。
+- 標準点 Jacobi では全構成収束する (ρ ${f3(tRow("both", "point").rho)} / ${f3(tRow("y", "point").rho)})。
+- 彼らの記号点スムーザを実装すると ρ = ${f3(tRow("both", "symbol-point").rho)} (全粗) / ${f3(tRow("y", "symbol-point").rho)} (半粗 y) で発散し、報告値 (1.132 / 13.18) を定性的に再現する。値の差は V サイクルの細部と ρ 推定法 (残差/誤差ノルム比) による。
+- 厳密 y 線スムーザでは ρ ≈ ${f3(tRow("both", "line-y").rho)} で、彼らの記号線スムーザ (0.219) は再現できていない。
+- 注意: 我々の ρ は 80 サイクルのノルム比による推定で、厳密なスペクトル半径ではない (彼らの実験 21–24 も冪乗法の信頼性を議論している)。
+- 結論: 「半粗格子化そのものが 2D で発散する」という未解決問題は、標準スムーザでは再現せず、記号スムーザでは発散が再現した。発散がスムーザ定義に由来するという説明を支持する。厳密な切り分けには彼らの記号線スムーザの再実装が必要。
 
 ## まとめ
 

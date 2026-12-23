@@ -166,6 +166,27 @@ function smooth(u, f, level, chain, nu, smoother, omega = 2 / 3) {
   const [Nx, Ny] = chain.dims[level];
   const diag = 2 + 2 * chain.ratio;
   const ratio = chain.ratio;
+  if (smoother === "symbol-point") {
+    // provable-skips check.py: S = 1 - omega(sx + sy), w = omega h^2/4,
+    // v <- S v - w b  (in our unscaled units: S v = (1+omega) v - (omega/4) sum_nb
+    // and w b = (omega/4) b). The b term has the opposite sign of Richardson.
+    for (let it = 0; it < nu; it++) {
+      const v = new Float64Array(u.length);
+      for (let y = 0; y < Ny; y++) {
+        for (let x = 0; x < Nx; x++) {
+          const i = y * Nx + x;
+          const nb =
+            u[y * Nx + ((x - 1 + Nx) % Nx)] +
+            u[y * Nx + ((x + 1) % Nx)] +
+            u[((y - 1 + Ny) % Ny) * Nx + x] +
+            u[((y + 1) % Ny) * Nx + x];
+          v[i] = (1 + omega) * u[i] - (omega / 4) * nb - (omega / 4) * f[i];
+        }
+      }
+      u.set(v);
+    }
+    return;
+  }
   if (smoother === "line-y") {
     const lower = new Float64Array(Ny);
     const diagRow = new Float64Array(Ny);
@@ -226,18 +247,24 @@ export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3 } = {}) 
   const rng = mulberry32(12345);
   const raw = Float64Array.from({ length: N * N }, () => rng());
   const m = mean(raw);
-  const f = Float64Array.from(raw, (v) => v - m);
+  const u0 = Float64Array.from(raw, (v) => v - m);
+  // Homogeneous error-propagation protocol (as in provable-skips): the
+  // V-cycle is applied to the error with zero right-hand side and rho is the
+  // growth factor of ||u||. This is the operator whose spectral radius the
+  // other repo reports; the smoother definitions differ, so the protocol must
+  // match for the numbers to be comparable.
+  const f = new Float64Array(N * N);
 
   const rows = [];
   for (const mode of ["both", "y"]) {
-    for (const smoother of ["point", "line-y"]) {
+    for (const smoother of ["point", "line-y", "symbol-point"]) {
       const chain = makeChain(N, N, ratio, mode);
-      const u = new Float64Array(N * N);
+      const u = Float64Array.from(u0);
       const history = [];
       const opts = { nu1: 1, nu2: 1, smoother, mode, omega };
       for (let cyc = 1; cyc <= cycles; cyc++) {
         vcycle(u, f, 0, chain, opts);
-        history.push(relResidual(u, f, chain));
+        history.push(norm(u));
       }
       const k = 10;
       const last = history[history.length - 1];
