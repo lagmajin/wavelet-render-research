@@ -15612,14 +15612,14 @@
           "iterations": 19,
           "converged": true,
           "finalResidual": 5.2093006466565835e-9,
-          "ms": 3.8527000000030966
+          "ms": 4.397499999991851
         },
         {
           "method": "wmg-pcg",
           "iterations": 11,
           "converged": true,
           "finalResidual": 5.784234514137571e-9,
-          "ms": 101.56900000000314
+          "ms": 97.31900000000314
         }
       ]
     },
@@ -15631,14 +15631,14 @@
           "iterations": 45,
           "converged": true,
           "finalResidual": 4.173437755460279e-9,
-          "ms": 20.989300000001094
+          "ms": 19.97369999998773
         },
         {
           "method": "wmg-pcg",
           "iterations": 14,
           "converged": true,
           "finalResidual": 6.457968155355474e-9,
-          "ms": 379.14070000000356
+          "ms": 393.59219999999914
         }
       ]
     },
@@ -15650,14 +15650,14 @@
           "iterations": 95,
           "converged": true,
           "finalResidual": 8.517083862984011e-9,
-          "ms": 128.41649999999208
+          "ms": 120.13370000000577
         },
         {
           "method": "wmg-pcg",
           "iterations": 18,
           "converged": true,
           "finalResidual": 4.33222679174811e-9,
-          "ms": 2031.1927999999898
+          "ms": 1780.3041000000085
         }
       ]
     },
@@ -15669,14 +15669,14 @@
           "iterations": 100,
           "converged": false,
           "finalResidual": 0.021519637557871004,
-          "ms": 615.4968999999983
+          "ms": 462.457699999999
         },
         {
           "method": "wmg-pcg",
           "iterations": 23,
           "converged": true,
           "finalResidual": 3.897629692929934e-9,
-          "ms": 13418.455600000001
+          "ms": 10124.982100000008
         }
       ]
     }

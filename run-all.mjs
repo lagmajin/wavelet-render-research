@@ -102,6 +102,8 @@ const Tres = runExpT();
 console.log("exp T: exact rho at N=8 ...");
 const T8 = runExpT({ N: 8, cycles: 200 });
 const TE8 = T8.rows.map((r) => ({ mode: r.mode, smoother: r.smoother, power: r.rho, exact: runExpTExact({ N: 8, mode: r.mode, smoother: r.smoother }).rhoTrue }));
+const T16 = runExpT({ N: 16, cycles: 200 });
+const TE16 = [{ mode: "both", smoother: "point", power: T16.rows.find((r) => r.mode === "both" && r.smoother === "point").rho, exact: runExpTExact({ N: 16, mode: "both", smoother: "point" }).rhoTrue }];
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -1299,8 +1301,11 @@ const uTable = table(
 const tRow = (mode, smoother) => Tres.rows.find((r) => r.mode === mode && r.smoother === smoother);
 const teRow = (mode, smoother) => TE8.find((r) => r.mode === mode && r.smoother === smoother);
 const tExactTable = table(
-  ["構成 (N=8)", "スムーザ", "冪乗 ρ", "厳密 ρ"],
-  TE8.map((r) => [r.mode === "both" ? "全粗" : "半粗 y", r.smoother, f4(r.power), f4(r.exact)]),
+  ["N", "構成", "スムーザ", "冪乗 ρ", "厳密 ρ"],
+  [
+    ...TE8.map((r) => [8, r.mode === "both" ? "全粗" : "半粗 y", r.smoother, f4(r.power), f4(r.exact)]),
+    ...TE16.map((r) => [16, r.mode === "both" ? "全粗" : "半粗 y", r.smoother, f4(r.power), f4(r.exact)]),
+  ],
 );
 const tTable = table(
   ["構成", "スムーザ", "我々の ρ (80 サイクル)", "provable-skips の報告 ρ"],
