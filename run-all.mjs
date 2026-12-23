@@ -10,7 +10,7 @@ import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
-import { runExpJ } from "./experiments/expJ_weighted_integral.mjs";
+import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -36,6 +36,7 @@ console.log("exp I: wavelet multigrid ...");
 const I = runExpI();
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
+const JSNR = runExpJSNR();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -47,7 +48,7 @@ writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
-writeFileSync(`${OUT}/expJ.json`, JSON.stringify(J, null, 2));
+writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -359,6 +360,26 @@ writeFileSync(
   }),
 );
 
+// Experiment J2: SNR pruning curve.
+writeFileSync(
+  `${OUT}/figJ2_snr_pruning.svg`,
+  lineChart({
+    title: "J: SNR level pruning -- error vs cost",
+    xLabel: "average kept level groups (cost)",
+    yLabel: "RMSE",
+    logY: true,
+    series: [...new Set(JSNR.rows.map((r) => r.filter))].map((f) => ({
+      name: f,
+      points: JSNR.rows
+        .filter((r) => r.filter === f)
+        .map((r) => [r.keptLevels, Math.sqrt(r.mse)])
+        .sort((a, b) => a[0] - b[0]),
+    })),
+    width: 720,
+    height: 450,
+  }),
+);
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -511,6 +532,14 @@ const jTable = table(
     ["importance sampling from w", f4(jEst.importance.mean), sci(jEst.importance.variance), String(Math.round(jEst.plain.variance / jEst.importance.variance))],
   ],
 );
+const jSnrRow = (filter, z) => JSNR.rows.find((r) => r.filter === filter && r.z === z);
+const jTruth = (filter) => JSNR.levelTruth.find((t) => t.filter === filter);
+const jSnrTable = table(
+  ["フィルタ", "z", "保持レベル", "バイアス", "分散", "RMSE"],
+  JSNR.rows.map((r) => [r.filter, r.z, f2(r.keptLevels), sci(r.bias), sci(r.variance), sci(Math.sqrt(r.mse))]),
+);
+const BOX = "box (dyadic pixel)";
+const GAUSS = "Gaussian (sigma=1/32)";
 
 const sceneB = B.find((b) => b.field === "scene");
 const smoothB = B.find((b) => b.field === "smooth");
@@ -688,6 +717,18 @@ ${jTable}
 - 詳細を捨てたブロック平均は plain MC より ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍低分散。係数ビューが「どの計算を省略できるか」を説明する。
 - さらに大きいのはサンプル分布の効果で、重みに沿った重点サンプリングは plain の ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍。ブロック平均が無駄にするサンプル (ピクセル外) を使わないため。
 - つまりウェーブレットの消滅性は正しさ (厳密な省略) を与えるが、分散の大半は「どこにサンプルを置くか」で決まる。
+
+### SNR ベースの適応しきい値
+
+レベル群の寄与 E_lev とその標準誤差をサンプルから推定し、|E_lev| ≥ z·SE のレベルだけ残した (N=${JSNR.samples}, ${JSNR.seeds} シード, サンプリングレベル ${JSNR.sampleLevel})。
+
+${jSnrTable}
+
+**読み取り**:
+- box: z≤3 では全レベルが残り (コスト 6.0)、誤差は z=0 と同等。z を上げると保持 ${f2(jSnrRow(BOX, 8).keptLevels)} まで減るが RMSE は ${sci(Math.sqrt(jSnrRow(BOX, 0).mse))} から ${sci(Math.sqrt(jSnrRow(BOX, 8).mse))} に悪化する。
+- Gaussian: z=3 で RMSE が ${sci(Math.sqrt(jSnrRow(GAUSS, 0).mse))} から ${sci(Math.sqrt(jSnrRow(GAUSS, 3).mse))} にわずかに改善するが、z=6–8 では悪化する。改善は偶然 (負の寄与レベルが落ちた) で、SNR 規則自体が系統的に良い選択をしているわけではない。
+- モデル分散は詳細レベルが支配する (varDetails/varApprox ≈ ${Math.round(jTruth(BOX).varDetails / jTruth(BOX).varApprox)} (box), ${Math.round(jTruth(GAUSS).varDetails / jTruth(GAUSS).varApprox)} (Gaussian)) が、剪定しても経験分散は減らない。最大のレベル群は決して落とされず、保持集合の揺らぎが新たな分散を生むため。
+- 結論: SNR ベースのレベル剪定は、この設定では「誤差 vs 計算量」を改善しない。分散削減は係数の剪定ではなくサンプル分布 (重点サンプリング) から得られた (上の節)。
 
 ## まとめ
 

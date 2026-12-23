@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="720" height="450" fill="#ffffff"/>
+<text x="304" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">J: SNR level pruning -- error vs cost</text>
+<line x1="144.99148211243613" y1="46" x2="144.99148211243613" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="144.99148211243613" y="412" text-anchor="middle" font-size="11" fill="#4b5563">3.5</text>
+<line x1="221.99318568994892" y1="46" x2="221.99318568994892" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="221.99318568994892" y="412" text-anchor="middle" font-size="11" fill="#4b5563">4</text>
+<line x1="298.99488926746164" y1="46" x2="298.99488926746164" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="298.99488926746164" y="412" text-anchor="middle" font-size="11" fill="#4b5563">4.5</text>
+<line x1="375.99659284497443" y1="46" x2="375.99659284497443" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="375.99659284497443" y="412" text-anchor="middle" font-size="11" fill="#4b5563">5</text>
+<line x1="452.9982964224872" y1="46" x2="452.9982964224872" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="452.9982964224872" y="412" text-anchor="middle" font-size="11" fill="#4b5563">5.5</text>
+<line x1="530" y1="46" x2="530" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="530" y="412" text-anchor="middle" font-size="11" fill="#4b5563">6</text>
+<line x1="78" y1="392" x2="530" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="396" text-anchor="end" font-size="11" fill="#4b5563">0.013</text>
+<line x1="78" y1="218.99999999999991" x2="530" y2="218.99999999999991" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="222.99999999999991" text-anchor="end" font-size="11" fill="#4b5563">0.027</text>
+<line x1="78" y1="46" x2="530" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.055</text>
+<rect x="78" y="46" width="452" height="346" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M283.59,46.00 L410.65,67.82 L511.52,214.62 L525.38,256.19 L528.46,260.67 L529.23,262.95 L530.00,262.92" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="283.5945485519592" cy="46" r="2.8" fill="#2563eb"/>
+<circle cx="410.6473594548552" cy="67.82184719361607" r="2.8" fill="#2563eb"/>
+<circle cx="511.5195911413969" cy="214.61639867487176" r="2.8" fill="#2563eb"/>
+<circle cx="525.3798977853492" cy="256.1872267520664" r="2.8" fill="#2563eb"/>
+<circle cx="528.4599659284497" cy="260.6722596403253" r="2.8" fill="#2563eb"/>
+<circle cx="529.2299829642249" cy="262.9517497906165" r="2.8" fill="#2563eb"/>
+<circle cx="530" cy="262.9217826430607" r="2.8" fill="#2563eb"/>
+<path d="M78.00,253.93 L155.77,355.89 L232.77,389.31 L274.35,392.00 L338.27,379.03 L432.98,372.48 L530.00,371.73" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="253.92809655193014" r="2.8" fill="#dc2626"/>
+<circle cx="155.77172061328787" cy="355.89180721764967" r="2.8" fill="#dc2626"/>
+<circle cx="232.77342419080074" cy="389.31188686981847" r="2.8" fill="#dc2626"/>
+<circle cx="274.35434412265755" cy="392" r="2.8" fill="#dc2626"/>
+<circle cx="338.2657580919932" cy="379.0267259813429" r="2.8" fill="#dc2626"/>
+<circle cx="432.9778534923339" cy="372.48236052175645" r="2.8" fill="#dc2626"/>
+<circle cx="530" cy="371.72744155892366" r="2.8" fill="#dc2626"/>
+<text x="304" y="436" text-anchor="middle" font-size="12" fill="#374151">average kept level groups (cost)</text>
+<text transform="translate(20 219) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">RMSE</text>
+<line x1="548" y1="60" x2="572" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="578" y="64" font-size="11" fill="#374151">box (dyadic pixel)</text>
+<line x1="548" y1="80" x2="572" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="578" y="84" font-size="11" fill="#374151">Gaussian (sigma=1/32)</text>
+</svg>
