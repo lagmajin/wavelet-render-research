@@ -90,6 +90,22 @@ iid ガウス雑音を加えた scene 画像に対し、universal threshold / SU
 - 予算を増やすと回復し、Haar は 20% で勝つ。有効性は「動き」と係数予算の比で決まる。
 - recursive (前フレームの再構成基準) は anchored よりやや悪いが同傾向で、8 フレーム程度では誤差蓄積は限定的。
 
+## 実験 I: Wavelet × Multigrid
+
+周期 2D ポアソン方程式 (N=128、5 点差分、零平均部分空間) を相対残差 1e-8 まで解いた反復数:
+
+| 手法 | 反復数 |
+| --- | --- |
+| Jacobi | 3000 回でも残差 3e-3 |
+| CG | 95 |
+| PCG (Haar 対角前処理) | 78 |
+| PCG (D4 対角前処理) | 37 |
+| MG V サイクル (双一次転送) | 12 |
+| MG V サイクル (Haar 転送) | 14 |
+| MGPCG | 7 |
+
+D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多いほど有効という理論と整合。ウェーブレット転送の MG は標準の双一次とほぼ同等。前処理の重みは理論形 `2^{2j}` の推測ではなく厳密な対角計算が必要だった (推測では 835 反復に悪化)。
+
 ## 構成
 
 ```
@@ -110,6 +126,7 @@ experiments/
   expF_lightfield_4d.mjs
   expG_integral_skipping.mjs
   expH_residual_rendering.mjs
+  expI_wavelet_multigrid.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定

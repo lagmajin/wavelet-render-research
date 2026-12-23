@@ -9,6 +9,7 @@ import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
+import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -30,6 +31,8 @@ console.log("exp G: integral skipping ...");
 const G = runExpG();
 console.log("exp H: residual rendering ...");
 const H = runExpH();
+console.log("exp I: wavelet multigrid ...");
+const I = runExpI();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -40,6 +43,7 @@ writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
+writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -311,6 +315,29 @@ for (const v of hVelocities) {
   );
 }
 
+// Experiment I: Poisson solver residual histories.
+const methodsI = ["jacobi", "cg", "pcg-haar", "pcg-d4", "mg-bilinear", "mg-haar", "mgpcg"];
+writeFileSync(
+  `${OUT}/figI_poisson.svg`,
+  lineChart({
+    title: "I: Poisson solver residual histories (N=128)",
+    xLabel: "iteration",
+    yLabel: "relative residual",
+    logX: true,
+    logY: true,
+    series: methodsI.map((m) => {
+      const h = I.rows.find((r) => r.method === m).history;
+      const step = Math.max(1, Math.ceil(h.length / 200));
+      const pts = [];
+      for (let i = 0; i < h.length; i += step) pts.push([i + 1, h[i]]);
+      if ((h.length - 1) % step !== 0) pts.push([h.length, h[h.length - 1]]);
+      return { name: m, points: pts };
+    }),
+    width: 760,
+    height: 480,
+  }),
+);
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -438,6 +465,12 @@ const hTable = table(
   ),
 );
 
+const iRow = (m) => I.rows.find((r) => r.method === m);
+const iTable = table(
+  ["手法", "反復数", "最終残差", "最終誤差"],
+  I.rows.map((r) => [r.method, r.iterations, sci(r.finalResidual), sci(r.finalError)]),
+);
+
 const sceneB = B.find((b) => b.field === "scene");
 const smoothB = B.find((b) => b.field === "smooth");
 const idx4096 = sceneB.budgets.indexOf(4096);
@@ -457,7 +490,7 @@ const maxPixelGain = Math.max(...pixelGains);
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは \`results/expA.json\` ... \`results/expF.json\`。
+詳細な生データは \`results/expA.json\` ... \`results/expI.json\`。
 
 ## A. 非線形ウェーブレット近似
 
@@ -583,6 +616,19 @@ ${hTable}
 - recursive は anchored よりやや悪いが同傾向。8 フレーム程度では誤差の蓄積は限定的。
 - 含意: 残差レンダリングは時間的コヒーレンスが高い場面 (小さなカメラ移動、静的なライティング) で有効。動きが大きい場面ではキーフレーム再初期化や動き補償と組み合わせる必要がある。
 
+## I. Wavelet × Multigrid (周期 2D ポアソン)
+
+−Δu = f を周期トーラス上で 5 点差分により N=128 で解いた (f = A u*、零平均部分空間)。相対残差 1e-8 で停止。
+
+${iTable}
+
+**読み取り**:
+- Jacobi は 3000 反復でも残差 3e-3 にしか届かない。
+- CG は 95 反復。対角ウェーブレット前処理で Haar ${iRow("pcg-haar").iterations}、D4 ${iRow("pcg-d4").iterations} と改善し、消滅モーメントが多いほど有効という理論と整合する。
+- 幾何マルチグリッド (V サイクル) は双一次転送 ${iRow("mg-bilinear").iterations}、Haar 転送 ${iRow("mg-haar").iterations} 反復。ウェーブレット転送は標準の双一次にほぼ匹敵する。
+- MGPCG は ${iRow("mgpcg").iterations} 反復で最速。
+- 落とし穴の記録: 前処理の重みを理論形 2^{2j} と推測して実装すると 835 反復に悪化した。この離散化では対角はスケールとともに減少し、厳密な対角を数値的に求める必要がある。演算子の正規化 (h² 因子) に依存する定数は要注意。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -593,6 +639,7 @@ ${hTable}
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。
+9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。
 
 ## 限界と今後
 
