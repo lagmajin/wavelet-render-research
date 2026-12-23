@@ -1328,5 +1328,23 @@
         "finalResidual": 5.054871965680655e-9
       }
     ]
+  },
+  "semicoarseningGalerkinY": {
+    "N": 32,
+    "tol": 1e-8,
+    "rows": [
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": null
+      },
+      {
+        "case": "isotropic",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": null
+      }
+    ]
   }
 }

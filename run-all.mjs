@@ -19,7 +19,7 @@ import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
-import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGalerkinExact } from "./experiments/expR_poisson3d.mjs";
+import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGalerkinExact, runExpRSemiGalerkinY } from "./experiments/expR_poisson3d.mjs";
 import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiments/expS_spatiotemporal.mjs";
 import { runExpT } from "./experiments/expT_semicoarsening_2d.mjs";
 
@@ -67,6 +67,8 @@ console.log("exp R: Galerkin semicoarsening ...");
 const RSemiG = runExpRSemiGalerkin();
 console.log("exp R: Galerkin semicoarsening with exact diagonal ...");
 const RSemiE = runExpRSemiGalerkinExact();
+console.log("exp R: y-only semicoarsening ...");
+const RSemiY = runExpRSemiGalerkinY();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
 console.log("exp S: temporal rank ...");
@@ -147,7 +149,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
-writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE }, null, 2));
+writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
 writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
 
@@ -1000,6 +1002,7 @@ const rSemiTable = table(
   ]),
 );
 const rExactRow = (kase, smoother) => RSemiE.rows.find((r) => r.case === kase && r.smoother === smoother);
+const rYRow = (kase) => RSemiY.rows.find((r) => r.case === kase);
 const rExactTable = table(
   ["係数場 (N=16)", "点スムーザ", "y/z 線スムーザ"],
   [...new Set(RSemiE.rows.map((r) => r.case))].map((kase) => [
@@ -1695,6 +1698,7 @@ ${rExactTable}
 - y,z 強異方性: 点スムーザは ${rExactRow("strong y,z (1e-3:1:1)", "point").iterations} で収束するが、y/z 線スムーザは ${rExactRow("strong y,z (1e-3:1:1)", "line-yz").iterations} でも未収束。等方では点 ${rExactRow("isotropic", "point").iterations} → 線 ${rExactRow("isotropic", "line-yz").iterations} と線が勝つ。
 - 行系の対角を Galerkin 作用素の厳密値にしても y,z の線スムーザは改善しない。原因は対角の近似ではなく、線スムーザ自体が Galerkin サイクルの強異方性と相性が悪いことである。
 - このケースの最良は依然「再離散化セミコアーセニング + 点スムーザ」(N=32 で 12 サイクル)。
+- y のみを粗くする (Galerkin, 点) と両ケースとも発散する (残差 NaN)。強い方向を 1 つだけ粗くしても不足で、強結合方向はすべて粗くする必要がある。
 - Galerkin サイクル内の線スムーザは等方を改善する (点 ${rGalRow("isotropic").iterations} → x 線 ${rGalRow("isotropic", "line-x").iterations} → y/z 線 ${rGalRow("isotropic", "line-yz").iterations}) が、y,z 強異方性は悪化する (点 ${rGalRow("strong y,z (1e-3:1:1)").iterations} → ${rGalRow("strong y,z (1e-3:1:1)", "line-yz").iterations} で未収束)。粗いレベルの作用素は Galerkin で、線スムーザの行系は再離散化近似なので、両者の食い違いが強異方性で効くため。再離散化サイクルの点スムーザ (12) が依然このケースの最良である。
 
 ## S. Wavelet × Temporal Coherence: 時空間 3D 変換

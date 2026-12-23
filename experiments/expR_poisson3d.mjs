@@ -560,8 +560,8 @@ function smoothPointDims(u, f, Nk, Nr, Nc, nu, ax, ay, az, omega = 2 / 3) {
   }
 }
 
-function restrictYZ(r, Nk, Nr, Nc) {
-  const Mk = Nk >> 1;
+function restrictYZ(r, Nk, Nr, Nc, coarsenK = true) {
+  const Mk = coarsenK ? Nk >> 1 : Nk;
   const Mr = Nr >> 1;
   const rc = new Float64Array(Mk * Mr * Nc);
   const wt = [1, 2, 1];
@@ -571,20 +571,21 @@ function restrictYZ(r, Nk, Nr, Nc) {
         let s = 0;
         for (let dk = 0; dk < 3; dk++) {
           for (let dr = 0; dr < 3; dr++) {
-            const kk = ((2 * K - 1 + dk) % Nk + Nk) % Nk;
+            const kk = coarsenK ? (((2 * K - 1 + dk) % Nk + Nk) % Nk) : K;
             const rr = ((2 * R - 1 + dr) % Nr + Nr) % Nr;
-            s += wt[dk] * wt[dr] * r[(kk * Nr + rr) * Nc + c];
+            const wk = coarsenK ? wt[dk] : 1;
+            s += wk * wt[dr] * r[(kk * Nr + rr) * Nc + c];
           }
         }
-        rc[(K * Mr + R) * Nc + c] = s / 16;
+        rc[(K * Mr + R) * Nc + c] = s / (coarsenK ? 16 : 4);
       }
     }
   }
   return rc;
 }
 
-function prolongYZ(ec, Nk, Nr, Nc) {
-  const Mk = Nk >> 1;
+function prolongYZ(ec, Nk, Nr, Nc, coarsenK = true) {
+  const Mk = coarsenK ? Nk >> 1 : Nk;
   const Mr = Nr >> 1;
   const u = new Float64Array(Nk * Nr * Nc);
   for (let k = 0; k < Nk; k++) {
@@ -597,9 +598,9 @@ function prolongYZ(ec, Nk, Nr, Nc) {
       const tr = rf - r0;
       for (let c = 0; c < Nc; c++) {
         let s = 0;
-        for (let dk = 0; dk < 2; dk++) {
+        for (let dk = 0; dk < (coarsenK ? 2 : 1); dk++) {
           for (let dr = 0; dr < 2; dr++) {
-            const wk = dk ? tk : 1 - tk;
+            const wk = coarsenK ? (dk ? tk : 1 - tk) : 1;
             const wr = dr ? tr : 1 - tr;
             s += wk * wr * ec[((k0 + dk) % Mk * Mr + ((r0 + dr) % Mr)) * Nc + c];
           }
@@ -666,7 +667,7 @@ export function runExpRSemi({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
 // rediscretization with a factor-4 residual scaling, so the un-coarsened x
 // direction is scaled correctly.
 
-function makeGalerkinChain(dims0, ax, ay, az) {
+function makeGalerkinChain(dims0, ax, ay, az, coarsenK = true) {
   const dims = [];
   let [nk, nr, nc] = dims0;
   for (;;) {
@@ -678,9 +679,9 @@ function makeGalerkinChain(dims0, ax, ay, az) {
   const apply = (level, u) => {
     if (level === 0) return applyADims(u, dims[0][0], dims[0][1], dims[0][2], new Float64Array(u.length), ax, ay, az);
     const [fk, fr, fc] = dims[level - 1];
-    const P = prolongYZ(u, fk, fr, fc);
+    const P = prolongYZ(u, fk, fr, fc, coarsenK);
     const AP = apply(level - 1, P);
-    return restrictYZ(AP, fk, fr, fc);
+    return restrictYZ(AP, fk, fr, fc, coarsenK);
   };
   return { dims, apply, ax, ay, az };
 }
@@ -834,6 +835,33 @@ export function runExpRSemiGalerkinExact({ N = 16, tol = 1e-8, maxIter = 60 } = 
         }
         if (it === maxIter) rows.push({ case: kase.name, smoother, iterations: it, converged: false, finalResidual: res });
       }
+    }
+  }
+  return { N, tol, rows };
+}
+
+// Semicoarsen only y (z stays at full resolution) with the Galerkin operator
+// and a point smoother, to check whether coarsening fewer directions helps the
+// strong y,z anisotropy case.
+export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
+  const uStar = exactSolution3(N);
+  const cases = [
+    { name: "strong y,z (1e-3:1:1)", ax: 1e-3, ay: 1, az: 1 },
+    { name: "isotropic", ax: 1, ay: 1, az: 1 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
+    const chain = makeGalerkinChain([N, N, N], kase.ax, kase.ay, kase.az, false);
+    const u = new Float64Array(N * N * N);
+    for (let it = 1; it <= maxIter; it++) {
+      vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point" });
+      const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
+      if (res < tol) {
+        rows.push({ case: kase.name, iterations: it, converged: true, finalResidual: res });
+        break;
+      }
+      if (it === maxIter) rows.push({ case: kase.name, iterations: it, converged: false, finalResidual: res });
     }
   }
   return { N, tol, rows };
