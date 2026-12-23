@@ -1,0 +1,336 @@
+﻿// Experiment R -- Wavelet x Multigrid in 3D.
+//
+// Same comparison as experiment I, on the periodic 3D Poisson equation with
+// the 7-point stencil at N=32 (32768 unknowns):
+//   jacobi, cg, pcg-haar, pcg-d4 (exact wavelet-basis diagonal),
+//   mg-bilinear (trilinear transfers), mg-haar (wavelet transfers), mgpcg.
+//
+// The wavelet diagonal is computed numerically per level and orientation
+// (7 detail octants per level + approximation cube). Multigrid rediscretizes
+// on the coarse grid and scales the coarse residual by 4 (A_2h ~ 4 A_h for
+// the unscaled stencil).
+
+import { HAAR, D4 } from "../src/wavelets.mjs";
+import { mwtND, imwtND } from "../src/wavelets_nd.mjs";
+
+const TAU = 2 * Math.PI;
+
+const dot = (a, b) => {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+};
+const norm = (a) => Math.sqrt(dot(a, a));
+
+function applyA3(u, N, out = new Float64Array(N * N * N)) {
+  const N2 = N * N;
+  for (let k = 0; k < N; k++) {
+    const km = ((k - 1 + N) % N) * N2;
+    const kp = ((k + 1) % N) * N2;
+    const k0 = k * N2;
+    for (let r = 0; r < N; r++) {
+      const rm = ((r - 1 + N) % N) * N;
+      const rp = ((r + 1) % N) * N;
+      const r0 = r * N;
+      for (let c = 0; c < N; c++) {
+        const cm = (c - 1 + N) % N;
+        const cp = (c + 1) % N;
+        const idx = k0 + r0 + c;
+        out[idx] =
+          6 * u[idx] -
+          u[km + r0 + c] -
+          u[kp + r0 + c] -
+          u[k0 + rm + c] -
+          u[k0 + rp + c] -
+          u[k0 + r0 + cm] -
+          u[k0 + r0 + cp];
+      }
+    }
+  }
+  return out;
+}
+
+function exactSolution3(N) {
+  const u = new Float64Array(N * N * N);
+  for (let k = 0; k < N; k++) {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const x = (c + 0.5) / N;
+        const y = (r + 0.5) / N;
+        const z = (k + 0.5) / N;
+        u[(k * N + r) * N + c] =
+          Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z) +
+          0.4 * Math.cos(2 * TAU * x + 0.5) * Math.sin(TAU * z) * Math.cos(TAU * y) +
+          0.25 * Math.sin(TAU * 2 * y + 0.3) * Math.cos(TAU * 3 * z);
+      }
+    }
+  }
+  return u;
+}
+
+function relResidual3(u, f, N) {
+  const r = applyA3(u, N);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
+  return norm(r) / norm(f);
+}
+
+function jacobi3(N, f, { tol, maxIter }) {
+  const u = new Float64Array(N * N * N);
+  const r = new Float64Array(N * N * N);
+  const history = [];
+  for (let it = 1; it <= maxIter; it++) {
+    applyA3(u, N, r);
+    for (let i = 0; i < u.length; i++) u[i] += (2 / 3) * ((f[i] - r[i]) / 6);
+    history.push(relResidual3(u, f, N));
+    if (history[history.length - 1] < tol) return { iterations: it, history, converged: true, u };
+  }
+  return { iterations: maxIter, history, converged: false, u };
+}
+
+function cg3(N, f, apply, precond, { tol, maxIter }) {
+  const n = N * N * N;
+  const u = new Float64Array(n);
+  const r = Float64Array.from(f);
+  const z = precond ? precond(r) : Float64Array.from(r);
+  const p = Float64Array.from(z);
+  const Ap = new Float64Array(n);
+  let rz = dot(r, z);
+  const nf = norm(f);
+  const history = [norm(r) / nf];
+  if (history[0] < tol) return { iterations: 0, history, converged: true, u };
+  for (let it = 1; it <= maxIter; it++) {
+    apply(p, Ap);
+    const alpha = rz / dot(p, Ap);
+    for (let i = 0; i < n; i++) {
+      u[i] += alpha * p[i];
+      r[i] -= alpha * Ap[i];
+    }
+    const rel = norm(r) / nf;
+    history.push(rel);
+    if (rel < tol) return { iterations: it, history, converged: true, u };
+    const zNew = precond ? precond(r) : Float64Array.from(r);
+    const rzNew = dot(r, zNew);
+    const beta = rzNew / rz;
+    rz = rzNew;
+    for (let i = 0; i < p.length; i++) p[i] = zNew[i] + beta * p[i];
+  }
+  return { iterations: maxIter, history, converged: false, u };
+}
+
+// ------------------------------------------------------------- MG transfers
+function restrict3(r, N) {
+  const M = N >> 1;
+  const rc = new Float64Array(M * M * M);
+  const g = (k, rr, cc) => r[(((k + N) % N) * N + ((rr + N) % N)) * N + ((cc + N) % N)];
+  const wt = [1, 2, 1];
+  for (let K = 0; K < M; K++) {
+    for (let R = 0; R < M; R++) {
+      for (let C = 0; C < M; C++) {
+        let s = 0;
+        for (let dk = 0; dk < 3; dk++) {
+          for (let dr = 0; dr < 3; dr++) {
+            for (let dc = 0; dc < 3; dc++) {
+              s += wt[dk] * wt[dr] * wt[dc] * g(2 * K - 1 + dk, 2 * R - 1 + dr, 2 * C - 1 + dc);
+            }
+          }
+        }
+        rc[(K * M + R) * M + C] = s / 64;
+      }
+    }
+  }
+  return rc;
+}
+
+function prolong3(ec, N) {
+  const M = N >> 1;
+  const u = new Float64Array(N * N * N);
+  const g = (k, rr, cc) => ec[(((k % M) + M) % M * M + (((rr % M) + M) % M)) * M + (((cc % M) + M) % M)];
+  for (let k = 0; k < N; k++) {
+    const kf = k / 2;
+    const k0 = Math.floor(kf);
+    const tk = kf - k0;
+    for (let r = 0; r < N; r++) {
+      const rf = r / 2;
+      const r0 = Math.floor(rf);
+      const tr = rf - r0;
+      for (let c = 0; c < N; c++) {
+        const cf = c / 2;
+        const c0 = Math.floor(cf);
+        const tc = cf - c0;
+        let s = 0;
+        for (let dk = 0; dk < 2; dk++) {
+          const wk = dk ? tk : 1 - tk;
+          for (let dr = 0; dr < 2; dr++) {
+            const wr = dr ? tr : 1 - tr;
+            for (let dc = 0; dc < 2; dc++) {
+              const wc = dc ? tc : 1 - tc;
+              s += wk * wr * wc * g(k0 + dk, r0 + dr, c0 + dc);
+            }
+          }
+        }
+        u[(k * N + r) * N + c] = s;
+      }
+    }
+  }
+  return u;
+}
+
+function restrictHaar3(r, N) {
+  const M = N >> 1;
+  const rc = new Float64Array(M * M * M);
+  for (let K = 0; K < M; K++) {
+    for (let R = 0; R < M; R++) {
+      for (let C = 0; C < M; C++) {
+        let s = 0;
+        for (let dk = 0; dk < 2; dk++) {
+          for (let dr = 0; dr < 2; dr++) {
+            for (let dc = 0; dc < 2; dc++) {
+              s += r[((2 * K + dk) * N + 2 * R + dr) * N + 2 * C + dc];
+            }
+          }
+        }
+        rc[(K * M + R) * M + C] = s / 8;
+      }
+    }
+  }
+  return rc;
+}
+
+function prolongHaar3(ec, N) {
+  const M = N >> 1;
+  const u = new Float64Array(N * N * N);
+  for (let k = 0; k < N; k++) {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        u[(k * N + r) * N + c] = ec[((k >> 1) * M + (r >> 1)) * M + (c >> 1)];
+      }
+    }
+  }
+  return u;
+}
+
+// --------------------------------------------------------------- V-cycle 3D
+function smooth3(u, f, N, nu, omega = 2 / 3) {
+  const r = new Float64Array(N * N * N);
+  for (let it = 0; it < nu; it++) {
+    applyA3(u, N, r);
+    for (let i = 0; i < u.length; i++) u[i] += (omega / 6) * (f[i] - r[i]);
+  }
+}
+
+function vcycle3(u, f, N, opts) {
+  if (N <= 4) {
+    smooth3(u, f, N, 60);
+    return;
+  }
+  smooth3(u, f, N, opts.nu1);
+  const r = applyA3(u, N);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
+  const haar = opts.transfer === "haar";
+  const rc = haar ? restrictHaar3(r, N) : restrict3(r, N);
+  for (let i = 0; i < rc.length; i++) rc[i] *= 4;
+  const ec = new Float64Array((N >> 1) ** 3);
+  vcycle3(ec, rc, N >> 1, opts);
+  const e = haar ? prolongHaar3(ec, N) : prolong3(ec, N);
+  for (let i = 0; i < u.length; i++) u[i] += e[i];
+  smooth3(u, f, N, opts.nu2);
+}
+
+function mgSolve3(N, f, { tol, maxIter, transfer = "bilinear" }) {
+  const u = new Float64Array(N * N * N);
+  const history = [];
+  const opts = { transfer, nu1: 2, nu2: 2 };
+  for (let it = 1; it <= maxIter; it++) {
+    vcycle3(u, f, N, opts);
+    history.push(relResidual3(u, f, N));
+    if (history[history.length - 1] < tol) return { iterations: it, history, converged: true, u };
+  }
+  return { iterations: maxIter, history, converged: false, u };
+}
+
+// Wavelet diagonal preconditioner from exact numerical diagonal entries.
+function makeWaveletPrecond3(N, levels, bank) {
+  const w = new Float64Array(N * N * N);
+  const diagonalOf = (idx) => {
+    const coef = new Float64Array(N * N * N);
+    coef[idx] = 1;
+    const psi = imwtND(coef, [N, N, N], bank.h);
+    const Apsi = applyA3(psi, N);
+    let d = 0;
+    for (let i = 0; i < psi.length; i++) d += psi[i] * Apsi[i];
+    return Math.max(d, 1e-12);
+  };
+  const K = N >> levels;
+  const dApprox = diagonalOf(0);
+  for (let k = 0; k < K; k++) for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) w[(k * N + r) * N + c] = dApprox;
+  for (let lev = 0; lev < levels; lev++) {
+    const M = N >> lev;
+    const half = M >> 1;
+    const octant = [];
+    for (let dk = 0; dk < 2; dk++) {
+      for (let dr = 0; dr < 2; dr++) {
+        for (let dc = 0; dc < 2; dc++) {
+          if (!dk && !dr && !dc) continue;
+          octant.push({ dk, dr, dc, d: diagonalOf(((dk ? half : 0) * N + (dr ? half : 0)) * N + (dc ? half : 0)) });
+        }
+      }
+    }
+    for (let k = 0; k < M; k++) {
+      for (let r = 0; r < M; r++) {
+        for (let c = 0; c < M; c++) {
+          if (k < half && r < half && c < half) continue;
+          const dk = k >= half ? 1 : 0;
+          const dr = r >= half ? 1 : 0;
+          const dc = c >= half ? 1 : 0;
+          const found = octant.find((o) => o.dk === dk && o.dr === dr && o.dc === dc);
+          w[(k * N + r) * N + c] = found.d;
+        }
+      }
+    }
+  }
+  return (r) => {
+    const c = mwtND(r, [N, N, N], bank.h);
+    for (let i = 0; i < c.length; i++) c[i] /= w[i];
+    return imwtND(c, [N, N, N], bank.h);
+  };
+}
+
+export function runExpR({ N = 32, tol = 1e-8, maxIter = 1500 } = {}) {
+  const uStar = exactSolution3(N);
+  const f = applyA3(uStar, N);
+  const levels = Math.max(1, Math.log2(N) - 2);
+  const rows = [];
+  const push = (name, res) => {
+    const d = Float64Array.from(res.u, (v, i) => v - uStar[i]);
+    const md = d.reduce((a, b) => a + b, 0) / d.length;
+    let e2 = 0;
+    let ref2 = 0;
+    for (let i = 0; i < d.length; i++) e2 += (d[i] - md) ** 2;
+    for (let i = 0; i < uStar.length; i++) ref2 += uStar[i] * uStar[i];
+    rows.push({
+      method: name,
+      iterations: res.iterations,
+      converged: res.converged,
+      finalResidual: res.history[res.history.length - 1],
+      finalError: Math.sqrt(e2 / ref2),
+      history: res.history,
+    });
+  };
+
+  push("jacobi", jacobi3(N, f, { tol, maxIter: Math.min(maxIter, 500) }));
+  push("cg", cg3(N, f, (p, Ap) => applyA3(p, N, Ap), null, { tol, maxIter }));
+  push("pcg-haar", cg3(N, f, (p, Ap) => applyA3(p, N, Ap), makeWaveletPrecond3(N, levels, HAAR), { tol, maxIter }));
+  push("pcg-d4", cg3(N, f, (p, Ap) => applyA3(p, N, Ap), makeWaveletPrecond3(N, levels, D4), { tol, maxIter }));
+  push("mg-bilinear", mgSolve3(N, f, { tol, maxIter: 100, transfer: "bilinear" }));
+  push("mg-haar", mgSolve3(N, f, { tol, maxIter: 100, transfer: "haar" }));
+  push(
+    "mgpcg",
+    cg3(N, f, (p, Ap) => applyA3(p, N, Ap), (r) => {
+      const u = new Float64Array(N * N * N);
+      vcycle3(u, r, N, { transfer: "bilinear", nu1: 2, nu2: 2 });
+      return u;
+    }, { tol, maxIter }),
+  );
+
+  return { N, tol, levels, rows };
+}
