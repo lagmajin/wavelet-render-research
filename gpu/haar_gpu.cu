@@ -234,6 +234,86 @@ __global__ void haar_split_vec4(const float *in, float *outLL, float *outDetail,
   *reinterpret_cast<float4 *>(&outDetail[(half + r) * N + half + 4 * t]) = make_float4(hhA[0], hhA[1], hhA[2], hhA[3]);
 }
 
+// Daubechies-2 fused kernel: one thread per 2x2 output quad, gathering the
+// 4x4 input neighbourhood (halo) in a single pass. Compared with the Haar
+// fused kernel to measure the cost of the wider stencil.
+__constant__ float D4H[4] = {0.4829629131445341f, 0.8365163037378079f, 0.2241438680420134f, -0.1294095225512604f};
+__constant__ float D4G[4] = {-0.1294095225512604f, -0.2241438680420134f, 0.8365163037378079f, -0.4829629131445341f};
+
+__global__ void haar_d4_fused_block(const float *in, float *out, int N, int M) {
+  int half = M >> 1;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * half) return;
+  int r = idx / half;
+  int c = idx - r * half;
+  int r0 = 2 * r;
+  int c0 = 2 * c;
+  float xa[4][4];
+  for (int dy = 0; dy < 4; dy++) {
+    int yy = ((r0 + dy) % N + N) % N;
+    for (int k = 0; k < 4; k++) {
+      int xx = ((c0 + k) % N + N) % N;
+      xa[dy][k] = in[yy * N + xx];
+    }
+  }
+  float ax[4];
+  float dx[4];
+  for (int dy = 0; dy < 4; dy++) {
+    float sa = 0;
+    float sd = 0;
+    for (int k = 0; k < 4; k++) {
+      sa += D4H[k] * xa[dy][k];
+      sd += D4G[k] * xa[dy][k];
+    }
+    ax[dy] = sa;
+    dx[dy] = sd;
+  }
+  float ll = 0, lh = 0, hl = 0, hh = 0;
+  for (int k = 0; k < 4; k++) {
+    ll += D4H[k] * ax[k];
+    lh += D4G[k] * ax[k];
+    hl += D4H[k] * dx[k];
+    hh += D4G[k] * dx[k];
+  }
+  out[r * N + c] = ll;
+  out[r * N + half + c] = hl;
+  out[(half + r) * N + c] = lh;
+  out[(half + r) * N + half + c] = hh;
+}
+
+// Host reference for the 2D D4 transform (rows then columns).
+static void hostD4(const float *in, float *out, int N) {
+  const double h[4] = {0.4829629131445341, 0.8365163037378079, 0.2241438680420134, -0.1294095225512604};
+  const double g[4] = {-0.1294095225512604, -0.2241438680420134, 0.8365163037378079, -0.4829629131445341};
+  const int half = N / 2;
+  double *tmp = (double *)malloc((size_t)N * N * sizeof(double));
+  for (int y = 0; y < N; y++) {
+    for (int n = 0; n < half; n++) {
+      double sa = 0, sd = 0;
+      for (int k = 0; k < 4; k++) {
+        double v = in[y * N + ((2 * n + k) % N)];
+        sa += h[k] * v;
+        sd += g[k] * v;
+      }
+      tmp[y * N + n] = sa;
+      tmp[y * N + half + n] = sd;
+    }
+  }
+  for (int x = 0; x < N; x++) {
+    for (int n = 0; n < half; n++) {
+      double sa = 0, sd = 0;
+      for (int k = 0; k < 4; k++) {
+        double v = tmp[((2 * n + k) % N) * N + x];
+        sa += h[k] * v;
+        sd += g[k] * v;
+      }
+      out[n * N + x] = (float)sa;
+      out[(half + n) * N + x] = (float)sd;
+    }
+  }
+  free(tmp);
+}
+
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
   int half = M >> 1;
@@ -320,6 +400,19 @@ int main() {
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrFused = 0;
     for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, fabs((double)ref[i] - got[i]));
+
+    // ---- Daubechies-2 fused (4x4 halo), one level ----
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float d4ms = timeMs([&] {
+      haar_d4_fused_block<<<blocksQuarter, threads>>>(dA, dB, N, N);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    float *refD4 = (float *)malloc(bytes);
+    hostD4(h, refD4, N);
+    CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
+    double maxErrD4 = 0;
+    for (size_t i = 0; i < count; i++) maxErrD4 = fmax(maxErrD4, fabs((double)refD4[i] - got[i]));
+    free(refD4);
 
     // ---- float4 vectorized fused, one level ----
     int blocksVec = (int)((count / 8 + threads - 1) / threads);
@@ -450,8 +543,8 @@ int main() {
     for (size_t i = 0; i < count; i++) maxErrMultiPP = fmax(maxErrMultiPP, fabs((double)hMulti[i] - got[i]));
 
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e\n",
-           N, naive, fused, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPP);
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e maxErrD4=%.2e\n",
+           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPP);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));
