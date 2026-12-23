@@ -2000,3 +2000,20 @@ export function runExpROOB2({ N = 8 } = {}) {
   }
   return { caught: null };
 }
+
+// Direct inspection of chain.apply(1, zeros): length and first entries.
+export function runExpRApplyProbe({ N = 8 } = {}) {
+  const chain = makeGalerkinChain([N, N, N], 1e-3, 1, 1, false);
+  const M = chain.dims[1];
+  const n = M[0] * M[1] * M[2];
+  const u = new Float64Array(n);
+  const Au = chain.apply(1, u);
+  return {
+    dims0: chain.dims[0],
+    dims1: chain.dims[1],
+    uLength: n,
+    auLength: Au.length,
+    first: Array.from(Au.slice(0, 4)),
+    finite: Array.from(Au.slice(0, 4)).map((v) => Number.isFinite(v)),
+  };
+}
