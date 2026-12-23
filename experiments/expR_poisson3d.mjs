@@ -1799,9 +1799,12 @@ export function runExpRMinEig({ N = 8, ax = 1e-3, ay = 1, az = 1 } = {}) {
       const Ae = chain.apply(1, e);
       for (let i = 0; i < n; i++) A[i][j] = Ae[i];
     }
+    let asym = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) asym = Math.max(asym, Math.abs(A[i][j] - A[j][i]));
     const { values } = eigenSym(A);
     const sorted = [...values].sort((a, b) => a - b);
     out.push({
+      asym,
       coarsenK,
       dims: d,
       n,
@@ -1817,12 +1820,9 @@ export function runExpRMinEig({ N = 8, ax = 1e-3, ay = 1, az = 1 } = {}) {
 // <R r, x> vs (1/4) <r, P x>. If they differ, the Galerkin operator R A P is
 // not guaranteed to be PSD.
 export function runExpRAdjointCheck({ N = 8 } = {}) {
-  let s = 12345;
-  const rand = () => {
-    s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 - 0.5;
-  };
-  const fine = Float64Array.from({ length: N * N * N }, rand);
-  const coarse = Float64Array.from({ length: N * (N >> 1) * N }, rand);
+  // Deterministic, uncorrelated test vectors.
+  const fine = Float64Array.from({ length: N * N * N }, (_, i) => Math.sin(i * 0.7) + 0.3 * Math.cos(i * 0.13));
+  const coarse = Float64Array.from({ length: N * (N >> 1) * N }, (_, i) => Math.cos(i * 0.31) - 0.2 * Math.sin(i * 0.11));
   const out = [];
   for (const coarsenK of [true, false]) {
     const Rr = restrictYZ(fine, N, N, N, coarsenK);
@@ -1834,4 +1834,28 @@ export function runExpRAdjointCheck({ N = 8 } = {}) {
     out.push({ coarsenK, lhs, rhsQuarter: rhs / 4, ratio: lhs / (rhs / 4) });
   }
   return { N, out };
+}
+
+// Extract the effective 1D stencils of the y-only transfer pair for N=8.
+export function runExpRTransferProbe({ N = 8 } = {}) {
+  const rows = [];
+  const coarseLen = N * (N >> 1) * N;
+  for (let R = 0; R < N / 2; R++) {
+    const x = new Float64Array(coarseLen);
+    x[(0 * (N >> 1) + R) * N + 0] = 1;
+    const Px = prolongYZ(x, N, N, N, false);
+    const rWeights = [];
+    for (let d = -1; d <= 1; d++) {
+      const fine = new Float64Array(N * N * N);
+      fine[(0 * N + ((2 * R + d + N) % N)) * N + 0] = 1;
+      const Rr = restrictYZ(fine, N, N, N, false);
+      rWeights.push(Rr[(0 * (N >> 1) + R) * N + 0]);
+    }
+    rows.push({
+      R,
+      rWeights,
+      pWeights: [Px[((2 * R - 1 + N) % N) * N], Px[(2 * R) * N], Px[((2 * R + 1) % N) * N]],
+    });
+  }
+  return { N, rows };
 }
