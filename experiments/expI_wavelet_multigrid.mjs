@@ -702,16 +702,34 @@ export function runExpIWMG({ N = 64, tol = 1e-8, maxIter = 100, nu = 1, omega = 
     return out;
   };
 
+  // Exact diagonal by probes: for constant coefficients every level operator
+  // is translation invariant, so one probe per (global level, orientation)
+  // determines the whole diagonal class.
   const diags = [];
+  const probe = (level, idx) => {
+    const M = N >> level;
+    const e = new Float64Array(M * M);
+    e[idx] = 1;
+    return applyLevel(level, e)[idx];
+  };
   for (let level = 0; ; level++) {
     const M = N >> level;
-    const n = M * M;
-    const dg = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const e = new Float64Array(n);
-      e[i] = 1;
-      dg[i] = applyLevel(level, e)[i];
+    const dg = new Float64Array(M * M);
+    for (let L = level; L < levels; L++) {
+      const ML = N >> L;
+      const half = ML >> 1;
+      const ds = [probe(level, half * M), probe(level, half), probe(level, half * M + half)];
+      for (let r = 0; r < ML; r++) {
+        for (let c = 0; c < ML; c++) {
+          if (r < half && c < half) continue;
+          const q = r >= half && c < half ? 0 : r < half && c >= half ? 1 : 2;
+          dg[r * M + c] = ds[q];
+        }
+      }
     }
+    const K = N >> levels;
+    const dApprox = probe(level, 0);
+    for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) dg[r * M + c] = dApprox;
     diags.push(dg);
     if (M <= 4) break;
   }
@@ -785,16 +803,34 @@ export function runExpIWMGPCG({ N = 32, tol = 1e-8, maxIter = 100, nu = 2, omega
     for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) out[r * M + c] = res[r * N + c];
     return out;
   };
+  // Exact diagonal by probes: for constant coefficients every level operator
+  // is translation invariant, so one probe per (global level, orientation)
+  // determines the whole diagonal class.
   const diags = [];
+  const probe = (level, idx) => {
+    const M = N >> level;
+    const e = new Float64Array(M * M);
+    e[idx] = 1;
+    return applyLevel(level, e)[idx];
+  };
   for (let level = 0; ; level++) {
     const M = N >> level;
-    const n = M * M;
-    const dg = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const e = new Float64Array(n);
-      e[i] = 1;
-      dg[i] = applyLevel(level, e)[i];
+    const dg = new Float64Array(M * M);
+    for (let L = level; L < levels; L++) {
+      const ML = N >> L;
+      const half = ML >> 1;
+      const ds = [probe(level, half * M), probe(level, half), probe(level, half * M + half)];
+      for (let r = 0; r < ML; r++) {
+        for (let c = 0; c < ML; c++) {
+          if (r < half && c < half) continue;
+          const q = r >= half && c < half ? 0 : r < half && c >= half ? 1 : 2;
+          dg[r * M + c] = ds[q];
+        }
+      }
     }
+    const K = N >> levels;
+    const dApprox = probe(level, 0);
+    for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) dg[r * M + c] = dApprox;
     diags.push(dg);
     if (M <= 4) break;
   }
