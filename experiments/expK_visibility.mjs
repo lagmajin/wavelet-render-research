@@ -350,3 +350,78 @@ export function runExpKTimeBound({ N = 128, frames = 4, vx = 0.01, vy = 0.006, r
   }
   return { N, frames, rows };
 }
+
+// Motion-predicted visibility mask. Each leaf stores how far it is from the
+// disk boundary (margin). At the next frame the occluder has moved by delta,
+// so a leaf with margin > delta keeps its status without any geometry
+// evaluation (triangle inequality); leaves within the swept band are
+// re-classified and refined. Both node visits and geometry evaluations are
+// counted, against the full traversal.
+export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius = 0.18 } = {}) {
+  const center = (t) => [0.35 + vx * t, 0.45 + vy * t];
+  const delta = Math.hypot(vx, vy);
+  const geo = (ox, oy, size, c) => {
+    const x0 = ox / N;
+    const x1 = (ox + size) / N;
+    const y0 = oy / N;
+    const y1 = (oy + size) / N;
+    const nearest = Math.hypot(Math.max(x0 - c[0], 0, c[0] - x1), Math.max(y0 - c[1], 0, c[1] - y1));
+    const farthest = Math.max(
+      Math.hypot(x0 - c[0], y0 - c[1]),
+      Math.hypot(x1 - c[0], y0 - c[1]),
+      Math.hypot(x0 - c[0], y1 - c[1]),
+      Math.hypot(x1 - c[0], y1 - c[1]),
+    );
+    if (farthest < radius) return { status: "inside", margin: radius - farthest };
+    if (nearest > radius) return { status: "outside", margin: nearest - radius };
+    return { status: "boundary", margin: -1 };
+  };
+
+  const rows = [];
+  let prevLeaves = null;
+  for (let t = 0; t < frames; t++) {
+    const c = center(t);
+    let fullTests = 0;
+    const walkFull = (ox, oy, size) => {
+      fullTests++;
+      const { status } = geo(ox, oy, size, c);
+      if (status !== "boundary" || size === 1) return;
+      const half = size / 2;
+      for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) walkFull(ox + dc * half, oy + dr * half, half);
+    };
+    walkFull(0, 0, N);
+
+    let visits = 0;
+    let geometry = 0;
+    const leaves = [];
+    const refine = (ox, oy, size) => {
+      geometry++;
+      const { status, margin } = geo(ox, oy, size, c);
+      if (status !== "boundary") {
+        leaves.push({ ox, oy, size, status, margin });
+        return;
+      }
+      if (size === 1) {
+        leaves.push({ ox, oy, size: 1, status: "boundary", margin: -1 });
+        return;
+      }
+      const half = size / 2;
+      for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) refine(ox + dc * half, oy + dr * half, half);
+    };
+    if (!prevLeaves) {
+      refine(0, 0, N);
+    } else {
+      for (const lf of prevLeaves) {
+        visits++;
+        if (lf.status !== "boundary" && lf.margin > delta) {
+          leaves.push(lf);
+          continue;
+        }
+        refine(lf.ox, lf.oy, lf.size);
+      }
+    }
+    rows.push({ frame: t, fullTests, visits, geometry, leaves: leaves.length });
+    prevLeaves = leaves;
+  }
+  return { N, frames, delta, rows };
+}

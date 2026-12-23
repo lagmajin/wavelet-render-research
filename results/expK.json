@@ -207,5 +207,68 @@
         "overhead": 1.9863013698630136
       }
     ]
+  },
+  "temporalMargin": {
+    "N": 128,
+    "frames": 8,
+    "delta": 0.0116619037896906,
+    "rows": [
+      {
+        "frame": 0,
+        "fullTests": 741,
+        "visits": 0,
+        "geometry": 741,
+        "leaves": 556
+      },
+      {
+        "frame": 1,
+        "fullTests": 749,
+        "visits": 556,
+        "geometry": 662,
+        "leaves": 709
+      },
+      {
+        "frame": 2,
+        "fullTests": 725,
+        "visits": 709,
+        "geometry": 667,
+        "leaves": 823
+      },
+      {
+        "frame": 3,
+        "fullTests": 725,
+        "visits": 823,
+        "geometry": 543,
+        "leaves": 856
+      },
+      {
+        "frame": 4,
+        "fullTests": 741,
+        "visits": 856,
+        "geometry": 401,
+        "leaves": 868
+      },
+      {
+        "frame": 5,
+        "fullTests": 741,
+        "visits": 868,
+        "geometry": 281,
+        "leaves": 874
+      },
+      {
+        "frame": 6,
+        "fullTests": 741,
+        "visits": 874,
+        "geometry": 196,
+        "leaves": 880
+      },
+      {
+        "frame": 7,
+        "fullTests": 749,
+        "visits": 880,
+        "geometry": 160,
+        "leaves": 886
+      }
+    ]
   }
 }

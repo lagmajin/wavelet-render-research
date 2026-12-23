@@ -11,7 +11,7 @@ import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
-import { runExpK, runExpKTime, runExpKTimeBound } from "./experiments/expK_visibility.mjs";
+import { runExpK, runExpKTime, runExpKTimeBound, runExpKTimeMargin } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft, runExpKSoft3D } from "./experiments/expK2_soft_visibility.mjs";
 import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB, runExpLSchemes } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
@@ -120,6 +120,8 @@ console.log("exp K: temporal visibility ...");
 const KT = runExpKTime();
 console.log("exp K: temporal bound ...");
 const KTB = runExpKTimeBound();
+console.log("exp K: motion-predicted mask ...");
+const KTM = runExpKTimeMargin();
 console.log("exp L: wavelet transport ...");
 const L = runExpL();
 console.log("exp L: rate-distortion allocation ...");
@@ -148,7 +150,7 @@ writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
-writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB }, null, 2));
+writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB, temporalMargin: KTM }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
@@ -1107,6 +1109,10 @@ const ktbTable = table(
   ["フレーム", "全体走査テスト", "境界画素", "最小ノード集合", "overhead"],
   KTB.rows.map((r) => [r.frame, r.fullTests, r.boundaryPixels, r.minimalNodes, f2(r.overhead)]),
 );
+const ktmTable = table(
+  ["フレーム", "全体走査 (幾何)", "予測: 訪問", "予測: 幾何"],
+  KTM.rows.map((r) => [r.frame, r.fullTests, r.visits, r.geometry]),
+);
 const kTable = table(
   ["手法", "V テスト", "シェーディング評価", "省略率", "相対誤差"],
   K.rows.map((r) => [
@@ -1540,8 +1546,15 @@ ${ktTable}
 
 ${ktbTable}
 
-- 全体走査は最小ノード集合の約 ${f2(KTB.rows[0].overhead)} 倍のテストで済んでおり、予測シフト方式が削れるのは高々 2 倍弱。
-- したがってこの方向の追加研究は上限が小さく、優先度を下げるのが妥当 (記録のみ残す)。
+- 全体走査は最小ノード集合の約 ${f2(KTB.rows[0].overhead)} 倍のテストで済んでおり、単純な予測シフトで削れる訪問数は限られる。
+
+余裕 (margin) を保存して動き δ 以内のリーフだけ再検査する方式を実装した:
+
+${ktmTable}
+
+- 幾何評価 (hypot を含む分類) は最終フレームで ${KTM.rows[KTM.rows.length - 1].geometry} 回まで減る (全体走査は ${KTM.rows[KTM.rows.length - 1].fullTests} 回、約 4.7 分の 1)。
+- 一方で訪問ノード数は増える (${KTM.rows[KTM.rows.length - 1].visits})。境界付近のリーフが細分化されて蓄積するため。
+- したがって幾何評価が支配的なコストモデルでは有効だが、訪問数で測ると得ではない。周期的なマスク再構築と組み合わせれば改善の余地がある。
 
 ## L. Wavelet Transport (移流の適応時間発展)
 
