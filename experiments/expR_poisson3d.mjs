@@ -1106,12 +1106,30 @@ function vcycle3Var(u, f, level, levels, opts) {
   vcycle3Var(ec, rc, level + 1, levels, opts);
   const e = prolong3(ec, N);
   const wc = opts.omegaC ?? 1;
+  const wx = opts.omegaX ?? 1;
+  if (wx !== 1) {
+    // Direction-aware damping: damp only the x-high-frequency part of the
+    // coarse correction, e - (1 - wx) * HP_x(e), with HP_x the 1D x high-pass.
+    for (let k = 0; k < N; k++) {
+      const k0 = k * N * N;
+      for (let r = 0; r < N; r++) {
+        const r0 = k0 + r * N;
+        for (let c = 0; c < N; c++) {
+          const i = r0 + c;
+          const left = r0 + ((c - 1 + N) % N);
+          const right = r0 + ((c + 1) % N);
+          const hp = (2 * e[i] - e[left] - e[right]) / 4;
+          e[i] -= (1 - wx) * hp;
+        }
+      }
+    }
+  }
   for (let i = 0; i < u.length; i++) u[i] += wc * e[i];
   if (opts.smoother === "line-x") smoothLineXVar(u, f, N, opts.nu2, ax, ay, az);
   else smoothPointVar(u, f, N, opts.nu2, ax, ay, az, diag);
 }
 
-export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60, nu = 2, omegaC = 1 } = {}) {
+export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60, nu = 2, omegaC = 1, omegaX = 1 } = {}) {
   const uStar = exactSolution3(N);
   const cases = [
     { name: "smooth a (isotropic)", fn: (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z), sz: 1 },
@@ -1139,7 +1157,7 @@ export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60, nu = 2, omeg
       const u = new Float64Array(N * N * N);
       let done = false;
       for (let it = 1; it <= maxIter && !done; it++) {
-        vcycle3Var(u, f, 0, levels, { smoother, nu1: nu, nu2: nu, omegaC });
+        vcycle3Var(u, f, 0, levels, { smoother, nu1: nu, nu2: nu, omegaC, omegaX });
         const r = applyA3Var(u, N, new Float64Array(u.length), ax, ay, az);
         let rn = 0;
         let fn2 = 0;
