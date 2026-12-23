@@ -291,10 +291,11 @@ int main() {
     float *ref = (float *)malloc(bytes);
     for (size_t i = 0; i < count; i++) h[i] = (float)((i * 2654435761u) % 1000) / 1000.0f;
 
-    float *dA, *dB, *dC;
+    float *dA, *dB, *dC, *dD;
     CK(cudaMalloc(&dA, bytes));
     CK(cudaMalloc(&dB, bytes));
     CK(cudaMalloc(&dC, bytes));
+    CK(cudaMalloc(&dD, bytes));
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
 
     int blocksHalf = (int)((count / 2 + threads - 1) / threads);
@@ -454,6 +455,7 @@ int main() {
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));
+    CK(cudaFree(dD));
   }
   return 0;
 }
