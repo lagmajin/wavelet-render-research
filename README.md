@@ -63,6 +63,7 @@ test/
   wavelets.test.mjs   完全再構成とエネルギー保存の検証
 docs/
   theory.md           数学的定式化と誤差評価
+julia/                Julia 移植 (同じ実験を再実装し、Node 実装と数値一致を検証)
 run-all.mjs           全実験 → results/ を生成
 ```
 
@@ -71,6 +72,14 @@ run-all.mjs           全実験 → results/ を生成
 ```
 node test/wavelets.test.mjs   # ウェーブレット核の検証
 node run-all.mjs             # 全実験 + results/ の再生成 (約 10 秒)
+```
+
+Julia 移植版 (要 Julia 1.6+):
+
+```
+julia julia/test/runtests.jl  # 核の検証
+julia julia/run_all.jl        # 全実験 → julia/results/*.tsv
+node julia/compare.mjs       # Node 実装との一致検証 (最大相対差 1e-13 程度)
 ```
 
 必要環境: Node.js 18 以上。外部パッケージは使わない。
