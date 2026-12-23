@@ -167,6 +167,46 @@ function makeChain(Nx, Ny, ratio, mode, transfer = "standard") {
   return { dims, apply, ratio };
 }
 
+function solveDense(Ain, b) {
+  const n = b.length;
+  const A = Ain.map((row) => Float64Array.from(row));
+  const x = Float64Array.from(b);
+  for (let k = 0; k < n; k++) {
+    let piv = k;
+    for (let i = k + 1; i < n; i++) if (Math.abs(A[i][k]) > Math.abs(A[piv][k])) piv = i;
+    if (piv !== k) {
+      [A[k], A[piv]] = [A[piv], A[k]];
+      const t = x[k];
+      x[k] = x[piv];
+      x[piv] = t;
+    }
+    const akk = A[k][k];
+    for (let i = k + 1; i < n; i++) {
+      const factor = A[i][k] / akk;
+      if (factor === 0) continue;
+      for (let j = k; j < n; j++) A[i][j] -= factor * A[k][j];
+      x[i] -= factor * x[k];
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    let s = x[i];
+    for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j];
+    x[i] = s / A[i][i];
+  }
+  return x;
+}
+
+function solveCoarsestExact(level, chain, f) {
+  const n = f.length;
+  const A = [];
+  for (let j = 0; j < n; j++) {
+    const e = new Float64Array(n);
+    e[j] = 1;
+    A.push(chain.apply(level, e));
+  }
+  return solveDense(A, f);
+}
+
 function solveCoarsest(level, chain, f) {
   const n = f.length;
   const u = new Float64Array(n);
@@ -283,7 +323,7 @@ function smooth(u, f, level, chain, nu, smoother, omega = 2 / 3) {
 function vcycle(u, f, level, chain, opts) {
   const [, Ny] = chain.dims[level];
   if (Ny <= 4) {
-    const sol = solveCoarsest(level, chain, f);
+    const sol = opts.coarsest === "cg" ? solveCoarsest(level, chain, f) : solveCoarsestExact(level, chain, f);
     for (let i = 0; i < u.length; i++) u[i] += sol[i];
     return;
   }
