@@ -6,7 +6,7 @@ import { runExpB, adaptiveSampleImage, groundTruthImage } from "./experiments/ex
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
-import { runExpF, runExpFShear, runExpFAngularRank } from "./experiments/expF_lightfield_4d.mjs";
+import { runExpF, runExpFShear, runExpFAngularRank, runExpFOccluded } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_multigrid.mjs";
@@ -42,6 +42,8 @@ const F = runExpF();
 const FS = runExpFShear();
 console.log("exp F: angular rank ...");
 const FAR = runExpFAngularRank();
+console.log("exp F: occluded light field ...");
+const FO = runExpFOccluded();
 console.log("exp G: integral skipping ...");
 const G = runExpG();
 console.log("exp H: residual rendering ...");
@@ -137,7 +139,7 @@ writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
-writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR }, null, 2));
+writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR, occluded: FO }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
@@ -903,6 +905,10 @@ const fsTable = table(
 );
 const fsRow = (b) => FS.rows.find((r) => r.shear === b);
 const arRow = (b) => FAR.rows.find((r) => r.shear === b);
+const foTable = table(
+  ["前景視差", "背景視差", "前景のみ", "背景のみ", "遮蔽あり"],
+  FO.rows.map((r) => [r.front, r.back, f3(r.frontSlope), f3(r.backSlope), f3(r.occludedSlope)]),
+);
 
 const fTable = table(
   ["信号", "測定指数", "理論 (エッジ支配)", "備考"],
@@ -1333,6 +1339,15 @@ ${fsTable}
 - 部分的なせん断 (b=0.25, 0.75) は指数をほとんど改善しない (${f3(fsRow(0.25).slope)}, ${f3(fsRow(0.75).slope)})。残差のせん断は軸整列ウェーブレットにとって同じ難しさを持つため。
 - 含意: 視差補償は正確に整列したときだけ劇的に効く。実用上は視差をウェーブレットのスケールに量子化するか、せん断した基底そのものを使う必要がある。
 - 角度スライス (各空間点の 16×16) の実効ランクは、視点非依存 (b=0.5) で ${f2(arRow(0.5).meanRank)}、視差あり (b=0) で平均 ${f2(arRow(0).meanRank)} (最大 ${arRow(0).maxRank}) /16。角度方向の低ランク性も視差がないときだけ成り立つ。
+
+### 遮蔽付きライトフィールド (2 層)
+
+前景オブジェクト (視差 aF) が背景 (視差 aB) を隠す 2 層のライトフィールド。
+
+${foTable}
+
+- 単層では指数 −0.19〜−0.27 だが、遮蔽を入れると −0.17〜−0.18 にわずかに悪化する。2 つの視差が混ざり、4 次元の遮蔽境界が加わるため。
+- 劣化は穏やかで、遮蔽はスパース性を破壊しない (指数のオーダーは変わらない)。
 
 ## G. Wavelet Integral Skipping
 

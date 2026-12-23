@@ -167,3 +167,61 @@ export function runExpFAngularRank({ dims = [32, 32, 16, 16], shears = [0, 0.5],
   }
   return { dims, tol, rows };
 }
+
+// Occluded light field: a front object (texture at disparity aF, opaque inside
+// a disk in its own coordinates) over a background texture at disparity aB.
+// With occlusion the field mixes two disparities and has a 4D occlusion
+// boundary, so the M-term exponent is compared with each single layer.
+export function runExpFOccluded({
+  dims = [32, 32, 16, 16],
+  keeps = KEEPS,
+  layers = [
+    { front: 0.25, back: 0.75 },
+    { front: 0.5, back: 0.2 },
+  ],
+  radius = 0.25,
+} = {}) {
+  const [D0, D1, D2, D3] = dims;
+  const total = D0 * D1 * D2 * D3;
+  const rows = [];
+  const build = (fn) => {
+    const data = new Float64Array(total);
+    for (let i0 = 0; i0 < D0; i0++) {
+      for (let i1 = 0; i1 < D1; i1++) {
+        for (let i2 = 0; i2 < D2; i2++) {
+          for (let i3 = 0; i3 < D3; i3++) {
+            const s = (i0 + 0.5) / D0;
+            const t = (i1 + 0.5) / D1;
+            const u = (i2 + 0.5) / D2;
+            const v = (i3 + 0.5) / D3;
+            data[((i0 * D1 + i1) * D2 + i2) * D3 + i3] = fn(s, t, u, v);
+          }
+        }
+      }
+    }
+    const curve = curve4D(data, dims, keeps);
+    return { curve, slope: slopeOf(curve) };
+  };
+
+  for (const { front, back } of layers) {
+    const frontOnly = build((s, t, u, v) => sceneField(frac(s + front * u), frac(t + front * v)));
+    const backOnly = build((s, t, u, v) => sceneField(frac(s + back * u), frac(t + back * v)));
+    const occluded = build((s, t, u, v) => {
+      const xf = frac(s + front * u);
+      const yf = frac(t + front * v);
+      if (Math.hypot(xf - 0.5, yf - 0.5) < radius) return sceneField(xf, yf);
+      return sceneField(frac(s + back * u), frac(t + back * v));
+    });
+    rows.push({
+      front,
+      back,
+      frontSlope: frontOnly.slope,
+      backSlope: backOnly.slope,
+      occludedSlope: occluded.slope,
+      occludedCurve: occluded.curve,
+      frontCurve: frontOnly.curve,
+      backCurve: backOnly.curve,
+    });
+  }
+  return { dims, keeps, radius, rows };
+}
