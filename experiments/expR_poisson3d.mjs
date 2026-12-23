@@ -2017,3 +2017,94 @@ export function runExpRApplyProbe({ N = 8 } = {}) {
     finite: Array.from(Au.slice(0, 4)).map((v) => Number.isFinite(v)),
   };
 }
+
+// Galerkin coarse space for the 3D variable-coefficient operator, with the
+// exact Galerkin diagonal for the point smoother (contrast with the
+// rediscretised V-cycle used elsewhere).
+export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } = {}) {
+  const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
+  const base = faceFields3(N, aFn);
+  const cases = [
+    { name: "smooth a (isotropic)", az: 1 },
+    { name: "smooth a, strong x", az: 1e-2 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const ax = base.ax;
+    const ay = base.ay;
+    const az = Float64Array.from(base.az, (v) => v * kase.az);
+    const uStar = exactSolution3(N);
+    const f = applyA3Var(uStar, N, new Float64Array(N * N * N), ax, ay, az);
+    const levels = Math.log2(N);
+    const apply = (level, u) => {
+      if (level === 0) return applyA3Var(u, N, new Float64Array(u.length), ax, ay, az);
+      const fine = N >> (level - 1);
+      const P = prolong3(u, fine);
+      const AP = apply(level - 1, P);
+      return restrict3(AP, fine);
+    };
+    const diags = [];
+    for (let level = 0; level <= levels - 2; level++) {
+      const M = N >> level;
+      const n = M * M * M;
+      const dg = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const e = new Float64Array(n);
+        e[i] = 1;
+        dg[i] = apply(level, e)[i];
+      }
+      let mx = 0;
+      for (const v of dg) mx = Math.max(mx, Math.abs(v));
+      for (let i = 0; i < dg.length; i++) dg[i] = Math.max(Math.abs(dg[i]), 1e-8 * mx);
+      diags.push(dg);
+    }
+    const vc = (u, ff, level) => {
+      const M = N >> level;
+      const n = M * M * M;
+      const dg = diags[level];
+      if (M <= 4) {
+        for (let q = 0; q < 60; q++) {
+          const Au = apply(level, u);
+          for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+        }
+        return;
+      }
+      for (let q = 0; q < nu; q++) {
+        const Au = apply(level, u);
+        for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+      }
+      const Au = apply(level, u);
+      const r = new Float64Array(u.length);
+      for (let i = 0; i < r.length; i++) r[i] = ff[i] - Au[i];
+      const rc = restrict3(r, M);
+      const ec = new Float64Array(rc.length);
+      vc(ec, rc, level + 1);
+      const e = prolong3(ec, M);
+      for (let i = 0; i < u.length; i++) u[i] += e[i];
+      for (let q = 0; q < nu; q++) {
+        const Au2 = apply(level, u);
+        for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au2[i]) / dg[i]);
+      }
+    };
+    const u = new Float64Array(N * N * N);
+    let done = false;
+    for (let it = 1; it <= maxIter && !done; it++) {
+      vc(u, f, 0);
+      const r = applyA3Var(u, N, new Float64Array(u.length), ax, ay, az);
+      let rn = 0;
+      let fn = 0;
+      for (let i = 0; i < r.length; i++) {
+        rn += (f[i] - r[i]) ** 2;
+        fn += f[i] * f[i];
+      }
+      const res = Math.sqrt(rn / fn);
+      if (res < tol) {
+        rows.push({ case: kase.name, iterations: it, converged: true, finalResidual: res });
+        done = true;
+      } else if (it === maxIter) {
+        rows.push({ case: kase.name, iterations: it, converged: false, finalResidual: res });
+      }
+    }
+  }
+  return { N, rows };
+}
