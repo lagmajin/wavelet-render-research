@@ -122,6 +122,15 @@ console.log("exp K: temporal bound ...");
 const KTB = runExpKTimeBound();
 console.log("exp K: motion-predicted mask ...");
 const KTM = runExpKTimeMargin();
+const KTM2 = [Infinity, 4, 2].map((k) => {
+  const r = runExpKTimeMargin({ rebuildEvery: k });
+  const tail = r.rows.slice(1);
+  return {
+    interval: k,
+    meanVisits: tail.reduce((s, x) => s + x.visits, 0) / tail.length,
+    meanGeometry: tail.reduce((s, x) => s + x.geometry, 0) / tail.length,
+  };
+});
 console.log("exp L: wavelet transport ...");
 const L = runExpL();
 console.log("exp L: rate-distortion allocation ...");
@@ -150,7 +159,7 @@ writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
-writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB, temporalMargin: KTM }, null, 2));
+writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
@@ -1113,6 +1122,11 @@ const ktmTable = table(
   ["フレーム", "全体走査 (幾何)", "予測: 訪問", "予測: 幾何"],
   KTM.rows.map((r) => [r.frame, r.fullTests, r.visits, r.geometry]),
 );
+const ktm2Row = (k) => KTM2.find((r) => r.interval === k);
+const ktm2Table = table(
+  ["再構築間隔", "平均 訪問", "平均 幾何"],
+  KTM2.map((r) => [r.interval === Infinity ? "なし" : r.interval, f2(r.meanVisits), f2(r.meanGeometry)]),
+);
 const kTable = table(
   ["手法", "V テスト", "シェーディング評価", "省略率", "相対誤差"],
   K.rows.map((r) => [
@@ -1552,9 +1566,14 @@ ${ktbTable}
 
 ${ktmTable}
 
-- 最終フレームの幾何評価は ${KTM.rows[KTM.rows.length - 1].geometry} 回、全体走査は ${KTM.rows[KTM.rows.length - 1].fullTests} 回。余裕を保守的に更新すると、この条件では幾何評価を削減できなかった。
-- 一方で訪問ノード数は増える (${KTM.rows[KTM.rows.length - 1].visits})。境界付近のリーフが細分化されて蓄積するため。
-- したがって幾何評価が支配的なコストモデルでは有効だが、訪問数で測ると得ではない。周期的なマスク再構築と組み合わせれば改善の余地がある。
+- 余裕は移動距離の上限だけ減らして再利用する。最終フレームの幾何評価は ${KTM.rows[KTM.rows.length - 1].geometry} 回、全体走査は ${KTM.rows[KTM.rows.length - 1].fullTests} 回。
+- 訪問数は ${KTM.rows[KTM.rows.length - 1].visits}。各葉の再判定との一致を回帰テストで確認した。
+
+周期的なマスク再構築を入れると。
+
+${ktm2Table}
+
+- 間隔 2 と再構築なしの費用は、それぞれ訪問 ${f2(ktm2Row(2).meanVisits)} / ${f2(ktm2Row(Infinity).meanVisits)}、幾何 ${f2(ktm2Row(2).meanGeometry)} / ${f2(ktm2Row(Infinity).meanGeometry)}。この条件では両方が減る。実時間は未測定。
 
 ## L. Wavelet Transport (移流の適応時間発展)
 

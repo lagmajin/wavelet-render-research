@@ -270,5 +270,22 @@
         "leaves": 1522
       }
     ]
-  }
+  },
+  "temporalRebuild": [
+    {
+      "interval": null,
+      "meanVisits": 973,
+      "meanGeometry": 836.1428571428571
+    },
+    {
+      "interval": 4,
+      "meanVisits": 607.2857142857143,
+      "meanGeometry": 744.1428571428571
+    },
+    {
+      "interval": 2,
+      "meanVisits": 316,
+      "meanGeometry": 690.5714285714286
+    }
+  ]
 }

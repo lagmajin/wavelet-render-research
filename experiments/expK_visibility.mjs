@@ -357,7 +357,7 @@ export function runExpKTimeBound({ N = 128, frames = 4, vx = 0.01, vy = 0.006, r
 // evaluation (triangle inequality); leaves within the swept band are
 // re-classified and refined. Both node visits and geometry evaluations are
 // counted, against the full traversal.
-export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius = 0.18, validate = false } = {}) {
+export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius = 0.18, rebuildEvery = Infinity, validate = false } = {}) {
   const center = (t) => [0.35 + vx * t, 0.45 + vy * t];
   const delta = Math.hypot(vx, vy);
   const geo = (ox, oy, size, c) => {
@@ -408,7 +408,8 @@ export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, 
       const half = size / 2;
       for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) refine(ox + dc * half, oy + dr * half, half);
     };
-    if (!prevLeaves) {
+    if (!prevLeaves || t % rebuildEvery === 0) {
+      // Periodic rebuild resets the accumulated leaf fragmentation.
       refine(0, 0, N);
     } else {
       for (const lf of prevLeaves) {
