@@ -2219,7 +2219,7 @@ export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, sm
 // x-only semicoarsening (the strong direction is x here), Galerkin coarse
 // space with the exact diagonal, point smoother. This mirrors the verified y,z
 // semicoarsening but coarsens along x.
-function restrictX(r, Nk, Nr, Nc) {
+export function restrictX(r, Nk, Nr, Nc) {
   const Mc = Nc >> 1;
   const rc = new Float64Array(Nk * Nr * Mc);
   for (let k = 0; k < Nk; k++) {
@@ -2233,7 +2233,7 @@ function restrictX(r, Nk, Nr, Nc) {
   }
   return rc;
 }
-function prolongX(ec, Nk, Nr, Nc) {
+export function prolongX(ec, Nk, Nr, Nc) {
   const Mc = Nc >> 1;
   const u = new Float64Array(Nk * Nr * Nc);
   for (let k = 0; k < Nk; k++) {
