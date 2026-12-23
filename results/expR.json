@@ -1156,11 +1156,25 @@
         "finalResidual": 5.026556488711008e-9
       },
       {
+        "case": "isotropic",
+        "smoother": "line-adaptive",
+        "iterations": 6,
+        "converged": true,
+        "finalResidual": 3.772386096884449e-10
+      },
+      {
+        "case": "isotropic",
+        "smoother": "line-alternate",
+        "iterations": 6,
+        "converged": true,
+        "finalResidual": 3.772386096884449e-10
+      },
+      {
         "case": "strong x (1:1e-3:1e-3)",
         "smoother": "point",
-        "iterations": 100,
+        "iterations": 60,
         "converged": false,
-        "finalResidual": 0.0015704446815097944
+        "finalResidual": 0.0018350620838318893
       },
       {
         "case": "strong x (1:1e-3:1e-3)",
@@ -1170,18 +1184,46 @@
         "finalResidual": 3.4668047106777378e-9
       },
       {
+        "case": "strong x (1:1e-3:1e-3)",
+        "smoother": "line-adaptive",
+        "iterations": 5,
+        "converged": true,
+        "finalResidual": 3.4668047106777378e-9
+      },
+      {
+        "case": "strong x (1:1e-3:1e-3)",
+        "smoother": "line-alternate",
+        "iterations": 5,
+        "converged": true,
+        "finalResidual": 3.4974644400011584e-9
+      },
+      {
         "case": "strong y,z (1e-3:1:1)",
         "smoother": "point",
-        "iterations": 100,
+        "iterations": 60,
         "converged": false,
-        "finalResidual": 0.000034839515398953045
+        "finalResidual": 0.00030404035827651674
       },
       {
         "case": "strong y,z (1e-3:1:1)",
         "smoother": "line-x",
-        "iterations": 100,
+        "iterations": 60,
         "converged": false,
-        "finalResidual": 1.1296940783722514e-7
+        "finalResidual": 6.525423439953508e-7
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "line-adaptive",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 1.147002703888894e-7
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "line-alternate",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 4.5339765849690826e-8
       }
     ]
   }

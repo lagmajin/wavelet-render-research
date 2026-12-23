@@ -378,32 +378,86 @@ function smoothPoint3A(u, f, N, nu, ax, ay, az, omega = 2 / 3) {
   }
 }
 
-function smoothLineX3(u, f, N, nu, ax, ay, az) {
+function smoothLine3(u, f, N, nu, ax, ay, az, dir) {
   const N2 = N * N;
   const diag = 2 * ax + 2 * ay + 2 * az;
   const lower = new Float64Array(N);
   const diagRow = new Float64Array(N);
   const upper = new Float64Array(N);
   const rhs = new Float64Array(N);
+  const get = (k, r, c) => u[(k * N + r) * N + c];
   for (let it = 0; it < nu; it++) {
-    for (let k = 0; k < N; k++) {
-      const km = ((k - 1 + N) % N) * N2;
-      const kp = ((k + 1) % N) * N2;
-      for (let r = 0; r < N; r++) {
-        const rm = ((r - 1 + N) % N) * N;
-        const rp = ((r + 1) % N) * N;
-        const base = k * N2 + r * N;
-        for (let c = 0; c < N; c++) {
-          lower[c] = -ax;
-          diagRow[c] = diag;
-          upper[c] = -ax;
-          rhs[c] = f[base + c] + ay * (u[k * N2 + rm + c] + u[k * N2 + rp + c]) + az * (u[km + r * N + c] + u[kp + r * N + c]);
+    if (dir === "x") {
+      for (let k = 0; k < N; k++) {
+        for (let r = 0; r < N; r++) {
+          const base = k * N2 + r * N;
+          for (let c = 0; c < N; c++) {
+            lower[c] = -ax;
+            diagRow[c] = diag;
+            upper[c] = -ax;
+            rhs[c] =
+              f[base + c] +
+              ay * (get(k, (r - 1 + N) % N, c) + get(k, (r + 1) % N, c)) +
+              az * (get((k - 1 + N) % N, r, c) + get((k + 1) % N, r, c));
+          }
+          const x = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+          for (let c = 0; c < N; c++) u[base + c] = x[c];
         }
-        const x = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
-        for (let c = 0; c < N; c++) u[base + c] = x[c];
+      }
+    } else if (dir === "y") {
+      for (let k = 0; k < N; k++) {
+        for (let c = 0; c < N; c++) {
+          for (let r = 0; r < N; r++) {
+            lower[r] = -ay;
+            diagRow[r] = diag;
+            upper[r] = -ay;
+            rhs[r] =
+              f[(k * N + r) * N + c] +
+              ax * (get(k, r, (c - 1 + N) % N) + get(k, r, (c + 1) % N)) +
+              az * (get((k - 1 + N) % N, r, c) + get((k + 1) % N, r, c));
+          }
+          const y = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+          for (let r = 0; r < N; r++) u[(k * N + r) * N + c] = y[r];
+        }
+      }
+    } else {
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          for (let k = 0; k < N; k++) {
+            lower[k] = -az;
+            diagRow[k] = diag;
+            upper[k] = -az;
+            rhs[k] =
+              f[(k * N + r) * N + c] +
+              ax * (get(k, r, (c - 1 + N) % N) + get(k, r, (c + 1) % N)) +
+              ay * (get(k, (r - 1 + N) % N, c) + get(k, (r + 1) % N, c));
+          }
+          const z = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+          for (let k = 0; k < N; k++) u[(k * N + r) * N + c] = z[k];
+        }
       }
     }
   }
+}
+
+// Alternate x/y/z line sweeps.
+function smoothAlternate3(u, f, N, nu, ax, ay, az) {
+  for (let it = 0; it < nu; it++) {
+    smoothLine3(u, f, N, 1, ax, ay, az, "x");
+    smoothLine3(u, f, N, 1, ax, ay, az, "y");
+    smoothLine3(u, f, N, 1, ax, ay, az, "z");
+  }
+}
+
+// Direction-adaptive: sweep every direction whose coefficient is within one
+// decade of the largest.
+function smoothAdaptive3(u, f, N, nu, ax, ay, az) {
+  const maxA = Math.max(ax, ay, az);
+  const dirs = [];
+  if (ax >= 0.1 * maxA) dirs.push("x");
+  if (ay >= 0.1 * maxA) dirs.push("y");
+  if (az >= 0.1 * maxA) dirs.push("z");
+  for (let it = 0; it < nu; it++) for (const dir of dirs) smoothLine3(u, f, N, 1, ax, ay, az, dir);
 }
 
 function vcycle3A(u, f, N, opts) {
@@ -411,8 +465,13 @@ function vcycle3A(u, f, N, opts) {
     smoothPoint3A(u, f, N, 60, opts.ax, opts.ay, opts.az);
     return;
   }
-  const smooth = opts.smoother === "line-x" ? smoothLineX3 : smoothPoint3A;
-  smooth(u, f, N, opts.nu1, opts.ax, opts.ay, opts.az);
+  const smooth = (uu, ff, Nl, nu) => {
+    if (opts.smoother === "point") smoothPoint3A(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
+    else if (opts.smoother === "line-x") smoothLine3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az, "x");
+    else if (opts.smoother === "line-adaptive") smoothAdaptive3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
+    else smoothAlternate3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
+  };
+  smooth(u, f, N, opts.nu1);
   const r = applyA3A(u, N, new Float64Array(N * N * N), opts.ax, opts.ay, opts.az);
   for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
   const rc = restrict3(r, N);
@@ -421,7 +480,7 @@ function vcycle3A(u, f, N, opts) {
   vcycle3A(ec, rc, N >> 1, opts);
   const e = prolong3(ec, N);
   for (let i = 0; i < u.length; i++) u[i] += e[i];
-  smooth(u, f, N, opts.nu2, opts.ax, opts.ay, opts.az);
+  smooth(u, f, N, opts.nu2);
 }
 
 function relResidual3A(u, f, N, ax, ay, az) {
@@ -441,7 +500,7 @@ function mgSolve3A(N, f, opts) {
   return { iterations: opts.maxIter, history, converged: false };
 }
 
-export function runExpRLine({ N = 32, tol = 1e-8, maxIter = 100 } = {}) {
+export function runExpRLine({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
   const uStar = exactSolution3(N);
   const cases = [
     { name: "isotropic", ax: 1, ay: 1, az: 1 },
@@ -451,7 +510,7 @@ export function runExpRLine({ N = 32, tol = 1e-8, maxIter = 100 } = {}) {
   const rows = [];
   for (const kase of cases) {
     const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
-    for (const smoother of ["point", "line-x"]) {
+    for (const smoother of ["point", "line-x", "line-adaptive", "line-alternate"]) {
       const res = mgSolve3A(N, f, { tol, maxIter, ax: kase.ax, ay: kase.ay, az: kase.az, smoother });
       rows.push({
         case: kase.name,

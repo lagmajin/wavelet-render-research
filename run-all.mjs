@@ -901,11 +901,10 @@ const rTable = table(
 const rRow = (m) => R.rows.find((r) => r.method === m);
 const rlRow = (kase, smoother) => RLine.rows.find((r) => r.case === kase && r.smoother === smoother);
 const rLineTable = table(
-  ["係数場", "点スムーザ", "x 線スムーザ"],
+  ["係数場", "点スムーザ", "x 線のみ", "方向適応", "x/y/z 交互"],
   [...new Set(RLine.rows.map((r) => r.case))].map((kase) => [
     kase,
-    `${rlRow(kase, "point").iterations} (${rlRow(kase, "point").converged ? "収束" : "未収束"})`,
-    `${rlRow(kase, "line-x").iterations} (${rlRow(kase, "line-x").converged ? "収束" : "未収束"})`,
+    ...[ "point", "line-x", "line-adaptive", "line-alternate" ].map((s) => `${rlRow(kase, s).iterations} (${rlRow(kase, s).converged ? "収束" : "未収束"})`),
   ]),
 );
 
@@ -1394,9 +1393,9 @@ ${rTable}
 ${rLineTable}
 
 **読み取り**:
-- 等方では線スムーザが 17 → ${rlRow("isotropic", "line-x").iterations} と 2 倍改善。
-- x が強い異方性 (1:1e-3:1e-3) では点スムーザは未収束、x 線スムーザは ${rlRow("strong x (1:1e-3:1e-3)", "line-x").iterations} 回で収束する。
-- y,z が強い異方性 (1e-3:1:1) では x 線スムーザでも未収束 (残差 ${sci(rlRow("strong y,z (1e-3:1:1)", "line-x").finalResidual)})。線スムーザは「強い方向」に合わせたときだけ効く、という当然の限界を数値で確認した。
+- 等方では線スムーザが 17 → ${rlRow("isotropic", "line-x").iterations} (x のみ)、${rlRow("isotropic", "line-alternate").iterations} (交互) に改善。
+- x が強い異方性 (1:1e-3:1e-3) では点スムーザは未収束、線スムーザは ${rlRow("strong x (1:1e-3:1e-3)", "line-x").iterations} 回で収束する。
+- y,z が強い異方性 (1e-3:1:1) ではどの線スムーザも 60 サイクルでは未収束 (交互で残差 ${sci(rlRow("strong y,z (1e-3:1:1)", "line-alternate").finalResidual)})。点スムーザ (${sci(rlRow("strong y,z (1e-3:1:1)", "point").finalResidual)}) より 4 桁良いが、tolerance には届かない。弱い方向 (x) の誤差は線緩和では平滑化できず、等方的な粗格子でも解消しないため。次の一手はセミコアーセニング (強い方向だけ粗くする)。
 
 ## まとめ
 
