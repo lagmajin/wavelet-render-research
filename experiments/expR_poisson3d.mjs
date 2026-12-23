@@ -1159,3 +1159,4 @@ export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60, nu = 2, omeg
   }
   return { N, rows };
 }
+
