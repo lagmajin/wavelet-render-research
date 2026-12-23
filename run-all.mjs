@@ -21,6 +21,7 @@ import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
 import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin } from "./experiments/expR_poisson3d.mjs";
 import { runExpS } from "./experiments/expS_spatiotemporal.mjs";
+import { runExpT } from "./experiments/expT_semicoarsening_2d.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -64,6 +65,8 @@ console.log("exp R: Galerkin semicoarsening ...");
 const RSemiG = runExpRSemiGalerkin();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
+console.log("exp T: 2D semicoarsening cross-check ...");
+const Tres = runExpT();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -122,6 +125,7 @@ writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify(Sres, null, 2));
+writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -1077,6 +1081,16 @@ const oTable = table(
 );
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
+const tRow = (mode, smoother) => Tres.rows.find((r) => r.mode === mode && r.smoother === smoother);
+const tTable = table(
+  ["構成", "我々の ρ (80 サイクル)", "provable-skips の報告 ρ"],
+  [
+    ["全粗 + 点 Jacobi", tRow("both", "point").rho, 1.1320],
+    ["全粗 + y 線緩和", tRow("both", "line-y").rho, 0.2194],
+    ["半粗 y + 点", tRow("y", "point").rho, 13.1848],
+    ["半粗 y + y 線", tRow("y", "line-y").rho, 95.0288],
+  ].map(([name, ours, theirs]) => [name, f3(ours), f3(theirs)]),
+);
 const gpu = (N, key) => gpuRows.find((r) => r.N === N)?.[key];
 const qRow = (M) => Q.rows.find((r) => r.M === M);
 const qTable = table(
@@ -1522,6 +1536,18 @@ ${sTable}
 - 速い動きでは小予算では勝つ (${f2(sRow(0.02, 64).gain)}) が、K=4096 では負ける (gain ${f2(sRow(0.02, 4096).gain)})。時間方向の詳細係数が増え、フレーム独立のほうが効率的になる。
 - 含意: 時間的コヒーレンスの恩恵は「動きが小さく係数予算が小さい」領域に集中する。動きが大きい場合は動き補償付きの時空間変換が必要。
 
+## T. 2D セミコアーセニングの cross-repo 検証
+
+provable-skips の実験 20 (周期 64²、A = −(1/h²)(δxx + 4δyy)、Galerkin、ν=1+1、最粗は厳密解) をこちらの実装で再現した。彼らの check.py を実行して報告値そのものも確認済み。
+
+${tTable}
+
+**読み取り**:
+- 我々の標準スムーザ (真の残差と対角を使う重み付きヤコビ / 厳密 y 線 Gauss-Seidel) では 4 構成すべて収束する (ρ ${f3(tRow("both", "point").rho)}–${f3(tRow("y", "line-y").rho)})。半粗 y でも発散しない。
+- 一方、彼らの check.py のスムーザは記号ベースの近似 (点: 等方作用素の記号 sx+sy を異方問題に適用、線: y 部分の記号で Richardson) で、標準の重み付きヤコビとは別物。報告された ρ > 1 はこのスムーザ定義に由来すると考えられる。
+- 注意: 我々の ρ は 80 サイクルの残差比による推定で、厳密なスペクトル半径ではない (彼らの実験 21–24 も冪乗法の信頼性を議論している)。
+- 結論: 「半粗格子化そのものが 2D で発散する」という未解決問題は、標準スムーザでは再現しない。彼らの発散はスムーザの近似に起因する可能性が高く、その切り分けが次の検証になる。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -1537,6 +1563,7 @@ ${sTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。ソフトシャドウでは厳密な保守的上界により τ=0 で誤差 0、τ=0.1 で省略 ${(100 * ksRow(0.1).skippedFraction).toFixed(1)}%・誤差 ${sci(ksRow(0.1).relError)}。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。周期的リフレッシュで改善しても上限は独立レンダリングで、残差方式 (${sci(mRow(0.005, "haar", 0.05).residual)}) には届かない。時間的コヒーレンスは支持ではなく値の残差として使うべき。
+19. 2D 半粗格子化の cross-repo 検証: provable-skips が報告する発散 (ρ 13–95) は標準スムーザでは再現せず、4 構成すべて収束した (ρ ${f3(tRow("both", "point").rho)}–${f3(tRow("y", "line-y").rho)})。彼らのスムーザは記号ベースの近似で、発散はその定義に由来する可能性が高い。
 18. 時空間 3D 変換は遅い動きで全予算フレーム独立より良い (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)}) が、速い動きでは大きい予算で負ける (${f2(sRow(0.02, 4096).gain)})。時間的コヒーレンスの恩恵は動きと予算が小さい領域に集中する。
 17. 3D ポアソン (32³) でも MG は ${rRow("mg-bilinear").iterations} サイクル・MGPCG ${rRow("mgpcg").iterations} 反復で、次元による反復数の増加は小さい。Haar 転送は双一次より劣り、ウェーブレット対角前処理は素の CG (${rRow("cg").iterations}) より悪い (右辺が数モードの和のため)。前処理が常に得とは限らない。
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で約 ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)。float4 入出力・共有メモリ・複数行タイルはいずれも融合と同等で、帯域律速が確認された。マルチレベルは ${f4(gpu(4096, "multi"))} ms。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。

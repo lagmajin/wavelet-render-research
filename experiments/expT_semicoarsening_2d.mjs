@@ -1,0 +1,250 @@
+﻿// Experiment T -- 2D semicoarsening cross-check against provable-skips #20.
+//
+// Setup reproduced from that note: periodic 64x64,
+//   A = -(1/h^2)(d_xx + r d_yy), r = 4 (y is the strong direction),
+// Galerkin coarse operators, nu = 1 + 1 smoothing with omega = 2/3,
+// coarsest level solved to high accuracy.
+//
+// Their reported V-cycle spectral radii:
+//   full coarsening, point Jacobi      1.1320 (diverges)
+//   full coarsening, y-line           0.2194
+//   semicoarsening y, point          13.18  (diverges)
+//   semicoarsening y, y-line         95.03  (diverges)
+//
+// Here we estimate rho by power iteration on our own V-cycle for the same
+// four configurations and compare.
+
+import { solveCyclicTridiagonal } from "../src/linalg.mjs";
+import { mulberry32 } from "../src/rng.mjs";
+
+const dot = (a, b) => {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
+  return s;
+};
+const norm = (a) => Math.sqrt(dot(a, a));
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+
+// Layout [y][x]: index = y * Nx + x.
+function applyA2(u, Nx, Ny, out, ratio) {
+  for (let y = 0; y < Ny; y++) {
+    const ym = ((y - 1 + Ny) % Ny) * Nx;
+    const yp = ((y + 1) % Ny) * Nx;
+    const y0 = y * Nx;
+    for (let x = 0; x < Nx; x++) {
+      const xm = (x - 1 + Nx) % Nx;
+      const xp = (x + 1) % Nx;
+      out[y0 + x] =
+        (2 + 2 * ratio) * u[y0 + x] -
+        u[y0 + xm] -
+        u[y0 + xp] -
+        ratio * u[ym + x] -
+        ratio * u[yp + x];
+    }
+  }
+  return out;
+}
+
+function restrict2(r, Nx, Ny) {
+  const Mx = Nx >> 1;
+  const My = Ny >> 1;
+  const rc = new Float64Array(My * Mx);
+  const g = (y, x) => r[(((y % Ny) + Ny) % Ny) * Nx + (((x % Nx) + Nx) % Nx)];
+  for (let Y = 0; Y < My; Y++) {
+    for (let X = 0; X < Mx; X++) {
+      let s = 0;
+      for (let dy = 0; dy < 3; dy++) {
+        for (let dx = 0; dx < 3; dx++) {
+          s += [1, 2, 1][dy] * [1, 2, 1][dx] * g(2 * Y - 1 + dy, 2 * X - 1 + dx);
+        }
+      }
+      rc[Y * Mx + X] = s / 16;
+    }
+  }
+  return rc;
+}
+
+function prolong2(ec, Nx, Ny) {
+  const Mx = Nx >> 1;
+  const My = Ny >> 1;
+  const u = new Float64Array(Nx * Ny);
+  for (let y = 0; y < Ny; y++) {
+    const fy = y / 2;
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    for (let x = 0; x < Nx; x++) {
+      const fx = x / 2;
+      const x0 = Math.floor(fx);
+      const tx = fx - x0;
+      let s = 0;
+      for (let dy = 0; dy < 2; dy++) {
+        const wy = dy ? ty : 1 - ty;
+        for (let dx = 0; dx < 2; dx++) {
+          const wx = dx ? tx : 1 - tx;
+          s += wy * wx * ec[((y0 + dy) % My) * Mx + ((x0 + dx) % Mx)];
+        }
+      }
+      u[y * Nx + x] = s;
+    }
+  }
+  return u;
+}
+
+function restrictY(r, Nx, Ny) {
+  const My = Ny >> 1;
+  const rc = new Float64Array(My * Nx);
+  for (let Y = 0; Y < My; Y++) {
+    for (let x = 0; x < Nx; x++) {
+      const ym = ((2 * Y - 1) % Ny + Ny) % Ny;
+      const y0 = 2 * Y;
+      const yp = (2 * Y + 1) % Ny;
+      rc[Y * Nx + x] = (r[ym * Nx + x] + 2 * r[y0 * Nx + x] + r[yp * Nx + x]) / 4;
+    }
+  }
+  return rc;
+}
+
+function prolongY(ec, Nx, Ny) {
+  const My = Ny >> 1;
+  const u = new Float64Array(Nx * Ny);
+  for (let y = 0; y < Ny; y++) {
+    const fy = y / 2;
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    for (let x = 0; x < Nx; x++) {
+      u[y * Nx + x] = (1 - ty) * ec[(y0 % My) * Nx + x] + ty * ec[((y0 + 1) % My) * Nx + x];
+    }
+  }
+  return u;
+}
+
+function makeChain(Nx, Ny, ratio, mode) {
+  const dims = [];
+  let nx = Nx;
+  let ny = Ny;
+  for (;;) {
+    dims.push([nx, ny]);
+    if (ny <= 4) break;
+    ny >>= 1;
+    if (mode === "both") nx >>= 1;
+  }
+  const apply = (level, u) => {
+    if (level === 0) return applyA2(u, dims[0][0], dims[0][1], new Float64Array(u.length), ratio);
+    const [fx, fy] = dims[level - 1];
+    const P = mode === "both" ? prolong2(u, fx, fy) : prolongY(u, fx, fy);
+    const AP = apply(level - 1, P);
+    return mode === "both" ? restrict2(AP, fx, fy) : restrictY(AP, fx, fy);
+  };
+  return { dims, apply, ratio };
+}
+
+function solveCoarsest(level, chain, f) {
+  const n = f.length;
+  const u = new Float64Array(n);
+  const r = Float64Array.from(f);
+  const p = Float64Array.from(f);
+  let rr = dot(r, r);
+  for (let k = 0; k < 300; k++) {
+    const Ap = chain.apply(level, p);
+    const pAp = dot(p, Ap);
+    if (Math.abs(pAp) < 1e-300) break;
+    const al = rr / pAp;
+    for (let i = 0; i < n; i++) {
+      u[i] += al * p[i];
+      r[i] -= al * Ap[i];
+    }
+    const rn = dot(r, r);
+    if (rn < 1e-28) break;
+    const be = rn / rr;
+    rr = rn;
+    for (let i = 0; i < n; i++) p[i] = r[i] + be * p[i];
+  }
+  return u;
+}
+
+function smooth(u, f, level, chain, nu, smoother, omega = 2 / 3) {
+  const [Nx, Ny] = chain.dims[level];
+  const diag = 2 + 2 * chain.ratio;
+  const ratio = chain.ratio;
+  if (smoother === "line-y") {
+    const lower = new Float64Array(Ny);
+    const diagRow = new Float64Array(Ny);
+    const upper = new Float64Array(Ny);
+    const rhs = new Float64Array(Ny);
+    for (let it = 0; it < nu; it++) {
+      for (let x = 0; x < Nx; x++) {
+        for (let y = 0; y < Ny; y++) {
+          lower[y] = -ratio;
+          diagRow[y] = diag;
+          upper[y] = -ratio;
+          rhs[y] =
+            f[y * Nx + x] +
+            u[y * Nx + ((x - 1 + Nx) % Nx)] +
+            u[y * Nx + ((x + 1) % Nx)];
+        }
+        const col = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+        for (let y = 0; y < Ny; y++) u[y * Nx + x] = col[y];
+      }
+    }
+    return;
+  }
+  for (let it = 0; it < nu; it++) {
+    const Au = chain.apply(level, u);
+    for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - Au[i]) / diag);
+  }
+}
+
+function vcycle(u, f, level, chain, opts) {
+  const [, Ny] = chain.dims[level];
+  if (Ny <= 4) {
+    const sol = solveCoarsest(level, chain, f);
+    for (let i = 0; i < u.length; i++) u[i] += sol[i];
+    return;
+  }
+  smooth(u, f, level, chain, opts.nu1, opts.smoother);
+  const Au = chain.apply(level, u);
+  const r = new Float64Array(u.length);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - Au[i];
+  const [Nx, Nyf] = chain.dims[level];
+  const rc = opts.mode === "both" ? restrict2(r, Nx, Nyf) : restrictY(r, Nx, Nyf);
+  const ec = new Float64Array(rc.length);
+  vcycle(ec, rc, level + 1, chain, opts);
+  const [Nxc, Nyc] = chain.dims[level];
+  const e = opts.mode === "both" ? prolong2(ec, Nxc, Nyc) : prolongY(ec, Nxc, Nyc);
+  for (let i = 0; i < u.length; i++) u[i] += e[i];
+  smooth(u, f, level, chain, opts.nu2, opts.smoother);
+}
+
+function relResidual(u, f, chain) {
+  const Au = chain.apply(0, u);
+  const r = new Float64Array(u.length);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - Au[i];
+  return norm(r) / norm(f);
+}
+
+export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3 } = {}) {
+  const rng = mulberry32(12345);
+  const raw = Float64Array.from({ length: N * N }, () => rng());
+  const m = mean(raw);
+  const f = Float64Array.from(raw, (v) => v - m);
+
+  const rows = [];
+  for (const mode of ["both", "y"]) {
+    for (const smoother of ["point", "line-y"]) {
+      const chain = makeChain(N, N, ratio, mode);
+      const u = new Float64Array(N * N);
+      const history = [];
+      const opts = { nu1: 1, nu2: 1, smoother, mode, omega };
+      for (let cyc = 1; cyc <= cycles; cyc++) {
+        vcycle(u, f, 0, chain, opts);
+        history.push(relResidual(u, f, chain));
+      }
+      const k = 10;
+      const last = history[history.length - 1];
+      const prev = history[history.length - 1 - k];
+      const rho = last > 0 && prev > 0 ? (last / prev) ** (1 / k) : last;
+      rows.push({ mode, smoother, rho, finalResidual: last, history });
+    }
+  }
+  return { N, ratio, cycles, rows };
+}
