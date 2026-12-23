@@ -17,7 +17,7 @@ import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
-import { runExpQ } from "./experiments/expQ_temporal_weighted.mjs";
+import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -48,7 +48,7 @@ const JSNR = runExpJSNR();
 console.log("exp P: kernel benchmark (CPU baseline) ...");
 const P = runExpP();
 console.log("exp Q: temporal weighted integral ...");
-const Q = runExpQ();
+const Q = { ...runExpQ(), estimators: runExpQEstimators() };
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
 let gpuRows = [];
 try {
@@ -910,6 +910,16 @@ const qTable = table(
   ["M", "plain (|c|)", "weighted (|c d|)"],
   Q.rows.map((r) => [r.M, sci(r.plain), sci(r.weighted)]),
 );
+const qEstTable = table(
+  ["サンプル数", "plain MC RMSE", "重点サンプリング RMSE", "剪定推定 RMSE (M≤1024)", "oracle 相対誤差 (M=16)"],
+  Q.estimators.rows.map((r) => [
+    r.samples,
+    sci(Math.sqrt(r.plain.mse)),
+    sci(Math.sqrt(r.importance.mse)),
+    sci(Math.max(...r.pruned.map((p) => Math.sqrt(p.mse)))),
+    sci(r.pruned.find((p) => p.M === 16).oracle),
+  ]),
+);
 const nfRatios = gpuRows.length > 0 ? P.sizes.map((N) => gpu(N, "naive") / gpu(N, "fused")) : [];
 const minNF = nfRatios.length > 0 ? Math.min(...nfRatios) : NaN;
 const maxNF = nfRatios.length > 0 ? Math.max(...nfRatios) : NaN;
@@ -1240,6 +1250,16 @@ ${qTable}
 - 誤差曲線は符号付き和のため単調ではない。M を増やすと負の寄与が入り一時的に悪化することがある。
 - 含意: 「大きい係数」ではなく「積分に寄与する係数」で剪定すべき。時間方向の重みでも同じ原理が働き、シャッターとピクセルフィルタはウェーブレット基底で非常にスパースになる。
 
+### 重点サンプリングとの比較 (同じサンプル数)
+
+${qEstTable}
+
+**読み取り**:
+- w に沿った重点サンプリングは RMSE ${sci(Math.sqrt(Q.estimators.rows[0].importance.mse))} (4096) → ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} (16384) で、真値 ${f4(Q.estimators.rows[0].exact)} に対してほぼ厳密。分散はサンプル数に比例して減る。
+- 一様粒子のヒストグラムから係数を推定して寄与で剪定する方式は、どの M でも RMSE 約 ${f2(Math.max(...Q.estimators.rows[0].pruned.map((p) => Math.sqrt(p.mse))))} で使い物にならない。粒子が ψ の支持に入らず、係数推定が雑音に支配されるため。
+- oracle (厳密係数で同じ M 項剪定) は M=1024 で誤差 0、M=16 で ${sci(Q.estimators.rows[0].pruned.find((p) => p.M === 16).oracle)}。剪定自体は係数が厳密なら有効。
+- 結論: 重み付き積分では「どの係数を残すか」より「どこからサンプルするか」が支配的。剪定は圧縮には有効だが、係数推定を伴う推定器としては重点サンプリングに勝てない。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -1256,7 +1276,7 @@ ${qTable}
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
-16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。
+16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
 ## 限界と今後

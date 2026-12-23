@@ -12,24 +12,23 @@
 // The weight's coefficients d_lambda are zero or tiny on most scales (the
 // filter is smooth at fine scales and the shutter is compact in time), so
 // contribution-based pruning should be far better than magnitude pruning.
+//
+// A second part compares integral estimators at equal sample count:
+//   plain MC          uniform samples of f * w
+//   importance        samples from w (the natural distribution for I)
+//   wavelet-pruned    estimate coefficients from uniform particles, keep the
+//                     M largest |c_hat d|, sum c_hat d
+//   oracle-pruned     exact coefficients, same M (truncation floor)
 
 import { HAAR } from "../src/wavelets.mjs";
 import { mwtND } from "../src/wavelets_nd.mjs";
 import { sceneField } from "../src/fields.mjs";
-import { logLogSlope } from "../src/metrics.mjs";
+import { mulberry32 } from "../src/rng.mjs";
+import { mean, variance, logLogSlope } from "../src/metrics.mjs";
 
 const frac = (v) => v - Math.floor(v);
 
-export function runExpQ({
-  N = 64,
-  T = 16,
-  vx = 0.004,
-  vy = 0.0024,
-  shutter = [4, 12],
-  pixel = [16, 16],
-  pixelSize = 8,
-  keeps = [1, 4, 16, 64, 256, 1024, 4096, 16384],
-} = {}) {
+function makeData(N, T, vx, vy, shutter, pixel, pixelSize) {
   const dims = [N, N, T];
   const total = N * N * T;
   const f = new Float64Array(total);
@@ -48,13 +47,13 @@ export function runExpQ({
       for (let c = pixel[0]; c < pixel[0] + pixelSize; c++) w[(t * N + r) * N + c] = wNorm;
     }
   }
+  return { dims, total, f, w };
+}
 
-  const c = mwtND(f, dims, HAAR.h);
-  const d = mwtND(w, dims, HAAR.h);
-
-  // Exact quadrature over the pixel and the shutter interval.
+function exactIntegral(N, T, vx, vy, shutter, pixel, pixelSize) {
   const Mq = 128;
   const tq = 128;
+  const shutterLen = shutter[1] - shutter[0];
   const x0 = pixel[0] / N;
   const x1 = (pixel[0] + pixelSize) / N;
   const y0 = pixel[1] / N;
@@ -72,7 +71,24 @@ export function runExpQ({
       }
     }
   }
-  const exact = sum / count;
+  return sum / count;
+}
+
+export function runExpQ({
+  N = 64,
+  T = 16,
+  vx = 0.004,
+  vy = 0.0024,
+  shutter = [4, 12],
+  pixel = [16, 16],
+  pixelSize = 8,
+  keeps = [1, 4, 16, 64, 256, 1024, 4096, 16384],
+} = {}) {
+  const { dims, total, f, w } = makeData(N, T, vx, vy, shutter, pixel, pixelSize);
+  const exact = exactIntegral(N, T, vx, vy, shutter, pixel, pixelSize);
+
+  const c = mwtND(f, dims, HAAR.h);
+  const d = mwtND(w, dims, HAAR.h);
 
   const p = Array.from(c, (v, i) => v * d[i]);
   const I_full = p.reduce((a, b) => a + b, 0);
@@ -99,12 +115,102 @@ export function runExpQ({
     weighted: Math.abs(cum(byP, M) - I_full) / Math.abs(I_full),
   }));
 
-  const errPlain = rows.map((r) => r.plain);
-  const errWeighted = rows.map((r) => r.weighted);
   const slopes = {
-    plain: logLogSlope(rows.map((r) => r.M), errPlain),
-    weighted: logLogSlope(rows.map((r) => r.M), errWeighted),
+    plain: logLogSlope(rows.map((r) => r.M), rows.map((r) => r.plain)),
+    weighted: logLogSlope(rows.map((r) => r.M), rows.map((r) => r.weighted)),
   };
 
   return { dims, total, exact, I_full, gridVsExact: Math.abs(I_full - exact) / Math.abs(exact), zeroD, tinyD, maxAbsD, rows, slopes };
+}
+
+// ---------------------------------------------------------------------------
+// Estimator comparison at equal sample count.
+
+export function runExpQEstimators({
+  N = 64,
+  T = 16,
+  vx = 0.004,
+  vy = 0.0024,
+  shutter = [4, 12],
+  pixel = [16, 16],
+  pixelSize = 8,
+  sampleCounts = [4096, 16384],
+  seeds = 100,
+  keeps = [1, 4, 16, 64, 256, 1024],
+} = {}) {
+  const { dims, total, f, w } = makeData(N, T, vx, vy, shutter, pixel, pixelSize);
+  const exact = exactIntegral(N, T, vx, vy, shutter, pixel, pixelSize);
+  const cTrue = mwtND(f, dims, HAAR.h);
+  const d = mwtND(w, dims, HAAR.h);
+  const pTrue = Array.from(cTrue, (v, i) => v * d[i]);
+  const Ifull = pTrue.reduce((a, b) => a + b, 0);
+  const orderTrue = [...pTrue.keys()].filter((i) => i !== 0).sort((a, b) => Math.abs(pTrue[b]) - Math.abs(pTrue[a]));
+  const oracleCum = (M) => {
+    let s = pTrue[0];
+    for (let k = 0; k < Math.min(M, orderTrue.length); k++) s += pTrue[orderTrue[k]];
+    return Math.abs(s - Ifull) / Math.abs(Ifull);
+  };
+
+  const shutterLen = shutter[1] - shutter[0];
+  const wNorm = 1 / (shutterLen * pixelSize * pixelSize);
+  const wAt = (x, y, t) =>
+    x >= pixel[0] / N && x < (pixel[0] + pixelSize) / N &&
+    y >= pixel[1] / N && y < (pixel[1] + pixelSize) / N &&
+    t >= shutter[0] && t < shutter[1]
+      ? wNorm
+      : 0;
+
+  const out = [];
+  for (const S of sampleCounts) {
+    const plainVals = [];
+    const isVals = [];
+    const pruned = Object.fromEntries(keeps.map((k) => [k, []]));
+    for (let s = 0; s < seeds; s++) {
+      const rng = mulberry32(3000 + s);
+      // Uniform particles -> weighted coefficient estimate.
+      const hist = new Float64Array(total);
+      let plain = 0;
+      for (let i = 0; i < S; i++) {
+        const x = rng();
+        const y = rng();
+        const t = rng() * T;
+        const v = sceneField(frac(x - vx * t), frac(y - vy * t));
+        plain += v * wAt(x, y, t);
+        const ti = Math.min(T - 1, Math.floor(t));
+        const r = Math.min(N - 1, Math.floor(y * N));
+        const c = Math.min(N - 1, Math.floor(x * N));
+        hist[(ti * N + r) * N + c] += v / S;
+      }
+      plainVals.push(plain);
+      const cHat = mwtND(hist, dims, HAAR.h);
+      const pHat = Array.from(cHat, (v, i) => v * d[i]);
+      const order = [...pHat.keys()].filter((i) => i !== 0).sort((a, b) => Math.abs(pHat[b]) - Math.abs(pHat[a]));
+      for (const M of keeps) {
+        let sum = pHat[0];
+        for (let k = 0; k < Math.min(M, order.length); k++) sum += pHat[order[k]];
+        pruned[M].push(sum);
+      }
+      // Importance sampling from w.
+      let isSum = 0;
+      for (let i = 0; i < S; i++) {
+        const x = (pixel[0] + rng() * pixelSize) / N;
+        const y = (pixel[1] + rng() * pixelSize) / N;
+        const t = shutter[0] + rng() * shutterLen;
+        isSum += sceneField(frac(x - vx * t), frac(y - vy * t));
+      }
+      isVals.push(isSum / S);
+    }
+    const stats = (vals) => {
+      const m = mean(vals);
+      return { mean: m, variance: variance(vals), mse: mean(vals.map((v) => (v - exact) ** 2)) };
+    };
+    out.push({
+      samples: S,
+      exact,
+      plain: stats(plainVals),
+      importance: stats(isVals),
+      pruned: keeps.map((M) => ({ M, ...stats(pruned[M]), oracle: oracleCum(M) })),
+    });
+  }
+  return { dims, sampleCounts, seeds, keeps, rows: out };
 }
