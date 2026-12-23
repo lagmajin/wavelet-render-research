@@ -1,5 +1,15 @@
 device: NVIDIA GeForce RTX 4070 Ti (sm_89, 60 SMs)
-N=512  naive_ms=0.01808 fused_ms=0.00435 vec4_ms=0.00473 vec4io_ms=0.00525 shared_ms=0.00572 multi_ms=0.07782 multipp_ms=0.04113 multippv_ms=0.04187 vec4io_GBps= 399.2 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
-N=1024 naive_ms=0.06340 fused_ms=0.00735 vec4_ms=0.00736 vec4io_ms=0.00827 shared_ms=0.00839 multi_ms=0.15536 multipp_ms=0.07876 multippv_ms=0.08403 vec4io_GBps=1013.9 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
-N=2048 naive_ms=0.24754 fused_ms=0.01253 vec4_ms=0.01305 vec4io_ms=0.01351 shared_ms=0.01481 multi_ms=0.15744 multipp_ms=0.08462 multippv_ms=0.08215 vec4io_GBps=2484.3 maxErrVec4io=0.00e+00 maxErrShared=1.79e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
-N=4096 naive_ms=1.26102 fused_ms=0.34803 vec4_ms=0.34880 vec4io_ms=0.34958 shared_ms=0.35068 multi_ms=0.84785 multipp_ms=0.44848 multippv_ms=0.44603 vec4io_GBps= 383.9 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
+N=512  naive_ms=0.01807 fused_ms=0.00460 vec4_ms=0.00507 vec4io_ms=0.00528 shared_ms=0.00607 multi_ms=0.07937 multipp_ms=0.04464 multippv_ms=0.04492 vec4io_GBps= 396.9 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
+N=1024 naive_ms=0.06361 fused_ms=0.00887 vec4_ms=0.00908 vec4io_ms=0.00854 shared_ms=0.00796 multi_ms=0.16524 multipp_ms=0.08468 multippv_ms=0.08691 vec4io_GBps= 982.3 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
+N=2048 naive_ms=0.23192 fused_ms=0.01420 vec4_ms=0.01312 vec4io_ms=0.01352 shared_ms=0.01490 multi_ms=0.15956 multipp_ms=0.08674 multippv_ms=0.09125 vec4io_GBps=2482.4 maxErrVec4io=0.00e+00 maxErrShared=1.79e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
+N=4096 naive_ms=1.20825 fused_ms=0.34458 vec4_ms=0.34317 vec4io_ms=0.34632 shared_ms=0.35427 multi_ms=0.86271 multipp_ms=0.43174 multippv_ms=0.43277 vec4io_GBps= 387.6 maxErrVec4io=0.00e+00 maxErrShared=2.38e-07 maxErrMulti=0.00e+00 maxErrMultiPP=0.00e+00 maxErrMultiPPV=0.00e+00
+
+# 再現性: 同じバイナリを 5 回実行した中央値と範囲 (ms)
+# N      fused min/med/max        vec4io med   shared med   multiPP med
+# 512    0.00412 / 0.00460 / 0.00546   0.00494      0.00526      0.04464
+# 1024   0.00657 / 0.00766 / 0.00887   0.00834      0.00796      0.08468
+# 2048   0.01255 / 0.01286 / 0.01420   0.01361      0.01493      0.08608
+# 4096   0.34034 / 0.34458 / 0.35796   0.34957      0.35581      0.43523
+#
+# 同一環境では ±3% (N=4096) 〜 ±15% (N=1024) 程度。実行環境の負荷で
+# さらに大きく変わる (これまでのラウンドでは同一カーネルが 2〜3 倍動いたこともある)。
