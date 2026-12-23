@@ -466,8 +466,7 @@ function vcycle3A(u, f, N, opts) {
     return;
   }
   const smooth = (uu, ff, Nl, nu) => {
-    if (opts.smoother === "line-x-row") smoothGalerkinRow(uu, ff, Nl, chain, nu);
-    else if (opts.smoother === "point") smoothPointDims(uu, ff, nk, nr, nc, nu, opts.ax, opts.ay, opts.az, opts.omega);
+    if (opts.smoother === "point") smoothPoint3A(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az, opts.omega);
     else if (opts.smoother === "line-x") smoothLine3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az, "x");
     else if (opts.smoother === "line-adaptive") smoothAdaptive3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
     else smoothAlternate3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);

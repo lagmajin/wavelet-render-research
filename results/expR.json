@@ -1349,15 +1349,35 @@
     "rows": [
       {
         "case": "strong y,z (1e-3:1:1)",
+        "omega": 0.6666666666666666,
         "iterations": 60,
         "converged": false,
-        "finalResidual": null
+        "finalResidual": null,
+        "debugLog": []
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "omega": 0.3333333333333333,
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": null,
+        "debugLog": []
       },
       {
         "case": "isotropic",
+        "omega": 0.6666666666666666,
         "iterations": 60,
         "converged": false,
-        "finalResidual": null
+        "finalResidual": null,
+        "debugLog": []
+      },
+      {
+        "case": "isotropic",
+        "omega": 0.3333333333333333,
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": null,
+        "debugLog": []
       }
     ]
   },
