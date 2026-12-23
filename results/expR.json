@@ -1294,5 +1294,39 @@
         "finalResidual": 9.111512458711747e-9
       }
     ]
+  },
+  "semicoarseningGalerkinExact": {
+    "N": 16,
+    "tol": 1e-8,
+    "rows": [
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "point",
+        "iterations": 16,
+        "converged": true,
+        "finalResidual": 4.66599052360426e-9
+      },
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "line-yz",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 7.350947330552534e-8
+      },
+      {
+        "case": "isotropic",
+        "smoother": "point",
+        "iterations": 19,
+        "converged": true,
+        "finalResidual": 7.678537337827355e-9
+      },
+      {
+        "case": "isotropic",
+        "smoother": "line-yz",
+        "iterations": 10,
+        "converged": true,
+        "finalResidual": 5.054871965680655e-9
+      }
+    ]
   }
 }

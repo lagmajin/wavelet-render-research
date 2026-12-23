@@ -798,3 +798,43 @@ export function runExpRSemiGalerkin({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
   }
   return { N, tol, rows };
 }
+
+// Galerkin semicoarsening with the exact coarse diagonal in the line row
+// system (obtained by applying the Galerkin operator to unit vectors at every
+// level except the finest, where the diagonal is the analytic 2(ax+ay+az)).
+export function runExpRSemiGalerkinExact({ N = 16, tol = 1e-8, maxIter = 60 } = {}) {
+  const uStar = exactSolution3(N);
+  const cases = [
+    { name: "strong y,z (1e-3:1:1)", ax: 1e-3, ay: 1, az: 1 },
+    { name: "isotropic", ax: 1, ay: 1, az: 1 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
+    const chain = makeGalerkinChain([N, N, N], kase.ax, kase.ay, kase.az);
+    chain.diags = chain.dims.map((d, l) => {
+      if (l === 0) return null;
+      const n = d[0] * d[1] * d[2];
+      const out = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const e = new Float64Array(n);
+        e[i] = 1;
+        out[i] = chain.apply(l, e)[i];
+      }
+      return out;
+    });
+    for (const smoother of ["point", "line-yz"]) {
+      const u = new Float64Array(N * N * N);
+      for (let it = 1; it <= maxIter; it++) {
+        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother });
+        const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
+        if (res < tol) {
+          rows.push({ case: kase.name, smoother, iterations: it, converged: true, finalResidual: res });
+          break;
+        }
+        if (it === maxIter) rows.push({ case: kase.name, smoother, iterations: it, converged: false, finalResidual: res });
+      }
+    }
+  }
+  return { N, tol, rows };
+}
