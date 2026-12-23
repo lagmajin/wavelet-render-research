@@ -73,3 +73,16 @@ for (let i = 0; i < nC; i++) for (let j = 0; j < nC; j++) dAc = Math.max(dAc, Ma
 let mx = 0;
 for (const row of Ac) for (const v of row) mx = Math.max(mx, Math.abs(v));
 console.log("explicit A_c: max |A_c - A_c^T| =", dAc.toExponential(2), "| max |A_c| =", mx.toExponential(2));
+
+// Stencil comparison per coarse index.
+for (const i of [0, 1, 8, 16, 64]) {
+  const entries = [];
+  for (let j = 0; j < nF; j++) {
+    const rv = Rcol[j][i];
+    const pv = 0.5 * Pmat[j][i];
+    if (Math.abs(rv) > 1e-12 || Math.abs(pv) > 1e-12) {
+      entries.push(`${j}(${Math.floor(j / (N * N))},${Math.floor(j / N) % N},${j % N}):R=${rv.toFixed(3)}/P=${pv.toFixed(3)}`);
+    }
+  }
+  console.log("coarse i=" + i + ":", entries.join(" "));
+}

@@ -590,7 +590,8 @@ export function prolongYZ(ec, Nk, Nr, Nc, coarsenK = true) {
   const Mr = Nr >> 1;
   const u = new Float64Array(Nk * Nr * Nc);
   for (let k = 0; k < Nk; k++) {
-    const kf = k / 2;
+    // When k is not coarsened the coarse index maps to the fine one exactly.
+    const kf = coarsenK ? k / 2 : k;
     const k0 = Math.floor(kf);
     const tk = kf - k0;
     for (let r = 0; r < Nr; r++) {
