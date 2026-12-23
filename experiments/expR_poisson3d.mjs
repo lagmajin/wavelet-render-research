@@ -466,7 +466,8 @@ function vcycle3A(u, f, N, opts) {
     return;
   }
   const smooth = (uu, ff, Nl, nu) => {
-    if (opts.smoother === "point") smoothPoint3A(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
+    if (opts.smoother === "line-x-row") smoothGalerkinRow(uu, ff, Nl, chain, nu);
+    else if (opts.smoother === "point") smoothPoint3A(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
     else if (opts.smoother === "line-x") smoothLine3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az, "x");
     else if (opts.smoother === "line-adaptive") smoothAdaptive3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
     else smoothAlternate3(uu, ff, Nl, nu, opts.ax, opts.ay, opts.az);
@@ -752,6 +753,56 @@ function smoothGalerkin(u, f, level, chain, nu, omega = 2 / 3, smoother = "point
     for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - Au[i]) / diag);
   }
 }
+// Exact x-line tridiagonal block of the Galerkin operator, obtained by
+// applying the operator to unit vectors.
+function exactLineRows(chain, level) {
+  const [Nk, Nr, Nc] = chain.dims[level];
+  const n = Nk * Nr * Nc;
+  const diag = new Float64Array(n);
+  const lower = new Float64Array(n);
+  const upper = new Float64Array(n);
+  for (let idx = 0; idx < n; idx++) {
+    const e = new Float64Array(n);
+    e[idx] = 1;
+    const Ae = chain.apply(level, e);
+    const c = idx % Nc;
+    diag[idx] = Ae[idx];
+    lower[idx] = Ae[idx - c + ((c - 1 + Nc) % Nc)];
+    upper[idx] = Ae[idx - c + ((c + 1) % Nc)];
+  }
+  return { diag, lower, upper };
+}
+
+// Line Gauss-Seidel whose row systems are the exact Galerkin line blocks:
+// per line, solve A_ll u_new = f - A u_old + A_ll u_old.
+function smoothGalerkinRow(u, f, level, chain, nu) {
+  const [Nk, Nr, Nc] = chain.dims[level];
+  const rows = chain.rows[level];
+  for (let it = 0; it < nu; it++) {
+    const Au = chain.apply(level, u);
+    for (let k = 0; k < Nk; k++) {
+      for (let r = 0; r < Nr; r++) {
+        const lower = new Float64Array(Nc);
+        const dg = new Float64Array(Nc);
+        const upper = new Float64Array(Nc);
+        const rhs = new Float64Array(Nc);
+        for (let c = 0; c < Nc; c++) {
+          const idx = (k * Nr + r) * Nc + c;
+          lower[c] = rows.lower[idx];
+          dg[c] = rows.diag[idx];
+          upper[c] = rows.upper[idx];
+          const cm = (k * Nr + r) * Nc + ((c - 1 + Nc) % Nc);
+          const cp = (k * Nr + r) * Nc + ((c + 1) % Nc);
+          const allu = rows.lower[idx] * u[cm] + rows.diag[idx] * u[idx] + rows.upper[idx] * u[cp];
+          rhs[c] = f[idx] - Au[idx] + allu;
+        }
+        const sol = solveCyclicTridiagonal(lower, dg, upper, rhs);
+        for (let c = 0; c < Nc; c++) u[(k * Nr + r) * Nc + c] = sol[c];
+      }
+    }
+  }
+}
+
 function vcycleGalerkin(u, f, level, chain, opts) {
   const [nk, nr, nc] = chain.dims[level];
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
@@ -824,7 +875,18 @@ export function runExpRSemiGalerkinExact({ N = 16, tol = 1e-8, maxIter = 60 } = 
       }
       return out;
     });
-    for (const smoother of ["point", "line-yz"]) {
+    chain.rows = chain.dims.map((d, l) => {
+      if (l === 0) {
+        const n = d[0] * d[1] * d[2];
+        return {
+          diag: new Float64Array(n).fill(2 * kase.ax + 2 * kase.ay + 2 * kase.az),
+          lower: new Float64Array(n).fill(-kase.ax),
+          upper: new Float64Array(n).fill(-kase.ax),
+        };
+      }
+      return exactLineRows(chain, l);
+    });
+    for (const smoother of ["point", "line-yz", "line-x-row"]) {
       const u = new Float64Array(N * N * N);
       for (let it = 1; it <= maxIter; it++) {
         vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother });

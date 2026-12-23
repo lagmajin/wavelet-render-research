@@ -1314,6 +1314,13 @@
         "finalResidual": 7.350947330552534e-8
       },
       {
+        "case": "strong y,z (1e-3:1:1)",
+        "smoother": "line-x-row",
+        "iterations": 13,
+        "converged": true,
+        "finalResidual": 6.941609302884838e-9
+      },
+      {
         "case": "isotropic",
         "smoother": "point",
         "iterations": 19,
@@ -1326,6 +1333,13 @@
         "iterations": 10,
         "converged": true,
         "finalResidual": 5.054871965680655e-9
+      },
+      {
+        "case": "isotropic",
+        "smoother": "line-x-row",
+        "iterations": 15,
+        "converged": true,
+        "finalResidual": 4.404555495793397e-9
       }
     ]
   },
