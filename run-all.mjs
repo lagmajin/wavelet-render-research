@@ -6,7 +6,7 @@ import { runExpB, adaptiveSampleImage, groundTruthImage } from "./experiments/ex
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
-import { runExpF, runExpFShear, runExpFAngularRank, runExpFOccluded, runExpFMultilayer } from "./experiments/expF_lightfield_4d.mjs";
+import { runExpF, runExpFShear, runExpFAngularRank, runExpFOccluded, runExpFMultilayer, runExpFLayerWise } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC, runExpIOmega, runExpIContrast } from "./experiments/expI_wavelet_multigrid.mjs";
@@ -46,6 +46,8 @@ console.log("exp F: occluded light field ...");
 const FO = runExpFOccluded();
 console.log("exp F: multilayer light field ...");
 const FML = runExpFMultilayer();
+console.log("exp F: layer-wise alignment ...");
+const FLW = runExpFLayerWise();
 console.log("exp G: integral skipping ...");
 const G = runExpG();
 console.log("exp H: residual rendering ...");
@@ -158,7 +160,7 @@ writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
-writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR, occluded: FO, multilayer: FML }, null, 2));
+writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR, occluded: FO, multilayer: FML, layerWise: FLW }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC }, null, 2));
@@ -928,6 +930,10 @@ const fmlTable = table(
   ["構成", "層数", "指数"],
   FML.rows.map((r) => [r.name, r.layers, f3(r.slope)]),
 );
+const flwTable = table(
+  ["予算 M", "単純 M 項", "層別整列 (最良)", "最良分割", "gain"],
+  FLW.rows.map((r) => [r.budget, sci(r.plain), sci(r.layered), r.split, f2(r.gain)]),
+);
 const foTable = table(
   ["前景視差", "背景視差", "前景のみ", "背景のみ", "遮蔽あり"],
   FO.rows.map((r) => [r.front, r.back, f3(r.frontSlope), f3(r.backSlope), f3(r.occludedSlope)]),
@@ -1400,6 +1406,7 @@ ${fmlTable}
 - 層が増えるほど指数は平坦化し、3–4 層で −0.167 ≈ −1/6 に飽和する。これは 4 次元のエッジ支配の理論値そのもの。
 - 単層 (−0.213) では滑らかな領域が支配的だが、視差層と遮蔽境界が増えると最悪ケースの指数に漸近する。
 - 含意: 複数視差の混在は「最悪ケースへの飽和」として現れ、層数をこれ以上増やしても指数的には悪化しない。
+- 層別整列 (前景・背景をそれぞれの視差で整列し、マスクと合わせて同じ総予算で符号化) は単純 M 項に勝てない (M=4096 で gain ${f2(FLW.rows[FLW.rows.length - 1].gain)})。層に分けると各層は安くなるが、遮蔽マスクが 4 次元の境界を持ち高価なため。
 
 ## G. Wavelet Integral Skipping
 

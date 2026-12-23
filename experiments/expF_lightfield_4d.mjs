@@ -14,6 +14,7 @@
 
 import { HAAR, dwt2, idwt2, rankDetails, composeKept, l2sq } from "../src/wavelets.mjs";
 import { mwt4, imwt4 } from "../src/wavelets_nd.mjs";
+import { mwtND, imwtND } from "../src/wavelets_nd.mjs";
 import { sceneField } from "../src/fields.mjs";
 import { eigenSym } from "../src/linalg.mjs";
 import { logLogSlope } from "../src/metrics.mjs";
@@ -292,4 +293,93 @@ export function runExpFMultilayer({
     rows.push({ name: cfg.name, layers: cfg.layers.length, curve, slope: slopeOf(curve) });
   }
   return { dims, keeps, rows };
+}
+
+// Layer-wise disparity alignment: the occluded light field
+//   L = alpha * F + (1 - alpha) * B
+// with F and B each shear-aligned to their own disparity (so both are
+// view-independent) and alpha the binary occlusion mask. Each component is
+// wavelet coded with its share of the total budget and compared with the plain
+// M-term approximation of L at the same budget.
+export function runExpFLayerWise({
+  dims = [32, 32, 16, 16],
+  keeps = [256, 1024, 4096],
+  front = 0.25,
+  back = 0.75,
+  radius = 0.25,
+  splits = [0.8, 0.9, 0.95],
+} = {}) {
+  const [D0, D1, D2, D3] = dims;
+  const total = D0 * D1 * D2 * D3;
+  const F = new Float64Array(total);
+  const Bv = new Float64Array(total);
+  const AL = new Float64Array(total);
+  const LF = new Float64Array(total);
+  for (let i0 = 0; i0 < D0; i0++) {
+    for (let i1 = 0; i1 < D1; i1++) {
+      for (let i2 = 0; i2 < D2; i2++) {
+        for (let i3 = 0; i3 < D3; i3++) {
+          const s = (i0 + 0.5) / D0;
+          const t = (i1 + 0.5) / D1;
+          const u = (i2 + 0.5) / D2;
+          const v = (i3 + 0.5) / D3;
+          const xf = frac(s + front * u);
+          const yf = frac(t + front * v);
+          const xb = frac(s + back * u);
+          const yb = frac(t + back * v);
+          const a = Math.hypot(xf - 0.5, yf - 0.5) < radius ? 1 : 0;
+          const idx = ((i0 * D1 + i1) * D2 + i2) * D3 + i3;
+          F[idx] = sceneField(xf, yf);
+          Bv[idx] = sceneField(xb, yb);
+          AL[idx] = a;
+          LF[idx] = a ? F[idx] : Bv[idx];
+        }
+      }
+    }
+  }
+
+  const transform = (x) => mwtND(x, dims, HAAR.h);
+  const cF = transform(F);
+  const cB = transform(Bv);
+  const cA = transform(AL);
+  const cL = transform(LF);
+  const rank = (c) => [...c.keys()].filter((i) => i !== 0).sort((a, b) => Math.abs(c[b]) - Math.abs(c[a]));
+  const rF = rank(cF);
+  const rB = rank(cB);
+  const rA = rank(cA);
+  const rL = rank(cL);
+  const keepRecon = (c, order, M) => {
+    const out = new Float64Array(c.length);
+    out[0] = c[0];
+    for (let k = 0; k < Math.min(M, order.length); k++) out[order[k]] = c[order[k]];
+    return imwtND(out, dims, HAAR.h);
+  };
+  const relErr = (rec) => {
+    let e = 0;
+    let r2 = 0;
+    for (let i = 0; i < rec.length; i++) {
+      e += (rec[i] - LF[i]) ** 2;
+      r2 += LF[i] * LF[i];
+    }
+    return Math.sqrt(e / r2);
+  };
+
+  const rows = [];
+  for (const M of keeps) {
+    const plain = relErr(keepRecon(cL, rL, M));
+    let best = { error: Infinity, split: 0 };
+    for (const split of splits) {
+      const Ma = Math.round(split * M);
+      const Ml = Math.round((M - Ma) / 2);
+      const ah = keepRecon(cA, rA, Ma);
+      const fh = keepRecon(cF, rF, Ml);
+      const bh = keepRecon(cB, rB, Ml);
+      const rec = new Float64Array(total);
+      for (let i = 0; i < total; i++) rec[i] = ah[i] * fh[i] + (1 - ah[i]) * bh[i];
+      const err = relErr(rec);
+      if (err < best.error) best = { error: err, split };
+    }
+    rows.push({ budget: M, plain, layered: best.error, split: best.split, gain: plain / best.error });
+  }
+  return { dims, keeps, front, back, radius, rows };
 }
