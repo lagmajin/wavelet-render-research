@@ -1687,6 +1687,25 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
       const beta = rzNew / rz;
       rz = rzNew;
       for (let i = 0; i < n; i++) p[i] = zNew[i] + beta * p[i];
+      // Periodic true-residual restart: the recursive residual can drift when
+      // the preconditioner is ill conditioned.
+      if (usePrecond && it % 25 === 0) {
+        const xtrue = Ahat(x);
+        let drift = 0;
+        let trueNorm = 0;
+        const rTrue = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+          rTrue[i] = fHat[i] - xtrue[i];
+          drift += (rTrue[i] - r[i]) ** 2;
+          trueNorm += rTrue[i] * rTrue[i];
+        }
+        if (Math.sqrt(drift) > 0.5 * Math.sqrt(trueNorm)) {
+          r.set(rTrue);
+          const zr = precond(r);
+          rz = dot(r, zr);
+          p.set(zr);
+        }
+      }
     }
     return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
   };
