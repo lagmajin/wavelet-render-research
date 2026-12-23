@@ -77,6 +77,7 @@ console.log("exp R: 3D Poisson ...");
 const R = runExpR();
 console.log("exp U: volumetric visibility ...");
 const U = runExpU();
+const UA = runExpU({ mode: "adaptive" });
 const RLine = runExpRLine();
 console.log("exp R: semicoarsening ...");
 const RSemi = runExpRSemi();
@@ -189,7 +190,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
-writeFileSync(`${OUT}/expU.json`, JSON.stringify(U, null, 2));
+writeFileSync(`${OUT}/expU.json`, JSON.stringify({ fixed: U, adaptive: UA }, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY, variableCoefficient: RVC }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
 writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
@@ -1272,8 +1273,17 @@ const oTable = table(
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
 const uTable = table(
-  ["tau", "省略率", "ブロック評価", "相対誤差"],
-  U.rows.map((r) => [r.tau, `${(100 * r.skippedFraction).toFixed(1)}%`, r.blockEvals, r.relError === 0 ? "0" : sci(r.relError)]),
+  ["z 積分", "tau", "省略率", "ブロック評価", "sigma 評価", "相対誤差"],
+  [U, UA].flatMap((res) =>
+    res.rows.map((r) => [
+      res.mode === "adaptive" ? "適応 (maxDepth 8)" : "固定スライス",
+      r.tau,
+      `${(100 * r.skippedFraction).toFixed(1)}%`,
+      r.blockEvals,
+      r.sigmaEvals,
+      r.relError === 0 ? "0" : sci(r.relError),
+    ]),
+  ),
 );
 const tRow = (mode, smoother) => Tres.rows.find((r) => r.mode === mode && r.smoother === smoother);
 const teRow = (mode, smoother) => TE8.find((r) => r.mode === mode && r.smoother === smoother);
@@ -1972,6 +1982,7 @@ ${uTable}
 - τ=0.1 までは省略なし。τ=0.3 で ${(100 * U.rows[2].skippedFraction).toFixed(1)}% を省略し相対誤差 ${sci(U.rows[2].relError)}、τ=0.5 で ${(100 * U.rows[3].skippedFraction).toFixed(1)}% で ${sci(U.rows[3].relError)}。
 - 誤差は上界どおり τ 程度に収まる (τ=0.5、面積 25% で理論上限 0.25 に対し実測 ${f2(U.rows[3].relError)})。
 - 密度の下限は空領域で 0 になるため、塊の少ない場では上界が弱く、省略できるのは本当に不透明な領域に限られる。ブロック評価数も ${U.rows[0].blockEvals} → ${U.rows[3].blockEvals} と控えめ。
+- z 方向を適応分割 (密度が非零の区間だけ細分化、maxDepth 8) すると省略率は τ=0.3 で ${(100 * U.rows[2].skippedFraction).toFixed(1)}% → ${(100 * UA.rows[2].skippedFraction).toFixed(1)}%、τ=0.5 で ${(100 * U.rows[3].skippedFraction).toFixed(1)}% → ${(100 * UA.rows[3].skippedFraction).toFixed(1)}% とわずかに改善するだけだが、sigma 評価は ${(UA.rows[3].sigmaEvals / U.rows[3].sigmaEvals).toFixed(1)} 倍に増える。固定スライスで既に上界はほぼ飽和している。
 
 ## まとめ
 

@@ -1,29 +1,78 @@
 {
-  "N": 64,
-  "rows": [
-    {
-      "tau": 0,
-      "skippedFraction": 0,
-      "blockEvals": 5461,
-      "relError": 0
-    },
-    {
-      "tau": 0.1,
-      "skippedFraction": 0,
-      "blockEvals": 5461,
-      "relError": 0
-    },
-    {
-      "tau": 0.3,
-      "skippedFraction": 0.1083984375,
-      "blockEvals": 5053,
-      "relError": 0.08379153611198475
-    },
-    {
-      "tau": 0.5,
-      "skippedFraction": 0.24951171875,
-      "blockEvals": 4401,
-      "relError": 0.19340344556018615
-    }
-  ]
+  "fixed": {
+    "N": 64,
+    "mode": "fixed",
+    "rows": [
+      {
+        "tau": 0,
+        "mode": "fixed",
+        "skippedFraction": 0,
+        "blockEvals": 5461,
+        "sigmaEvals": 349504,
+        "relError": 0
+      },
+      {
+        "tau": 0.1,
+        "mode": "fixed",
+        "skippedFraction": 0,
+        "blockEvals": 5461,
+        "sigmaEvals": 699008,
+        "relError": 0
+      },
+      {
+        "tau": 0.3,
+        "mode": "fixed",
+        "skippedFraction": 0.1083984375,
+        "blockEvals": 5053,
+        "sigmaEvals": 1022400,
+        "relError": 0.08379153611198475
+      },
+      {
+        "tau": 0.5,
+        "mode": "fixed",
+        "skippedFraction": 0.24951171875,
+        "blockEvals": 4401,
+        "sigmaEvals": 1304064,
+        "relError": 0.19340344556018615
+      }
+    ]
+  },
+  "adaptive": {
+    "N": 64,
+    "mode": "adaptive",
+    "rows": [
+      {
+        "tau": 0,
+        "mode": "adaptive",
+        "skippedFraction": 0,
+        "blockEvals": 5461,
+        "sigmaEvals": 1765471,
+        "relError": 0
+      },
+      {
+        "tau": 0.1,
+        "mode": "adaptive",
+        "skippedFraction": 0,
+        "blockEvals": 5461,
+        "sigmaEvals": 3530942,
+        "relError": 0
+      },
+      {
+        "tau": 0.3,
+        "mode": "adaptive",
+        "skippedFraction": 0.115966796875,
+        "blockEvals": 5017,
+        "sigmaEvals": 5069529,
+        "relError": 0.08889085291140103
+      },
+      {
+        "tau": 0.5,
+        "mode": "adaptive",
+        "skippedFraction": 0.25927734375,
+        "blockEvals": 4389,
+        "sigmaEvals": 6287208,
+        "relError": 0.20198073434114455
+      }
+    ]
+  }
 }

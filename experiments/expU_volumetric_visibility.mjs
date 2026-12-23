@@ -38,7 +38,7 @@ const sigmaMin = (x0, x1, y0, y1, z0, z1) => {
   return v;
 };
 
-export function runExpU({ N = 64, tolerances = [0, 0.1, 0.3, 0.5], levels = 6 } = {}) {
+export function runExpU({ N = 64, tolerances = [0, 0.1, 0.3, 0.5], maxDepth = 8, mode = "fixed" } = {}) {
   const dz = 1 / N;
   // Exact transmittance per pixel.
   const V = new Float64Array(N * N);
@@ -52,9 +52,26 @@ export function runExpU({ N = 64, tolerances = [0, 0.1, 0.3, 0.5], levels = 6 } 
   let ref2 = 0;
   for (const v of V) ref2 += v * v;
 
+  let sigmaEvals = 0;
+  const tauMinAdaptive = (x0, x1, y0, y1) => {
+    // Refine z only where the density is non-negligible; a smaller z-box has a
+    // larger minimum, so refining tightens the tau lower bound.
+    const rec = (z0, z1, depth) => {
+      sigmaEvals++;
+      const smin = sigmaMin(x0, x1, y0, y1, z0, z1);
+      if (smin <= 1e-6 || depth >= maxDepth) return smin * (z1 - z0);
+      const zm = 0.5 * (z0 + z1);
+      return rec(z0, zm, depth + 1) + rec(zm, z1, depth + 1);
+    };
+    return rec(0, 1, 0);
+  };
   const tauMinTile = (x0, x1, y0, y1) => {
+    if (mode === "adaptive") return tauMinAdaptive(x0, x1, y0, y1);
     let tau = 0;
-    for (let k = 0; k < N; k++) tau += sigmaMin(x0, x1, y0, y1, k / N, (k + 1) / N) * dz;
+    for (let k = 0; k < N; k++) {
+      sigmaEvals++;
+      tau += sigmaMin(x0, x1, y0, y1, k / N, (k + 1) / N) * dz;
+    }
     return tau;
   };
 
@@ -78,7 +95,7 @@ export function runExpU({ N = 64, tolerances = [0, 0.1, 0.3, 0.5], levels = 6 } 
     walk(0, 0, N);
     let err2 = 0;
     for (let i = 0; i < V.length; i++) if (mask[i]) err2 += V[i] * V[i];
-    rows.push({ tau, skippedFraction: skipped / (N * N), blockEvals: evals, relError: Math.sqrt(err2 / ref2) });
+    rows.push({ tau, mode, skippedFraction: skipped / (N * N), blockEvals: evals, sigmaEvals, relError: Math.sqrt(err2 / ref2) });
   }
-  return { N, rows };
+  return { N, mode, rows };
 }
