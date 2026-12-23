@@ -22,6 +22,7 @@ import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted
 import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGalerkinExact, runExpRSemiGalerkinY, runExpRVarCoeff } from "./experiments/expR_poisson3d.mjs";
 import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiments/expS_spatiotemporal.mjs";
 import { runExpT, runExpTExact } from "./experiments/expT_semicoarsening_2d.mjs";
+import { runExpU } from "./experiments/expU_volumetric_visibility.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -74,6 +75,8 @@ console.log("exp Q: temporal weighted integral ...");
 const Q = { ...runExpQ(), estimators: runExpQEstimators() };
 console.log("exp R: 3D Poisson ...");
 const R = runExpR();
+console.log("exp U: volumetric visibility ...");
+const U = runExpU();
 const RLine = runExpRLine();
 console.log("exp R: semicoarsening ...");
 const RSemi = runExpRSemi();
@@ -186,6 +189,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
+writeFileSync(`${OUT}/expU.json`, JSON.stringify(U, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY, variableCoefficient: RVC }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
 writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
@@ -1267,6 +1271,10 @@ const oTable = table(
 );
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
+const uTable = table(
+  ["tau", "省略率", "ブロック評価", "相対誤差"],
+  U.rows.map((r) => [r.tau, `${(100 * r.skippedFraction).toFixed(1)}%`, r.blockEvals, r.relError === 0 ? "0" : sci(r.relError)]),
+);
 const tRow = (mode, smoother) => Tres.rows.find((r) => r.mode === mode && r.smoother === smoother);
 const teRow = (mode, smoother) => TE8.find((r) => r.mode === mode && r.smoother === smoother);
 const tExactTable = table(
@@ -1953,6 +1961,17 @@ ${tExactTable}
 
   点スムーザは一致する (0.751) が、線 y (Gauss-Seidel) は冪乗 ${f4(teRow("both", "line-y").power)} 対 厳密 ${f4(teRow("both", "line-y").exact)} と冪乗が過大評価する。V が非対称なためで、非対称スムーザの ρ は冪乗推定で判断すべきでない。
 - 結論: 「半粗格子化そのものが 2D で発散する」という未解決問題は、標準スムーザでは再現せず、記号スムーザでは発散が再現した。彼らの 0.219 は記号有理スムーザ固有の値で、線緩和一般の性質ではない。発散がスムーザ定義に由来するという説明を支持する。
+
+## U. Wavelet × Visibility: ボリューム透過率
+
+3 つのガウス塊からなる密度場で、視線方向 z の透過率 V(x,y) = exp(−τ) を考える。ブロック (x,y のタイル) に対し、各 z スライスでの密度の下限を積分して τ の下界を作ると V ≤ exp(−τ_min) が成り立つ。exp(−τ_min) ≤ τ の領域だけシェーディングを省略した。
+
+${uTable}
+
+**読み取り**:
+- τ=0.1 までは省略なし。τ=0.3 で ${(100 * U.rows[2].skippedFraction).toFixed(1)}% を省略し相対誤差 ${sci(U.rows[2].relError)}、τ=0.5 で ${(100 * U.rows[3].skippedFraction).toFixed(1)}% で ${sci(U.rows[3].relError)}。
+- 誤差は上界どおり τ 程度に収まる (τ=0.5、面積 25% で理論上限 0.25 に対し実測 ${f2(U.rows[3].relError)})。
+- 密度の下限は空領域で 0 になるため、塊の少ない場では上界が弱く、省略できるのは本当に不透明な領域に限られる。ブロック評価数も ${U.rows[0].blockEvals} → ${U.rows[3].blockEvals} と控えめ。
 
 ## まとめ
 

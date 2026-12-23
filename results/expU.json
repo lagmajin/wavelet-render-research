@@ -1,0 +1,29 @@
+{
+  "N": 64,
+  "rows": [
+    {
+      "tau": 0,
+      "skippedFraction": 0,
+      "blockEvals": 5461,
+      "relError": 0
+    },
+    {
+      "tau": 0.1,
+      "skippedFraction": 0,
+      "blockEvals": 5461,
+      "relError": 0
+    },
+    {
+      "tau": 0.3,
+      "skippedFraction": 0.1083984375,
+      "blockEvals": 5053,
+      "relError": 0.08379153611198475
+    },
+    {
+      "tau": 0.5,
+      "skippedFraction": 0.24951171875,
+      "blockEvals": 4401,
+      "relError": 0.19340344556018615
+    }
+  ]
+}
