@@ -1,0 +1,98 @@
+// Experiment F -- wavelets in 4D: a light field.
+//
+// A light field L(s,t,u,v) has two spatial and two angular coordinates. For a
+// textured plane at constant depth, L is a sheared copy of the texture:
+// L = T(s + a u, t + a v). The shear is not aligned with the wavelet axes, so
+// the discontinuities of T become 3D hypersurfaces in 4D and the edge-counting
+// argument predicts a much slower nonlinear approximation rate than in 2D:
+//
+//   error^2 ~ M^{-1/(d-1)}  =>  error ~ M^{-1/2} (d=2),  M^{-1/6} (d=4).
+//
+// A view-independent ("diffuse") light field L = g(s,t) only varies in 2
+// dimensions and should compress like a 2D image: effective dimension matters,
+// not the nominal one.
+
+import { HAAR, dwt2, idwt2, rankDetails, composeKept, l2sq } from "../src/wavelets.mjs";
+import { mwt4, imwt4 } from "../src/wavelets_nd.mjs";
+import { sceneField } from "../src/fields.mjs";
+import { logLogSlope } from "../src/metrics.mjs";
+
+const KEEPS = [16, 64, 256, 1024, 4096, 16384, 65536];
+
+const frac = (v) => v - Math.floor(v);
+
+function curve2D(img, N, levels, keeps) {
+  const coefs = dwt2(img, N, levels, HAAR.h);
+  const ranked = rankDetails(coefs, N, levels);
+  const energy = l2sq(img);
+  return keeps.map((keep) => {
+    const rec = idwt2(composeKept(coefs, N, levels, ranked, keep), N, levels, HAAR.h);
+    let err2 = 0;
+    for (let i = 0; i < img.length; i++) {
+      const d = img[i] - rec[i];
+      err2 += d * d;
+    }
+    return { keep, relError: Math.sqrt(err2 / energy) };
+  });
+}
+
+function curve4D(data, dims, keeps) {
+  const coefs = mwt4(data, dims, HAAR.h);
+  const energy = l2sq(coefs);
+  const ranked = [];
+  for (let i = 1; i < coefs.length; i++) ranked.push({ i, v: Math.abs(coefs[i]) });
+  ranked.sort((a, b) => b.v - a.v);
+  return keeps.map((keep) => {
+    const out = new Float64Array(coefs.length);
+    out[0] = coefs[0];
+    for (let j = 0; j < Math.min(keep, ranked.length); j++) out[ranked[j].i] = coefs[ranked[j].i];
+    const rec = imwt4(out, dims, HAAR.h);
+    let err2 = 0;
+    for (let i = 0; i < data.length; i++) {
+      const d = data[i] - rec[i];
+      err2 += d * d;
+    }
+    return { keep, relError: Math.sqrt(err2 / energy) };
+  });
+}
+
+function slopeOf(curve, lo = 256, hi = 16384) {
+  const pts = curve.filter((p) => p.keep >= lo && p.keep <= hi);
+  return logLogSlope(pts.map((p) => p.keep), pts.map((p) => p.relError));
+}
+
+export function runExpF({ dims = [32, 32, 16, 16], keeps = KEEPS, N2 = 256, levels2 = 6 } = {}) {
+  const [D0, D1, D2, D3] = dims;
+  const total = D0 * D1 * D2 * D3;
+  const lightfield = new Float64Array(total);
+  const diffuse = new Float64Array(total);
+  for (let i0 = 0; i0 < D0; i0++) {
+    for (let i1 = 0; i1 < D1; i1++) {
+      for (let i2 = 0; i2 < D2; i2++) {
+        for (let i3 = 0; i3 < D3; i3++) {
+          const s = (i0 + 0.5) / D0;
+          const t = (i1 + 0.5) / D1;
+          const u = (i2 + 0.5) / D2;
+          const v = (i3 + 0.5) / D3;
+          const idx = ((i0 * D1 + i1) * D2 + i2) * D3 + i3;
+          lightfield[idx] = sceneField(frac(s + 0.5 * u), frac(t + 0.5 * v));
+          diffuse[idx] = sceneField(s, t);
+        }
+      }
+    }
+  }
+
+  const img2 = new Float64Array(N2 * N2);
+  for (let r = 0; r < N2; r++) {
+    for (let c = 0; c < N2; c++) img2[r * N2 + c] = sceneField((c + 0.5) / N2, (r + 0.5) / N2);
+  }
+
+  const curves = {
+    image2d: curve2D(img2, N2, levels2, keeps),
+    lightfield4d: curve4D(lightfield, dims, keeps),
+    diffuse4d: curve4D(diffuse, dims, keeps),
+  };
+  const slopes = Object.fromEntries(Object.entries(curves).map(([k, v]) => [k, slopeOf(v)]));
+
+  return { dims, keeps, N2, levels2, curves, slopes };
+}

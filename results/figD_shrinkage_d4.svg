@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="720" height="450" fill="#ffffff"/>
+<text x="304" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">D: wavelet shrinkage (d4)</text>
+<line x1="78" y1="46" x2="78" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.02</text>
+<line x1="134.5" y1="46" x2="134.5" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="134.5" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.03</text>
+<line x1="191" y1="46" x2="191" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="191" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.04</text>
+<line x1="247.5" y1="46" x2="247.5" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="247.5" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.05</text>
+<line x1="304.00000000000006" y1="46" x2="304.00000000000006" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="304.00000000000006" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.06</text>
+<line x1="360.5" y1="46" x2="360.5" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="360.5" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.07</text>
+<line x1="417" y1="46" x2="417" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="417" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.08</text>
+<line x1="473.49999999999994" y1="46" x2="473.49999999999994" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="473.49999999999994" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.09</text>
+<line x1="529.9999999999999" y1="46" x2="529.9999999999999" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="529.9999999999999" y="412" text-anchor="middle" font-size="11" fill="#4b5563">0.1</text>
+<line x1="78" y1="392" x2="530" y2="392" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="396" text-anchor="end" font-size="11" fill="#4b5563">0.223</text>
+<line x1="78" y1="219" x2="530" y2="219" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="223" text-anchor="end" font-size="11" fill="#4b5563">0.669</text>
+<line x1="78" y1="46" x2="530" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">2.008</text>
+<rect x="78" y="46" width="452" height="346" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,223.99 L247.50,262.02 L530.00,321.18" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="223.99233591313128" r="2.8" fill="#dc2626"/>
+<circle cx="247.5" cy="262.0248314282911" r="2.8" fill="#dc2626"/>
+<circle cx="530" cy="321.17536581885713" r="2.8" fill="#dc2626"/>
+<path d="M78.00,46.00 L247.50,143.93 L530.00,265.77" fill="none" stroke="#f59e0b" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#f59e0b"/>
+<circle cx="247.5" cy="143.93322628356913" r="2.8" fill="#f59e0b"/>
+<circle cx="530" cy="265.76876596158877" r="2.8" fill="#f59e0b"/>
+<path d="M78.00,292.74 L247.50,336.59 L530.00,390.62" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="292.74110368551646" r="2.8" fill="#2563eb"/>
+<circle cx="247.5" cy="336.59250637143884" r="2.8" fill="#2563eb"/>
+<circle cx="530" cy="390.6248675463557" r="2.8" fill="#2563eb"/>
+<path d="M78.00,292.85 L247.50,337.37 L530.00,392.00" fill="none" stroke="#16a34a" stroke-width="2" stroke-dasharray="5 4"/>
+<circle cx="78" cy="292.84833125079547" r="2.8" fill="#16a34a"/>
+<circle cx="247.5" cy="337.366021082759" r="2.8" fill="#16a34a"/>
+<circle cx="530" cy="392" r="2.8" fill="#16a34a"/>
+<text x="304" y="436" text-anchor="middle" font-size="12" fill="#374151">noise sigma</text>
+<text transform="translate(20 219) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">MSE / sigma^2</text>
+<line x1="548" y1="60" x2="572" y2="60" stroke="#dc2626" stroke-width="2.5"/>
+<text x="578" y="64" font-size="11" fill="#374151">universal, hard</text>
+<line x1="548" y1="80" x2="572" y2="80" stroke="#f59e0b" stroke-width="2.5"/>
+<text x="578" y="84" font-size="11" fill="#374151">universal, soft</text>
+<line x1="548" y1="100" x2="572" y2="100" stroke="#2563eb" stroke-width="2.5"/>
+<text x="578" y="104" font-size="11" fill="#374151">SURE, soft</text>
+<line x1="548" y1="120" x2="572" y2="120" stroke="#16a34a" stroke-width="2.5"/>
+<text x="578" y="124" font-size="11" fill="#374151">oracle, soft</text>
+</svg>

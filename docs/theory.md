@@ -107,6 +107,15 @@ $|c|_{(m)}$ は $m$ 番目に大きい係数の絶対値。
 | 滑らか | $-p/2$: Haar $-0.5$, D4 $-1$ | $-0.56$ / $-1.02$ |
 | エッジ支配 | $-0.5$ (次数によらない) | scene $-0.80$ / $-0.86$, checker $-0.37$ / $-0.32$ |
 
+レベル別の詳細エネルギー $E_j = \sum_{|k|=j} d_{j,k}^2$ で書くと、上の数え上げは
+
+$$
+E_j \propto 2^{-e j}, \qquad
+e = 2p \ \text{(滑らか)}, \qquad e = 1 \ \text{(エッジ支配)}
+$$
+
+と整理できる ($M$ 項誤差は $E_j$ を細かいレベルから足し上げたもの)。実験 E はこの指数 $e$ を直接測定し、解析場 (広いガウス塊・波打つ半平面エッジ) で $e = 2.00$ (Haar, 理論 2), $e = 0.95$ (エッジ, 理論 1) を得ている。
+
 scene がエッジと滑らかな領域の混合であるため中間的な指数になり、checker はいたるところ
 不連続なので次数を上げても改善しない、という結果と整合する。
 
@@ -145,8 +154,22 @@ $$
 しきい値 $\tau$ で「統計的に有意な係数だけ残す」と、$|c_\lambda| \lesssim \tau$ の係数は
 落とされるがその真値は高々 $\tau$ 程度なので損は小さい。古典的な universal threshold は
 $\tau = \sigma\sqrt{2\log P}$ ($P$ は係数の総数) で、白色雑音の最大振幅を抑える
-(Donoho–Johnstone 1994)。これは「近似誤差と推定誤差のバランス点を自動で選ぶ」操作に
-ほかならない。
+(Donoho–Johnstone 1994)。
+
+$\tau$ を真値を知らずに選ぶ方法として Stein の不偏リスク推定 (SURE) がある。
+ソフトしきい値 $\eta_\tau(y) = \mathrm{sign}(y)\max(|y|-\tau, 0)$ に対して
+
+$$
+\mathrm{SURE}(\tau)
+= P\sigma^2 - 2\sigma^2\,\#\{\lambda : |y_\lambda| \le \tau\}
++ \sum_\lambda \min(y_\lambda^2, \tau^2)
+$$
+
+がリスクの不偏推定量になる。実験 D では SURE がオラクルとほぼ一致し
+(σ=0.05, Haar で 1.004 倍)、universal threshold は最適の 3 倍以上の MSE になる
+(最適 $\tau \approx 1.4\sigma \ll 4.39\sigma$) ことを確認した。
+これは「理論しきい値は最悪ケース保証であって、有限 P では大きすぎる」という
+典型的な結果である。
 
 実験 A は雑音なしで近似誤差だけを見ており、実験 B・C が推定誤差の側を扱う。
 
@@ -241,8 +264,23 @@ $j=5$ のようにブロックあたりのサンプルが 1 個になると劣�
 - レンダリングの積分は 2D 画像平面にとどまらない: 半球上の入射輝度、ライトフィールド、
   経路空間 (数十次元)。ウェーブレットの指数 $-s/d$ は次元 $d$ とともに悪化する。
   高次元ではスパース性だけに頼れず、重点サンプリングや階層構造との組合せが必須。
-- 本リポジトリは 2D の合成放射輝度場で「表現・配分・分散削減」の基本的な振る舞いを
-  切り出して調べる最小構成であり、実際の光輸送の高次元性は扱っていない。
+- 次元の効果はエッジ支配の場で定量的に書ける。不連続面は $d-1$ 次元、レベル $j$ で
+  それを横切る係数は $\sim 2^{j(d-1)}$ 個、各係数の大きさは $\sim 2^{-jd/2}$ なので
+
+  $$
+  \text{error}^2 \sim M^{-1/(d-1)}
+  \;\;\Longrightarrow\;\;
+  \text{error} \sim M^{-1/(2(d-1))},
+  $$
+
+  すなわち $d=2$ で $M^{-1/2}$、$d=4$ で $M^{-1/6}$。実験 F の 4D せん断ライトフィールドは
+  指数 $-0.192$ で、理論値 $-1/6 \approx -0.167$ に近い。
+- ただし指数を決めるのは名目次元ではなく**実効次元**である。視点に依存しない
+  diffuse ライトフィールド $L = g(s,t)$ は実効次元が 2 で、実験 F では $M=1024$ で
+  厳密に表現できた。視差 (せん断) は実効次元を 4 に押し上げる典型的な構造で、
+  せん断に沿った基底・視差補償・階層的な視差分割が理論的に動機づけられる。
+- 本リポジトリは 2D の合成放射輝度場と小さな合成ライトフィールドで「表現・配分・分散削減」
+  の基本的な振る舞いを切り出して調べる最小構成であり、実際の光輸送の高次元性は扱っていない。
 - 画像平面のウェーブレットは、被写界深度・モーションブラー・グロッシー反射のような
   「レンズ/角度的な」次元とは別に考える必要がある。
 
@@ -265,6 +303,7 @@ $j=5$ のようにブロックあたりのサンプルが 1 個になると劣�
 - I. Daubechies, *Ten Lectures on Wavelets*, SIAM, 1992.
 - R. DeVore, B. Jawerth, V. Popov, "Compression of wavelet decompositions", *SIAM J. Math. Anal.*, 1992.
 - D. Donoho, I. Johnstone, "Ideal spatial adaptation by wavelet shrinkage", *Biometrika*, 1994.
+- C. Stein, "Estimation of the mean of a multivariate normal distribution", *Annals of Statistics*, 1981.
 - D. Donoho, "Wedgelets: nearly minimax estimation of edges", *Annals of Statistics*, 1999.
 - P. Hanrahan, D. Salzman, L. Aupperle, "A rapid hierarchical radiance method for unstructured environments", SIGGRAPH 1991.
 - S. Gortler, P. Schröder, M. Cohen, P. Hanrahan, "Wavelet radiosity", SIGGRAPH 1993.

@@ -1,0 +1,84 @@
+{
+  "N": 128,
+  "levels": 4,
+  "sigmas": [
+    0.02,
+    0.05,
+    0.1
+  ],
+  "seeds": 5,
+  "rows": [
+    {
+      "bank": "haar",
+      "sigma": 0.02,
+      "universalHard": 0.00021102389411934978,
+      "universalSoft": 0.0006119771806893586,
+      "sureSoft": 0.00015067888017784652,
+      "oracleSoft": 0.00015037665275792296,
+      "oracleHard": 0.00014822646314786546,
+      "tauSureOverSigma": 1.1164658634538156,
+      "tauOracleOverSigma": 1.1204819277108435,
+      "tauUniversalOverSigma": 4.4054649080066985
+    },
+    {
+      "bank": "haar",
+      "sigma": 0.05,
+      "universalHard": 0.0007864738603897602,
+      "universalSoft": 0.0020840283265340007,
+      "sureSoft": 0.0006479921769314029,
+      "oracleSoft": 0.0006456094381111695,
+      "oracleHard": 0.0006169653137737841,
+      "tauSureOverSigma": 1.3092369477911647,
+      "tauOracleOverSigma": 1.3614457831325302,
+      "tauUniversalOverSigma": 4.4054649080066985
+    },
+    {
+      "bank": "haar",
+      "sigma": 0.1,
+      "universalHard": 0.002623382478316715,
+      "universalSoft": 0.0049254146711482875,
+      "sureSoft": 0.0018393040083130802,
+      "oracleSoft": 0.00183604884327568,
+      "oracleHard": 0.0017553165001561123,
+      "tauSureOverSigma": 1.5180722891566267,
+      "tauOracleOverSigma": 1.5502008032128514,
+      "tauUniversalOverSigma": 4.4054649080066985
+    },
+    {
+      "bank": "d4",
+      "sigma": 0.02,
+      "universalHard": 0.00025916271973978964,
+      "universalSoft": 0.0008031416697076544,
+      "sureSoft": 0.0001674330070946746,
+      "oracleSoft": 0.00016731895857088043,
+      "oracleHard": 0.00015390981570323988,
+      "tauSureOverSigma": 1.0401606425702814,
+      "tauOracleOverSigma": 1.032128514056225,
+      "tauUniversalOverSigma": 4.4054649080066985
+    },
+    {
+      "bank": "d4",
+      "sigma": 0.05,
+      "universalHard": 0.0012720120875879452,
+      "universalSoft": 0.0026940028417440135,
+      "sureSoft": 0.0007919556926456229,
+      "oracleSoft": 0.0007880724669316032,
+      "oracleHard": 0.0008082290838752912,
+      "tauSureOverSigma": 1.2208835341365463,
+      "tauOracleOverSigma": 1.2329317269076303,
+      "tauUniversalOverSigma": 4.4054649080066985
+    },
+    {
+      "bank": "d4",
+      "sigma": 0.1,
+      "universalHard": 0.003493886456761822,
+      "universalSoft": 0.004968425650270814,
+      "sureSoft": 0.002247208993553445,
+      "oracleSoft": 0.0022276574096321377,
+      "oracleHard": 0.002618427199973884,
+      "tauSureOverSigma": 1.4377510040160641,
+      "tauOracleOverSigma": 1.465863453815261,
+      "tauUniversalOverSigma": 4.4054649080066985
+    }
+  ]
+}

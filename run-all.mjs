@@ -4,6 +4,9 @@ import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
 import { runExpB, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
+import { runExpD } from "./experiments/expD_shrinkage.mjs";
+import { runExpE } from "./experiments/expE_scale_decay.mjs";
+import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -15,11 +18,20 @@ console.log("exp B: adaptive sampling ...");
 const B = runExpB();
 console.log("exp C: control variates ...");
 const C = runExpC();
+console.log("exp D: wavelet shrinkage ...");
+const D = runExpD();
+console.log("exp E: scale energy decay ...");
+const E = runExpE();
+console.log("exp F: 4D light field ...");
+const F = runExpF();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
 writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
+writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
+writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
+writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -114,6 +126,119 @@ writeFileSync(
   }),
 );
 
+// Experiment D: shrinkage curves per bank.
+for (const bank of ["haar", "d4"]) {
+  const rows = D.rows.filter((r) => r.bank === bank);
+  writeFileSync(
+    `${OUT}/figD_shrinkage_${bank}.svg`,
+    lineChart({
+      title: `D: wavelet shrinkage (${bank})`,
+      xLabel: "noise sigma",
+      yLabel: "MSE / sigma^2",
+      logY: true,
+      series: [
+        {
+          name: "universal, hard",
+          points: rows.map((r) => [r.sigma, r.universalHard / r.sigma ** 2]),
+          color: "#dc2626",
+        },
+        {
+          name: "universal, soft",
+          points: rows.map((r) => [r.sigma, r.universalSoft / r.sigma ** 2]),
+          color: "#f59e0b",
+        },
+        {
+          name: "SURE, soft",
+          points: rows.map((r) => [r.sigma, r.sureSoft / r.sigma ** 2]),
+          color: "#2563eb",
+        },
+        {
+          name: "oracle, soft",
+          points: rows.map((r) => [r.sigma, r.oracleSoft / r.sigma ** 2]),
+          color: "#16a34a",
+          dash: "5 4",
+        },
+      ],
+      width: 720,
+      height: 450,
+    }),
+  );
+}
+
+// Experiment E: per-level energy.
+const eColor = {
+  scene: "#2563eb",
+  smooth: "#16a34a",
+  checker: "#dc2626",
+  wideBlob: "#9333ea",
+  planeEdge: "#ea580c",
+};
+const eSeries = (names) =>
+  names.flatMap((f) =>
+    ["haar", "d4"].map((bank) => ({
+      name: `${f} / ${bank}`,
+      points: E.rows.find((r) => r.field === f && r.bank === bank).energies.map((v, i) => [i, v]),
+      color: eColor[f],
+      dash: bank === "d4" ? "6 4" : "",
+    })),
+  );
+
+writeFileSync(
+  `${OUT}/figE_analysis_fields.svg`,
+  lineChart({
+    title: "E: detail energy per level -- analysis fields",
+    xLabel: "level (support doubles per level)",
+    yLabel: "detail energy E_lev",
+    logY: true,
+    series: eSeries(["wideBlob", "planeEdge"]),
+    width: 720,
+    height: 450,
+  }),
+);
+writeFileSync(
+  `${OUT}/figE_radiance_fields.svg`,
+  lineChart({
+    title: "E: detail energy per level -- radiance fields",
+    xLabel: "level (support doubles per level)",
+    yLabel: "detail energy E_lev",
+    logY: true,
+    series: eSeries(["scene", "smooth", "checker"]),
+    width: 720,
+    height: 470,
+  }),
+);
+
+// Experiment F: M-term approximation curves.
+writeFileSync(
+  `${OUT}/figF_lightfield.svg`,
+  lineChart({
+    title: "F: M-term wavelet approximation -- 2D vs 4D",
+    xLabel: "kept coefficients M",
+    yLabel: "relative L2 error",
+    logX: true,
+    logY: true,
+    series: [
+      {
+        name: "2D image (scene)",
+        points: F.curves.image2d.map((p) => [p.keep, p.relError]),
+        color: "#2563eb",
+      },
+      {
+        name: "4D light field (sheared texture)",
+        points: F.curves.lightfield4d.map((p) => [p.keep, p.relError]),
+        color: "#dc2626",
+      },
+      {
+        name: "4D diffuse light field",
+        points: F.curves.diffuse4d.map((p) => [p.keep, Math.max(p.relError, 1e-16)]),
+        color: "#16a34a",
+      },
+    ],
+    width: 760,
+    height: 470,
+  }),
+);
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -165,6 +290,52 @@ const cTable = table(
   ]),
 );
 
+const dTable = (bank) =>
+  table(
+    ["sigma", "universal hard", "universal soft", "SURE soft", "oracle soft", "oracle hard", "tau_SURE/sigma"],
+    D.rows
+      .filter((r) => r.bank === bank)
+      .map((r) => [
+        r.sigma,
+        f3(r.universalHard / r.sigma ** 2),
+        f3(r.universalSoft / r.sigma ** 2),
+        f3(r.sureSoft / r.sigma ** 2),
+        f3(r.oracleSoft / r.sigma ** 2),
+        f3(r.oracleHard / r.sigma ** 2),
+        f2(r.tauSureOverSigma),
+      ]),
+  );
+
+const dRow = (bank, sigma) => D.rows.find((r) => r.bank === bank && r.sigma === sigma);
+const dRatio = (bank, sigma, key) => dRow(bank, sigma)[key] / dRow(bank, sigma).oracleSoft;
+
+const eTable = table(
+  ["場", "Haar e", "D4 e"],
+  E.rows
+    .filter((r) => r.bank === "haar")
+    .map((rH) => {
+      const rD = E.rows.find((r) => r.field === rH.field && r.bank === "d4");
+      return [rH.field, f2(rH.exponent), f2(rD.exponent)];
+    }),
+);
+
+const eRow = (field, bank) => E.rows.find((r) => r.field === field && r.bank === bank);
+
+const firstExact = (curve) => {
+  const p = curve.find((q) => q.relError < 1e-12);
+  return p ? p.keep : null;
+};
+const diffuseExact = firstExact(F.curves.diffuse4d);
+
+const fTable = table(
+  ["信号", "測定指数", "理論 (エッジ支配)", "備考"],
+  [
+    ["2D image (scene)", f2(F.slopes.image2d), "-1/2", "滑らかな領域でより速い"],
+    ["4D light field (sheared texture)", f3(F.slopes.lightfield4d), "-1/6 = -0.167", "せん断が軸と整合しない"],
+    ["4D diffuse light field", "-", "有効次元 2", diffuseExact ? `M=${diffuseExact} で厳密` : "厳密化せず"],
+  ],
+);
+
 const sceneB = B.find((b) => b.field === "scene");
 const smoothB = B.find((b) => b.field === "smooth");
 const idx4096 = sceneB.budgets.indexOf(4096);
@@ -184,7 +355,7 @@ const maxPixelGain = Math.max(...pixelGains);
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは \`results/expA.json\`, \`results/expB.json\`, \`results/expC.json\`。
+詳細な生データは \`results/expA.json\` ... \`results/expF.json\`。
 
 ## A. 非線形ウェーブレット近似
 
@@ -230,16 +401,63 @@ ${cTable}
 - j=5 では N0 がブロックあたり 1 サンプルになり、粗い平均の推定が雑になって劣化する (${f4(C.varRatioEstimated[5])})。
 - 実用上の含意: 粗いフレームや低次近似の積分が既に手に入っているなら、制御変量はほぼタダで (1−ρ²) の分散削減になる。単発でも j≤4 程度なら 2 倍前後の分散削減が期待できる。
 
+## D. ウェーブレット収縮 (デノイズ)
+
+128×128 の scene 画像に iid ガウス雑音 σ を加え、詳細係数だけをしきい値処理した。表の値は MSE/σ² (小さいほど良い)。τ はしきい値。
+
+### Haar
+
+${dTable("haar")}
+
+### Daubechies-2
+
+${dTable("d4")}
+
+**読み取り**:
+- SURE しきい値はオラクルとほぼ一致する (σ=0.05, Haar: SURE ${f3(dRatio("haar", 0.05, "sureSoft"))} ×oracle)。真値を知らずにほぼ最適な τ を選べている。
+- universal threshold (τ = σ√(2 ln P) ≈ 4.39σ) は soft で過平滑化する (σ=0.05, Haar でオラクルの ${f2(dRatio("haar", 0.05, "universalSoft"))} 倍)。最適 τ は ${f2(dRow("haar", 0.05).tauOracleOverSigma)}σ 程度で、理論値 4.39σ よりかなり小さい。
+- Haar は D4 より良い (σ=0.05 のオラクル: ${f3(dRow("haar", 0.05).oracleSoft / 0.05 ** 2)} vs ${f3(dRow("d4", 0.05).oracleSoft / 0.05 ** 2)})。scene は局所的なエッジ・テクスチャが支配的で、D4 の広いサポートは有利でない。
+- レンダリングへの含意: モンテカルロ雑音の分散 σ² が局所で推定できれば、SURE でしきい値を自動決定できる。ただし本実験は iid ガウス雑音を仮定しており、実際の MC 雑音は分散が未知で、画素間の相関もありうる。
+
+## E. スケール別エネルギー減衰
+
+レベル lev の詳細エネルギー E_lev を log10 E 対 lev で回帰し、E ∝ 2^{e·lev} の指数 e を測った (lev ごとにサポートが 2 倍)。理論: 滑らかな場は e = 2p (Haar 2, D4 4)、エッジ支配の場は e = 1。
+
+${eTable}
+
+**読み取り**:
+- 解析場で予測を確認: wideBlob は Haar ${f2(eRow("wideBlob", "haar").exponent)} (理論 2)、D4 ${f2(eRow("wideBlob", "d4").exponent)} (理論 4)。planeEdge は ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1)。
+- D4 の ${f2(eRow("wideBlob", "d4").exponent)} が 4 に届かないのは、有限解像度では漸近域 (サポートが特徴スケールより十分小さい範囲) が数オクターブしか取れないため。
+- 放射輝度場は中間的: smooth は滑らか寄り (${f2(eRow("smooth", "haar").exponent)} / ${f2(eRow("smooth", "d4").exponent)})、checker はエッジ寄り (${f2(eRow("checker", "haar").exponent)} / ${f2(eRow("checker", "d4").exponent)})、scene は混合 (${f2(eRow("scene", "haar").exponent)} / ${f2(eRow("scene", "d4").exponent)})。係数数え上げのヒューリスティックは解析場では定量的一致し、複合的な場では「有効指数」として振る舞う。
+
+## F. 4次元ライトフィールド
+
+テクスチャ平面のライトフィールド L(s,t,u,v) = T(s + a u, t + a v) (a = 0.5) を 32×32×16×16 でサンプルし、Haar で 4 次元分解した。比較として 2D 画像と、視点に依存しない diffuse ライトフィールド L = g(s,t) も測った。
+
+${fTable}
+
+指数は M ∈ [256, 16384] の log-log 傾き。
+
+**読み取り**:
+- せん断テクスチャの 4D ライトフィールドは ${f3(F.slopes.lightfield4d)} で、エッジ支配の理論値 −1/6 ≈ −0.167 に近い。2D の ${f2(F.slopes.image2d)} と比べてスパース性が大きく悪化する (2D の値は同じ M 範囲での参照で、A の表の −0.80 とはフィット範囲が違うため直接は比較できない)。
+- diffuse ライトフィールドは ${diffuseExact !== null ? `M=${diffuseExact} で厳密に表現できる` : "非常に早く収束する"}。角度的に変化しない信号の実効次元は 2 で、名目次元 4 ではない。
+- 含意: ウェーブレットをそのまま 4D に適用すると、視差 (せん断) が座標軸と整合しないため効率が落ちる。視差補償 (せん断した基底) や階層的な視差分割が本質的で、ライトフィールド圧縮・レンダリングの計算量削減の理論的根拠になる。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
 2. 分散ベースの適応 Haar サンプリングは、ナイーブな画素一様サンプリングに対して N ≤ ${sceneB.budgets[lastPixelWin]} で ${f2(minPixelGain)}〜${f2(maxPixelGain)} 倍の RMSE 改善。ただしオラクル固定解像度に対しては、エッジ主体の場で若干勝つ程度、滑らかな場では負ける。
 3. 制御変量は、粗い平均が既知なら理論通り (1−ρ²) の分散削減。推定が必要でも中程度のレベルまでは負相関のおかげで大部分のゲインが残る。
+4. 収縮では SURE がオラクルとほぼ同等のしきい値を選ぶ (σ=0.05, Haar: ${f3(dRatio("haar", 0.05, "sureSoft"))} 倍)。universal しきい値 4.39σ は過平滑化で、最適 τ は ${f2(dRow("haar", 0.05).tauOracleOverSigma)}σ 程度だった。
+5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らか: Haar ${f2(eRow("wideBlob", "haar").exponent)}, エッジ: ${f2(eRow("planeEdge", "haar").exponent)})。ウェーブレット次数と場の正則性の関係が直接見える。
+6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 
 ## 限界と今後
 
-- 対象は 2D の合成放射輝度場で、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
+- 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
 - 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。
+- 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
+- 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。
 - PGM/SVG 以外の出力はプレーンテキストで、画像ビューアが必要 (\`results/*.pgm\`)。
 `;

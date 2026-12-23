@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">F: M-term wavelet approximation -- 2D vs 4D</text>
+<line x1="186.39810378076373" y1="46" x2="186.39810378076373" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="186.39810378076373" y="432" text-anchor="middle" font-size="11" fill="#4b5563">100</text>
+<line x1="322.5971556711456" y1="46" x2="322.5971556711456" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="322.5971556711456" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1000</text>
+<line x1="458.7962075615274" y1="46" x2="458.7962075615274" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="458.7962075615274" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1e4</text>
+<line x1="78" y1="391.717661991277" x2="570" y2="391.717661991277" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="395.717661991277" text-anchor="end" font-size="11" fill="#4b5563">1e-14</text>
+<line x1="78" y1="366.17785468676175" x2="570" y2="366.17785468676175" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="370.17785468676175" text-anchor="end" font-size="11" fill="#4b5563">1e-13</text>
+<line x1="78" y1="340.6380473822465" x2="570" y2="340.6380473822465" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="344.6380473822465" text-anchor="end" font-size="11" fill="#4b5563">1e-12</text>
+<line x1="78" y1="315.09824007773125" x2="570" y2="315.09824007773125" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="319.09824007773125" text-anchor="end" font-size="11" fill="#4b5563">1e-11</text>
+<line x1="78" y1="289.558432773216" x2="570" y2="289.558432773216" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="293.558432773216" text-anchor="end" font-size="11" fill="#4b5563">1e-10</text>
+<line x1="78" y1="264.01862546870075" x2="570" y2="264.01862546870075" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="268.01862546870075" text-anchor="end" font-size="11" fill="#4b5563">1e-9</text>
+<line x1="78" y1="238.4788181641855" x2="570" y2="238.4788181641855" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="242.4788181641855" text-anchor="end" font-size="11" fill="#4b5563">1e-8</text>
+<line x1="78" y1="212.93901085967025" x2="570" y2="212.93901085967025" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="216.93901085967025" text-anchor="end" font-size="11" fill="#4b5563">1e-7</text>
+<line x1="78" y1="187.399203555155" x2="570" y2="187.399203555155" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="191.399203555155" text-anchor="end" font-size="11" fill="#4b5563">1e-6</text>
+<line x1="78" y1="161.85939625063978" x2="570" y2="161.85939625063978" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="165.85939625063978" text-anchor="end" font-size="11" fill="#4b5563">1e-5</text>
+<line x1="78" y1="136.3195889461245" x2="570" y2="136.3195889461245" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="140.3195889461245" text-anchor="end" font-size="11" fill="#4b5563">1e-4</text>
+<line x1="78" y1="110.77978164160925" x2="570" y2="110.77978164160925" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="114.77978164160925" text-anchor="end" font-size="11" fill="#4b5563">0.001</text>
+<line x1="78" y1="85.239974337094" x2="570" y2="85.239974337094" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="89.239974337094" text-anchor="end" font-size="11" fill="#4b5563">0.01</text>
+<line x1="78" y1="59.700167032578804" x2="570" y2="59.700167032578804" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="63.700167032578804" text-anchor="end" font-size="11" fill="#4b5563">0.1</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,49.36 L160.00,51.20 L242.00,55.02 L324.00,65.81 L406.00,83.22 L488.00,105.76 L570.00,412.00" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="49.355152487946214" r="2.8" fill="#2563eb"/>
+<circle cx="160" cy="51.19636599779824" r="2.8" fill="#2563eb"/>
+<circle cx="242.00000000000003" cy="55.02361248427701" r="2.8" fill="#2563eb"/>
+<circle cx="324.00000000000006" cy="65.80670571973286" r="2.8" fill="#2563eb"/>
+<circle cx="406" cy="83.22423291749828" r="2.8" fill="#2563eb"/>
+<circle cx="487.99999999999994" cy="105.76311276605531" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="412" r="2.8" fill="#2563eb"/>
+<path d="M78.00,46.00 L160.00,47.26 L242.00,48.60 L324.00,50.00 L406.00,52.28 L488.00,57.67 L570.00,70.33" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#dc2626"/>
+<circle cx="160" cy="47.26095795056784" r="2.8" fill="#dc2626"/>
+<circle cx="242.00000000000003" cy="48.59645914078004" r="2.8" fill="#dc2626"/>
+<circle cx="324.00000000000006" cy="49.99623742684173" r="2.8" fill="#dc2626"/>
+<circle cx="406" cy="52.27664789386296" r="2.8" fill="#dc2626"/>
+<circle cx="487.99999999999994" cy="57.66876039076942" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="70.32599920744053" r="2.8" fill="#dc2626"/>
+<path d="M78.00,48.94 L160.00,54.08 L242.00,69.33 L324.00,406.77 L406.00,406.77 L488.00,406.77 L570.00,406.77" fill="none" stroke="#16a34a" stroke-width="2"/>
+<circle cx="78" cy="48.94101871608234" r="2.8" fill="#16a34a"/>
+<circle cx="160" cy="54.07577057289387" r="2.8" fill="#16a34a"/>
+<circle cx="242.00000000000003" cy="69.32600908812424" r="2.8" fill="#16a34a"/>
+<circle cx="324.00000000000006" cy="406.7652802017898" r="2.8" fill="#16a34a"/>
+<circle cx="406" cy="406.7652802017898" r="2.8" fill="#16a34a"/>
+<circle cx="487.99999999999994" cy="406.7652802017898" r="2.8" fill="#16a34a"/>
+<circle cx="570" cy="406.7652802017898" r="2.8" fill="#16a34a"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">kept coefficients M</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">relative L2 error</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">2D image (scene)</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">4D light field (sheared texture)</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">4D diffuse light field</text>
+</svg>
