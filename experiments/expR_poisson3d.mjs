@@ -1949,3 +1949,28 @@ export function runExpRAdjointEntrywise({ N = 8 } = {}) {
   }
   return { N, maxDiff, where, Rr0: Rr[where], PT0: PT[where] };
 }
+
+// Bounds-checked diagnostic for the y-only chain: wraps arrays in a Proxy that
+// throws on out-of-range reads (typed arrays silently return undefined).
+export function runExpROOB({ N = 8 } = {}) {
+  const chain = makeGalerkinChain([N, N, N], 1e-3, 1, 1, false);
+  const checked = (arr, name) =>
+    new Proxy(arr, {
+      get(t, p) {
+        if (typeof p === "string" && /^[0-9]+$/.test(p)) {
+          const i = Number(p);
+          if (i >= t.length) throw new Error(`${name}: out-of-bounds read at ${i} (length ${t.length})`);
+        }
+        return t[p];
+      },
+    });
+  const M = chain.dims[1];
+  const n = M[0] * M[1] * M[2];
+  const u = checked(new Float64Array(n), "level-1 input");
+  try {
+    chain.apply(1, u);
+  } catch (e) {
+    return { caught: e.message };
+  }
+  return { caught: null };
+}
