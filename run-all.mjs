@@ -1095,10 +1095,14 @@ const rExactTable = table(
     `${rExactRow(kase, "line-x-row").iterations} (${rExactRow(kase, "line-x-row").converged ? "収束" : "未収束"})`,
   ]),
 );
-const rvcxRow = (strong) => RVCX.find((r) => r.strong === strong) ?? null;
+const fmtRes = (r) => `${r.iterations} (${r.converged ? "収束" : "未収束"})`;
 const rvcxTable = table(
-  ["粗化", "強 x", "強 y,z"],
-  [["x のみ", `${RVCX[0].iterations} (${RVCX[0].converged ? "収束" : "未収束"})`, `${RVCX[1].iterations} (${RVCX[1].converged ? "収束" : "未収束"})`]],
+  ["x のみ粗化", "強 x", "強 y,z"],
+  [
+    ["MG (V サイクル)", fmtRes(RVCX[0].mg), fmtRes(RVCX[1].mg)],
+    ["CG", fmtRes(RVCX[0].cg), fmtRes(RVCX[1].cg)],
+    ["PCG (WMG 前処理)", fmtRes(RVCX[0].pcg), fmtRes(RVCX[1].pcg)],
+  ],
 );
 const rTable = table(
   ["手法", "反復数", "収束", "最終残差", "最終誤差"],
@@ -1881,7 +1885,7 @@ x のみ粗化の対照実験:
 
 ${rvcxTable}
 
-- 強方向を粗化するときだけ収束する (強 x で 11 サイクル収束、強 y,z では 60 で未収束)。強 y,z は y,z 粗化で 12 サイクル。
+- MG では強方向を粗化するときだけ収束する (強 x 11 サイクル、強 y,z 60 で未収束)。強 y,z は y,z 粗化で 12 サイクル。強 x は CG が 200 未収束でも WMG 前処理で 8 反復に短縮する。
 
 ### 3D 変係数 (滑らかな a)
 

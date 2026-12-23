@@ -1420,14 +1420,44 @@
       "strong": "x",
       "iterations": 11,
       "converged": true,
-      "finalResidual": 4.502374308195762e-9
+      "finalResidual": 4.502374308195762e-9,
+      "mg": {
+        "iterations": 11,
+        "converged": true,
+        "finalResidual": 4.502374308195762e-9
+      },
+      "cg": {
+        "iterations": 200,
+        "converged": false,
+        "finalResidual": 9.383594518574843e-8
+      },
+      "pcg": {
+        "iterations": 8,
+        "converged": true,
+        "finalResidual": 4.536327755608729e-9
+      }
     },
     {
       "N": 16,
       "strong": "yz",
       "iterations": 60,
       "converged": false,
-      "finalResidual": 0.0006015171504901035
+      "finalResidual": 0.0006015171504901035,
+      "mg": {
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 0.0006015171504901035
+      },
+      "cg": {
+        "iterations": 167,
+        "converged": true,
+        "finalResidual": 7.759663495852315e-9
+      },
+      "pcg": {
+        "iterations": 56,
+        "converged": true,
+        "finalResidual": 6.328246891479826e-9
+      }
     }
   ]
 }

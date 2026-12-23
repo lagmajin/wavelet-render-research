@@ -12,128 +12,128 @@
       "bank": "haar",
       "mode": "1level",
       "levels": 1,
-      "ms": 4.649133333334855,
-      "nsPerElement": 17.735036214198512
+      "ms": 6.084899999996803,
+      "nsPerElement": 23.212051391589366
     },
     {
       "N": 512,
       "bank": "haar",
       "mode": "multilevel",
       "levels": 7,
-      "ms": 6.04660000000149,
-      "nsPerElement": 23.06594848633381
+      "ms": 8.326266666660862,
+      "nsPerElement": 31.762186686175774
     },
     {
       "N": 512,
       "bank": "d4",
       "mode": "1level",
       "levels": 1,
-      "ms": 5.295199999998052,
-      "nsPerElement": 20.199584960930068
+      "ms": 6.774500000009236,
+      "nsPerElement": 25.842666626011795
     },
     {
       "N": 512,
       "bank": "d4",
       "mode": "multilevel",
       "levels": 7,
-      "ms": 7.416966666666364,
-      "nsPerElement": 28.29348246256395
+      "ms": 9.978566666667271,
+      "nsPerElement": 38.06521097819241
     },
     {
       "N": 1024,
       "bank": "haar",
       "mode": "1level",
       "levels": 1,
-      "ms": 21.824833333332208,
-      "nsPerElement": 20.81378300984593
+      "ms": 31.303099999999784,
+      "nsPerElement": 29.85296249389628
     },
     {
       "N": 1024,
       "bank": "haar",
       "mode": "multilevel",
       "levels": 8,
-      "ms": 28.866033333334297,
-      "nsPerElement": 27.52879460652761
+      "ms": 37.166766666661715,
+      "nsPerElement": 35.44499079385921
     },
     {
       "N": 1024,
       "bank": "d4",
       "mode": "1level",
       "levels": 1,
-      "ms": 29.580100000001647,
-      "nsPerElement": 28.209781646730086
+      "ms": 33.948699999998404,
+      "nsPerElement": 32.37600326537934
     },
     {
       "N": 1024,
       "bank": "d4",
       "mode": "multilevel",
       "levels": 8,
-      "ms": 31.98279999999795,
-      "nsPerElement": 30.50117492675586
+      "ms": 38.681500000006054,
+      "nsPerElement": 36.88955307007413
     },
     {
       "N": 2048,
       "bank": "haar",
       "mode": "1level",
       "levels": 1,
-      "ms": 156.5168999999975,
-      "nsPerElement": 37.31653690338075
+      "ms": 216.65523333333354,
+      "nsPerElement": 51.654632886250866
     },
     {
       "N": 2048,
       "bank": "haar",
       "mode": "multilevel",
       "levels": 9,
-      "ms": 191.72179999999935,
-      "nsPerElement": 45.71003913879379
+      "ms": 259.2077333333339,
+      "nsPerElement": 61.79993947347019
     },
     {
       "N": 2048,
       "bank": "d4",
       "mode": "1level",
       "levels": 1,
-      "ms": 173.7235333333374,
-      "nsPerElement": 41.41891797383723
+      "ms": 206.9737333333372,
+      "nsPerElement": 49.34638341267996
     },
     {
       "N": 2048,
       "bank": "d4",
       "mode": "multilevel",
       "levels": 9,
-      "ms": 237.4899000000005,
-      "nsPerElement": 56.62200450897228
+      "ms": 282.68696666667046,
+      "nsPerElement": 67.39782492319833
     },
     {
       "N": 4096,
       "bank": "haar",
       "mode": "1level",
       "levels": 1,
-      "ms": 772.983666666667,
-      "nsPerElement": 46.07341686884564
+      "ms": 968.6802999999976,
+      "nsPerElement": 57.73784518241868
     },
     {
       "N": 4096,
       "bank": "haar",
       "mode": "multilevel",
       "levels": 10,
-      "ms": 959.298933333334,
-      "nsPerElement": 57.17867215474451
+      "ms": 1231.350800000005,
+      "nsPerElement": 73.39422702789336
     },
     {
       "N": 4096,
       "bank": "d4",
       "mode": "1level",
       "levels": 1,
-      "ms": 778.8563999999993,
-      "nsPerElement": 46.42345905303951
+      "ms": 1180.1247666666652,
+      "nsPerElement": 70.34091750780733
     },
     {
       "N": 4096,
       "bank": "d4",
       "mode": "multilevel",
       "levels": 10,
-      "ms": 1030.9725666666684,
-      "nsPerElement": 61.4507536093395
+      "ms": 1760.7152333333313,
+      "nsPerElement": 104.94680603345223
     }
   ]
 }
