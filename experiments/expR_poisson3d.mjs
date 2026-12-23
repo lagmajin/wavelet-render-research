@@ -1381,7 +1381,7 @@ function applyAVCDims(u, Nk, Nr, Nc, out, ax, ay, az) {
 // one V-cycle in the Haar coefficient space with Galerkin blocks, used inside
 // conjugate gradients.
 
-export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 120, nu = 2, omega = 2 / 3 } = {}) {
+export function runExpRWMGPCG({ N = 8, tol = 1e-8, maxIter = 120, nu = 2, omega = 2 / 3 } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const ax0 = base.ax;
@@ -1393,12 +1393,6 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 120, nu = 2, omega
   const Ahat = (v) => mwtND(applyA3Var(imwtND(v, dims, HAAR.h), N, new Float64Array(v.length), ax0, ay0, az0), dims, HAAR.h);
   const fHat = mwtND(f, dims, HAAR.h);
 
-  const faces = [{ ax: ax0, ay: ay0, az: az0 }];
-  for (let n = N; n > 4; n >>= 1) {
-    const cur = faces[faces.length - 1];
-    faces.push(coarsenFaces3(cur.ax, cur.ay, cur.az, n));
-  }
-  const diags = faces.map((F, l) => diagA3Var(N >> l, F.ax, F.ay, F.az));
 
   const applyLevel = (level, v) => {
     const M = N >> level;
@@ -1437,6 +1431,22 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 120, nu = 2, omega
       for (let i = 0; i < n; i++) u[i] += omega * ((rhs[i] - Au2[i]) / dg[i]);
     }
   };
+
+  // Exact Galerkin diagonal at every level: the smoother is then symmetric
+  // and the V-cycle is a valid SPD preconditioner.
+  const diags = [];
+  for (let level = 0; ; level++) {
+    const M = N >> level;
+    const n = M * M * M;
+    const dg = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const e = new Float64Array(n);
+      e[i] = 1;
+      dg[i] = applyLevel(level, e)[i];
+    }
+    diags.push(dg);
+    if (M <= 4) break;
+  }
 
   const precond = (r) => {
     const u = new Float64Array(N * N * N);
