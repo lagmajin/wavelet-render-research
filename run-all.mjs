@@ -24,6 +24,7 @@ import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiment
 import { runExpT, runExpTExact } from "./experiments/expT_semicoarsening_2d.mjs";
 import { runExpU } from "./experiments/expU_volumetric_visibility.mjs";
 import { runExpW } from "./experiments/expW_packet_best_basis.mjs";
+import { runExpW4D } from "./experiments/expW2_packet_4d.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -80,6 +81,8 @@ console.log("exp U: volumetric visibility ...");
 const U = runExpU();
 console.log("exp W: packet best basis ...");
 const W = runExpW();
+console.log("exp W: packet best basis 4D ...");
+const W4 = runExpW4D();
 const UA = runExpU({ mode: "adaptive" });
 const RLine = runExpRLine();
 console.log("exp R: semicoarsening ...");
@@ -198,6 +201,7 @@ writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 writeFileSync(`${OUT}/expW.json`, JSON.stringify(W, null, 2));
+writeFileSync(`${OUT}/expW4d.json`, JSON.stringify(W4, null, 2));
 writeFileSync(`${OUT}/expU.json`, JSON.stringify({ fixed: U, adaptive: UA }, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY, variableCoefficient: RVC, semicoarseningX: RVCX }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
@@ -1293,6 +1297,10 @@ const wTable = table(
   ["場", "tau", "保持係数", "最良基底 誤差^2", "標準基底 誤差^2", "gain"],
   W.rows.map((r) => [r.field, r.tau.toExponential(0), r.kept, sci(r.bestBasisError2), sci(r.standardError2), f2(r.gain)]),
 );
+const w4Table = table(
+  ["tau", "保持係数", "最良基底 誤差^2", "標準基底 誤差^2", "gain"],
+  W4.rows.map((r) => [r.tau.toExponential(0), r.kept, sci(r.bestBasisError2), sci(r.standardError2), f2(r.gain)]),
+);
 const uTable = table(
   ["z 積分", "tau", "省略率", "ブロック評価", "sigma 評価", "相対誤差"],
   [U, UA].flatMap((res) =>
@@ -2024,6 +2032,12 @@ ${wTable}
 - smooth では最良基底が大きく勝つ (保持 2087 で gain 6.35)。周波数局在が効く滑らかな場では、適応基底が標準 dyadic 基底より優れる。
 - scene では逆に標準基底が 2〜5 倍良い (gain 0.22–0.67)。エッジは dyadic 基底に向いており、パケットの自由度がむしろ悪化させる。
 - 含意: 最良基底は場の種類に依存する選択で万能ではない。滑らかな場には有効、エッジ主体には標準基底が良い。
+
+4D ライトフィールド (32x32x16x16、せん断テクスチャ) でも同じ傾向:
+
+${w4Table}
+
+- 低レート (τ=1e-2, 1e-3) では標準 dyadic 基底が勝ち、高レート (1e-4) では最良基底が 1.66 倍勝つ。
 
 ## まとめ
 
