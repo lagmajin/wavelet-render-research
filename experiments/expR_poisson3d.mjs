@@ -2021,7 +2021,7 @@ export function runExpRApplyProbe({ N = 8 } = {}) {
 // Galerkin coarse space for the 3D variable-coefficient operator, with the
 // exact Galerkin diagonal for the point smoother (contrast with the
 // rediscretised V-cycle used elsewhere).
-export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } = {}) {
+export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, smoother = "point" } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const cases = [
@@ -2058,6 +2058,49 @@ export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } =
       for (let i = 0; i < dg.length; i++) dg[i] = Math.max(Math.abs(dg[i]), 1e-8 * mx);
       diags.push(dg);
     }
+    // Exact x-line rows of the Galerkin operator (diagonal and off-diagonals).
+    const rowsX = [];
+    for (let level = 0; level <= levels - 2; level++) {
+      const M = N >> level;
+      const n = M * M * M;
+      const lower = new Float64Array(n);
+      const dgR = new Float64Array(n);
+      const upper = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const e = new Float64Array(n);
+        e[i] = 1;
+        const Ae = apply(level, e);
+        const c = i % M;
+        dgR[i] = Ae[i];
+        lower[i] = Ae[(i - c) + ((c - 1 + M) % M)];
+        upper[i] = Ae[(i - c) + ((c + 1) % M)];
+      }
+      rowsX.push({ lower, diag: dgR, upper });
+    }
+    const lineSweep = (u, ff, level) => {
+      const M = N >> level;
+      const { lower, diag: dgR, upper } = rowsX[level];
+      const Au = apply(level, u);
+      const lowerRow = new Float64Array(M);
+      const dgRow = new Float64Array(M);
+      const upperRow = new Float64Array(M);
+      const rhs = new Float64Array(M);
+      for (let k = 0; k < M; k++) {
+        for (let r = 0; r < M; r++) {
+          for (let c = 0; c < M; c++) {
+            const i = (k * M + r) * M + c;
+            const cm = (c - 1 + M) % M;
+            const cp = (c + 1) % M;
+            lowerRow[c] = lower[i];
+            dgRow[c] = dgR[i];
+            upperRow[c] = upper[i];
+            rhs[c] = ff[i] - Au[i] + lower[i] * u[(k * M + r) * M + cm] + dgR[i] * u[i] + upper[i] * u[(k * M + r) * M + cp];
+          }
+          const x = solveCyclicTridiagonal(lowerRow, dgRow, upperRow, rhs);
+          for (let c = 0; c < M; c++) u[(k * M + r) * M + c] = x[c];
+        }
+      }
+    };
     const vc = (u, ff, level) => {
       const M = N >> level;
       const n = M * M * M;
@@ -2070,8 +2113,12 @@ export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } =
         return;
       }
       for (let q = 0; q < nu; q++) {
-        const Au = apply(level, u);
-        for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+        if (smoother === "line-x") {
+          lineSweep(u, ff, level);
+        } else {
+          const Au = apply(level, u);
+          for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au[i]) / dg[i]);
+        }
       }
       const Au = apply(level, u);
       const r = new Float64Array(u.length);
@@ -2082,8 +2129,12 @@ export function runExpRGalerkinVC({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } =
       const e = prolong3(ec, M);
       for (let i = 0; i < u.length; i++) u[i] += e[i];
       for (let q = 0; q < nu; q++) {
-        const Au2 = apply(level, u);
-        for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au2[i]) / dg[i]);
+        if (smoother === "line-x") {
+          lineSweep(u, ff, level);
+        } else {
+          const Au2 = apply(level, u);
+          for (let i = 0; i < n; i++) u[i] += (2 / 3) * ((ff[i] - Au2[i]) / dg[i]);
+        }
       }
     };
     const u = new Float64Array(N * N * N);
