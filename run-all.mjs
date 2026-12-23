@@ -9,7 +9,7 @@ import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
-import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
+import { runExpI, runExpIVC } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpL } from "./experiments/expL_transport.mjs";
@@ -39,6 +39,7 @@ console.log("exp H: residual rendering ...");
 const H = runExpH();
 console.log("exp I: wavelet multigrid ...");
 const I = runExpI();
+const IVC = runExpIVC();
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
@@ -62,7 +63,7 @@ writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
-writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
+writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
@@ -561,6 +562,31 @@ for (const v of [0.005, 0.02]) {
   );
 }
 
+{
+  const kaseName = "high contrast 1000:1";
+  const methodsVC = ["cg", "pcg-haar", "mg-bilinear", "mg-haar", "mgpcg"];
+  writeFileSync(
+    `${OUT}/figI_variable_coefficient.svg`,
+    lineChart({
+      title: "I: variable-coefficient Poisson -- residual histories (1000:1 contrast)",
+      xLabel: "iteration",
+      yLabel: "relative residual",
+      logX: true,
+      logY: true,
+      series: methodsVC.map((m) => {
+        const h = IVC.rows.find((r) => r.case === kaseName && r.method === m).history;
+        const step = Math.max(1, Math.ceil(h.length / 200));
+        const pts = [];
+        for (let i = 0; i < h.length; i += step) pts.push([i + 1, h[i]]);
+        if ((h.length - 1) % step !== 0) pts.push([h.length, h[h.length - 1]]);
+        return { name: m, points: pts };
+      }),
+      width: 760,
+      height: 480,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -708,6 +734,11 @@ const iTable = table(
   ["手法", "反復数", "最終残差", "最終誤差"],
   I.rows.map((r) => [r.method, r.iterations, sci(r.finalResidual), sci(r.finalError)]),
 );
+const ivcTable = table(
+  ["係数場", "手法", "反復数", "収束", "最終残差", "最終誤差"],
+  IVC.rows.map((r) => [r.case, r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
+);
+const ivcRow = (kase, method) => IVC.rows.find((r) => r.case === kase && r.method === method);
 
 const jEst = J.estimatorComparison;
 const jFilterTable = table(
@@ -952,6 +983,18 @@ ${iTable}
 - MGPCG は ${iRow("mgpcg").iterations} 反復で最速。
 - 落とし穴の記録: 前処理の重みを理論形 2^{2j} と推測して実装すると 835 反復に悪化した。この離散化では対角はスケールとともに減少し、厳密な対角を数値的に求める必要がある。演算子の正規化 (h² 因子) に依存する定数は要注意。
 
+### 変係数・異方性ポアソン (N=64)
+
+−∇·(a∇u) = f を面係数で離散化。a は (i) 滑らかに変化、(ii) 1000:1 の高コントラスト、(iii) 1:1e-3 の異方性。ウェーブレット前処理は厳密な定数係数対角を a の局所平均でスケールしたもの。
+
+${ivcTable}
+
+**読み取り**:
+- 滑らかな a: CG 241 反復 → PCG-D4 54、MG 13、MGPCG 9。ウェーブレット前処理は約 4.5 倍効く。
+- 高コントラスト: CG 1155 → PCG-Haar 325 だが PCG-D4 は収束しない (3000 回で残差 5.7e-5)。D4 の広いサポートが不連続係数と相性が悪い。MG-Haar 41 は MG-bilinear 67 より良く、ウェーブレット転送の利点が見える。MGPCG 21。
+- 異方性: CG 21 が最良 (右辺が滑らかなため)。PCG は 141–156 と悪化し、MG はどちらの転送でも未収束 (100 回)。点スムーザ・等方的前処理は異方性に効かないという古典的結果と一致する。MGPCG 47 が辛うじて収束。
+- 含意: ウェーブレット前処理・転送は「滑らか」または「高コントラスト」の係数場では有効だが、異方性には線スムーザや異方性ウェーブレットが必要。
+
 ## J. Wavelet Integral Skipping (重み付き積分)
 
 I = ∫ f·w (w はピクセルフィルタ) を Haar 係数で I = Σ c_λ d_λ と展開し、フィルタのレベル別寄与と切り詰め誤差を測った (128², 6 レベル)。
@@ -1057,7 +1100,7 @@ ${oTable}
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す (最適 k は動き依存)。
-9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。
+9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では MG が破綻し CG ${ivcRow("anisotropic 1:1e-3", "cg").iterations} が最良。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
