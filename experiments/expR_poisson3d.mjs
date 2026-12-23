@@ -1381,7 +1381,7 @@ function applyAVCDims(u, Nk, Nr, Nc, out, ax, ay, az) {
 // one V-cycle in the Haar coefficient space with Galerkin blocks, used inside
 // conjugate gradients.
 
-export function runExpRWMGPCG({ N = 8, tol = 1e-8, maxIter = 120, nu = 2, omega = 2 / 3 } = {}) {
+export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega = 2 / 3 } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const ax0 = base.ax;
