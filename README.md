@@ -179,6 +179,22 @@ D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多�
 - 配分則は正しく働くが、推定器クラス (係数ごとに独立推定) がボトルネック
 - 重点サンプリングは係数空間ではなく、積分のサンプル分布に使うべき (実験 J)
 
+## 実験 P: Wavelet GPU Kernel
+
+単一レベルの 2D Haar/D4 順変換を CPU (Node, Float64) と CUDA カーネル (`gpu/haar_gpu.cu`, Float32) で計測:
+
+| N | CPU Haar | CPU D4 | GPU Haar | GPU/CPU |
+| --- | --- | --- | --- | --- |
+| 512 | 5.8 ms | 7.3 ms | 0.034 ms | 172 倍 |
+| 1024 | 25.9 ms | 34.4 ms | 0.081 ms | 319 倍 |
+| 2048 | 175 ms | 196 ms | 0.285 ms | 614 倍 |
+| 4096 | 1107 ms | 1183 ms | 1.363 ms | 812 倍 |
+
+- GPU: RTX 4070 Ti (sm_89, 60 SMs)、帯域 120–235 GB/s、正しさは host 参照と完全一致 (maxErr = 0)
+- CPU は最適化前の JS で GC の影響もあり ±30% 程度変動する。倍率は桁の目安
+- GPU 数値は環境依存: `gpu/build.bat` でビルド → `gpu/haar_gpu.exe` 実行 → `results/gpu_benchmark.txt`
+- 次の一手: 共有メモリで 1 パス化、マルチレベル化、帯域の改善
+
 ## 構成
 
 ```
@@ -206,6 +222,7 @@ experiments/
   expM_temporal_coherence.mjs
   expN_low_rank.mjs
   expO_coefficient_is.mjs
+  expP_kernel_benchmark.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定
@@ -214,6 +231,9 @@ test/
   wavelets.test.mjs   完全再構成とエネルギー保存の検証
 docs/
   theory.md           数学的定式化と誤差評価
+gpu/
+  haar_gpu.cu         CUDA Haar カーネル (行・列の 2 パス)
+  build.bat           nvcc + vcvars でのビルド
 julia/                Julia 移植 (実験 A–C を再実装し、Node 実装と数値一致を検証)
 run-all.mjs           全実験 → results/ を生成
 run-diagnostics.mjs   検証診断 → results/diagnostics.md を生成

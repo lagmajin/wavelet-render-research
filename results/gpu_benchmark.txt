@@ -1,0 +1,5 @@
+device: NVIDIA GeForce RTX 4070 Ti (sm_89, 60 SMs)
+N=512    ms/level=0.03374  GB/s= 124.3  maxErr=0.00e+00
+N=1024   ms/level=0.08121  GB/s= 206.6  maxErr=0.00e+00
+N=2048   ms/level=0.28530  GB/s= 235.2  maxErr=0.00e+00
+N=4096   ms/level=1.36333  GB/s= 196.9  maxErr=0.00e+00

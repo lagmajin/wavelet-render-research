@@ -1,4 +1,4 @@
-﻿import { mkdirSync, writeFileSync } from "node:fs";
+﻿import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
@@ -16,6 +16,7 @@ import { runExpL } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
+import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -43,6 +44,22 @@ const IVC = runExpIVC();
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
+console.log("exp P: kernel benchmark (CPU baseline) ...");
+const P = runExpP();
+// Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
+let gpuRows = [];
+try {
+  const text = readFileSync(`${OUT}/gpu_benchmark.txt`, "utf8");
+  gpuRows = text
+    .split(/\r?\n/)
+    .map((line) => {
+      const m = line.match(/^N=(\d+)\s+ms\/level=([\d.]+)\s+GB\/s=\s*([\d.]+)/);
+      return m ? { N: Number(m[1]), ms: Number(m[2]), gb: Number(m[3]) } : null;
+    })
+    .filter(Boolean);
+} catch {
+  gpuRows = [];
+}
 console.log("exp K: visibility ...");
 const K = runExpK();
 console.log("exp L: wavelet transport ...");
@@ -70,6 +87,7 @@ writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
+writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -587,6 +605,34 @@ for (const v of [0.005, 0.02]) {
   );
 }
 
+// Experiment P: kernel time CPU vs GPU.
+{
+  const seriesP = [];
+  for (const bank of ["haar", "d4"]) {
+    seriesP.push({
+      name: `CPU / ${bank}`,
+      points: P.rows.filter((r) => r.bank === bank).map((r) => [r.N, r.ms]),
+      color: bank === "haar" ? "#2563eb" : "#60a5fa",
+      dash: bank === "d4" ? "6 4" : "",
+    });
+  }
+  if (gpuRows.length > 0) {
+    seriesP.push({ name: "GPU / haar (RTX 4070 Ti)", points: gpuRows.map((r) => [r.N, r.ms]), color: "#dc2626" });
+  }
+  writeFileSync(
+    `${OUT}/figP_kernel.svg`,
+    lineChart({
+      title: "P: single-level 2D Haar transform -- CPU vs GPU",
+      xLabel: "N",
+      yLabel: "ms per level",
+      logX: true,
+      logY: true,
+      series: seriesP,
+      width: 760,
+      height: 470,
+    }),
+  );
+}
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -826,6 +872,18 @@ const oTable = table(
   O.rows.map((r) => [r.field, r.budget, sci(r.isAll), sci(r.isThreshold), sci(r.isOracle), sci(r.adaptive), f2(r.adaptive / r.isThreshold)]),
 );
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
+const pRow = (N, bank) => P.rows.find((r) => r.N === N && r.bank === bank);
+const gpuMs = (N) => gpuRows.find((r) => r.N === N)?.ms;
+const pTable = table(
+  ["N", "CPU Haar (ms)", "CPU D4 (ms)", "GPU Haar (ms)", "GPU/CPU Haar"],
+  P.sizes.map((N) => [
+    N,
+    f3(pRow(N, "haar").ms),
+    f3(pRow(N, "d4").ms),
+    gpuMs(N) !== undefined ? f4(gpuMs(N)) : "-",
+    gpuMs(N) !== undefined ? `${Math.round(pRow(N, "haar").ms / gpuMs(N))}x` : "-",
+  ]),
+);
 
 const sceneB = B.find((b) => b.field === "scene");
 const smoothB = B.find((b) => b.field === "smooth");
@@ -1112,6 +1170,19 @@ ${oTable}
 - 分散最適配分 n_λ ∝ σ_λ は意図どおり働いているが、推定器クラス (係数ごとに独立推定) がボトルネックである。適応分割は「必要ない係数を推定しない」ことで勝っている。
 - 含意: ウェーブレット × MC で効くのは係数空間の重点サンプリングよりも階層的な分割・再利用 (実験 B) であり、重点サンプリングは係数ではなく積分のサンプル分布に対して使うべき (実験 J)。
 
+## P. Wavelet GPU Kernel
+
+単一レベルの 2D Haar/D4 順変換を CPU (Node, Float64) と GPU (CUDA, Float32) で測った。GPU は RTX 4070 Ti (sm_89, 60 SMs)、カーネルは行・列の 2 パス (gpu/haar_gpu.cu)。
+
+${pTable}
+
+**読み取り**:
+- N=4096 で CPU ${f3(pRow(4096, "haar").ms)} ms → GPU ${f4(gpuMs(4096))} ms で約 ${Math.round(pRow(4096, "haar").ms / gpuMs(4096))} 倍。N が大きいほど差が開く。
+- GPU の帯域は ${Math.round(Math.min(...gpuRows.map((r) => r.gb)))}–${Math.round(Math.max(...gpuRows.map((r) => r.gb)))} GB/s (単純な 2 パスカーネルで、RTX 4070 Ti の理論帯域 504 GB/s の 4–5 割)。
+- GPU カーネルの正しさは host 参照と完全一致 (maxErr = 0)。
+- 注意: CPU 側は最適化していない JS (行ごとに配列を割り当てる実装) で Float64、GPU は Float32。CPU 時間は GC の影響で実行ごとに ±30% 程度変動するので、倍率は桁の目安。
+- 次の一手: 共有メモリで 1 パス化、複数レベルをまとめたカーネル、帯域の改善。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -1127,7 +1198,7 @@ ${oTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
-14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
+15. GPU カーネル (B テーマ着手): 単一レベル Haar 変換は RTX 4070 Ti で N=4096 ${f4(gpuMs(4096))} ms (${Math.round(gpuRows.find((r) => r.N === 4096).gb)} GB/s)、最適化前 JS の ${f3(pRow(4096, "haar").ms)} ms に対し約 ${Math.round(pRow(4096, "haar").ms / gpuMs(4096))} 倍。正しさは host 参照と完全一致。次は共有メモリ化とマルチレベル化。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
 ## 限界と今後
