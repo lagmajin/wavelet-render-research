@@ -1812,3 +1812,26 @@ export function runExpRMinEig({ N = 8, ax = 1e-3, ay = 1, az = 1 } = {}) {
   }
   return { N, out };
 }
+
+// Numerical adjoint check of the y-only transfer pair at N=8:
+// <R r, x> vs (1/4) <r, P x>. If they differ, the Galerkin operator R A P is
+// not guaranteed to be PSD.
+export function runExpRAdjointCheck({ N = 8 } = {}) {
+  let s = 12345;
+  const rand = () => {
+    s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 - 0.5;
+  };
+  const fine = Float64Array.from({ length: N * N * N }, rand);
+  const coarse = Float64Array.from({ length: N * (N >> 1) * N }, rand);
+  const out = [];
+  for (const coarsenK of [true, false]) {
+    const Rr = restrictYZ(fine, N, N, N, coarsenK);
+    const Px = prolongYZ(coarse, N, N, N, coarsenK);
+    let lhs = 0;
+    for (let i = 0; i < Rr.length; i++) lhs += Rr[i] * coarse[i];
+    let rhs = 0;
+    for (let i = 0; i < fine.length; i++) rhs += fine[i] * Px[i];
+    out.push({ coarsenK, lhs, rhsQuarter: rhs / 4, ratio: lhs / (rhs / 4) });
+  }
+  return { N, out };
+}
