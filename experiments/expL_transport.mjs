@@ -418,3 +418,66 @@ export function runExpLLocalized({
   }
   return { N, steps, fractions, rows };
 }
+
+// Wavelet-based adaptive time step: dt is set from the finest significant
+// detail scale (support size of the finest level whose detail energy exceeds
+// eps of the total), so smooth frames take large steps and sharp ones small
+// steps. Compared with a fixed step at the same number of steps.
+export function runExpLAdaptiveDt({
+  N = 128,
+  levels = 6,
+  T = 1,
+  vx = 0.1,
+  vy = 0.05,
+  eps = 0.01,
+  C = 1,
+  maxDt = 0.05,
+  minDt = 0.002,
+} = {}) {
+  const u0 = sampleField(sceneField, N);
+  const exact = sampleField((x, y) => sceneField(frac(x - vx * T), frac(y - vy * T)), N);
+  const speed = Math.hypot(vx, vy);
+
+  const finestSignificant = (u) => {
+    const coefs = dwt2(u, N, levels, HAAR.h);
+    let totalE = 0;
+    const perLevel = new Array(levels).fill(0);
+    for (let lev = 0; lev < levels; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      let e = 0;
+      for (let r = half; r < M; r++) for (let c = 0; c < half; c++) e += coefs[r * N + c] ** 2;
+      for (let r = 0; r < half; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      for (let r = half; r < M; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      perLevel[lev] = e;
+      totalE += e;
+    }
+    for (let lev = 0; lev < levels; lev++) if (perLevel[lev] > eps * totalE) return lev;
+    return levels - 1;
+  };
+
+  let u = Float64Array.from(u0);
+  let t = 0;
+  let steps = 0;
+  const dts = [];
+  while (t < T - 1e-12) {
+    const lev = finestSignificant(u);
+    const cell = 2 ** (lev + 1) / N;
+    let dt = Math.min(maxDt, Math.max(minDt, (C * cell) / speed));
+    if (t + dt > T) dt = T - t;
+    u = semiLagrangianStep(u, N, vx, vy, dt);
+    t += dt;
+    steps++;
+    dts.push(dt);
+  }
+  const adaptiveError = relError(u, exact);
+
+  const fixedCurve = [];
+  for (const S of [Math.max(1, Math.round(steps * 0.5)), steps, Math.round(steps * 2)]) {
+    let uf = Float64Array.from(u0);
+    const dt = T / S;
+    for (let i = 0; i < S; i++) uf = semiLagrangianStep(uf, N, vx, vy, dt);
+    fixedCurve.push({ steps: S, error: relError(uf, exact) });
+  }
+  return { N, steps, adaptiveError, meanDt: dts.reduce((a, b) => a + b, 0) / dts.length, fixedCurve };
+}
