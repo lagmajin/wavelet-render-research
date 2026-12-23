@@ -6,7 +6,7 @@ import { runExpB, adaptiveSampleImage, groundTruthImage } from "./experiments/ex
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
-import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
+import { runExpF, runExpFShear } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC } from "./experiments/expI_wavelet_multigrid.mjs";
@@ -35,6 +35,7 @@ console.log("exp E: scale energy decay ...");
 const E = runExpE();
 console.log("exp F: 4D light field ...");
 const F = runExpF();
+const FS = runExpFShear();
 console.log("exp G: integral skipping ...");
 const G = runExpG();
 console.log("exp H: residual rendering ...");
@@ -82,7 +83,7 @@ writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
-writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
+writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC }, null, 2));
@@ -664,6 +665,25 @@ writeFileSync(
     height: 470,
   }),
 );
+// Experiment F2: shear-aligned light field.
+writeFileSync(
+  `${OUT}/figF2_shear.svg`,
+  lineChart({
+    title: "F: shear-aligned light field -- error at M=4096 vs shear",
+    xLabel: "shear b (true disparity 0.5)",
+    yLabel: "relative L2 error at M=4096",
+    logY: true,
+    series: [
+      {
+        name: "Haar M-term",
+        points: FS.rows.map((r) => [r.shear, Math.max(r.curve.find((p) => p.keep === 4096).relError, 1e-16)]),
+        color: "#2563eb",
+      },
+    ],
+    width: 700,
+    height: 430,
+  }),
+);
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -753,6 +773,11 @@ const firstExact = (curve) => {
   return p ? p.keep : null;
 };
 const diffuseExact = firstExact(F.curves.diffuse4d);
+const fsTable = table(
+  ["せん断 b", "指数", "M=1024", "M=4096", "M=16384"],
+  FS.rows.map((r) => [r.shear, f3(r.slope), ...[1024, 4096, 16384].map((M) => sci(r.curve.find((p) => p.keep === M).relError))]),
+);
+const fsRow = (b) => FS.rows.find((r) => r.shear === b);
 
 const fTable = table(
   ["信号", "測定指数", "理論 (エッジ支配)", "備考"],
@@ -1043,6 +1068,17 @@ ${fTable}
 - diffuse ライトフィールドは ${diffuseExact !== null ? `M=${diffuseExact} で厳密に表現できる` : "非常に早く収束する"}。角度的に変化しない信号の実効次元は 2 で、名目次元 4 ではない。
 - 含意: ウェーブレットをそのまま 4D に適用すると、視差 (せん断) が座標軸と整合しないため効率が落ちる。視差補償 (せん断した基底) や階層的な視差分割が本質的で、ライトフィールド圧縮・レンダリングの計算量削減の理論的根拠になる。
 
+### せん断整列 (視差補償)
+
+真の視差 0.5 を持つライトフィールドをせん断 b で再標本化した。
+
+${fsTable}
+
+**読み取り**:
+- b=0 で指数 ${f3(fsRow(0).slope)} (実験 F と同じ)。真の視差 b=0.5 で場は視点非依存になり、M=1024 で厳密になる。
+- 部分的なせん断 (b=0.25, 0.75) は指数をほとんど改善しない (${f3(fsRow(0.25).slope)}, ${f3(fsRow(0.75).slope)})。残差のせん断は軸整列ウェーブレットにとって同じ難しさを持つため。
+- 含意: 視差補償は正確に整列したときだけ劇的に効く。実用上は視差をウェーブレットのスケールに量子化するか、せん断した基底そのものを使う必要がある。
+
 ## G. Wavelet Integral Skipping
 
 詳細ウェーブレットは積分で消える: ∫ψ = 0 なので ∫f = ∫(任意レベルの Haar 近似)。したがって積分推定では詳細係数をすべて省略できる。この消滅恒等式を数値的に検証し、ブロック平均積分の分散削減を測った。
@@ -1267,7 +1303,7 @@ ${qEstTable}
 3. 制御変量は、粗い平均が既知なら理論通り (1−ρ²) の分散削減。推定が必要でも中程度のレベルまでは負相関のおかげで大部分のゲインが残る。
 4. 収縮では SURE がオラクルとほぼ同等のしきい値を選ぶ (σ=0.05, Haar: ${f3(dRatio("haar", 0.05, "sureSoft"))} 倍)。universal しきい値 4.39σ は過平滑化で、最適 τ は ${f2(dRow("haar", 0.05).tauOracleOverSigma)}σ 程度だった。
 5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らかな周期場: Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} / D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 2 / 4)、エッジ: ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1))。ウェーブレット次数と場の正則性の関係が直接見える。
-6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
+6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。せん断整列では真の視差で M=1024 厳密になるが、部分的な整列では指数は ${f3(fsRow(0.25).slope)} 程度のままである。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す。残差比による適応規則 (θ=0.2) は 1 つの規則で両方の最良固定 k を選べる。
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では点スムーザ MG が破綻するが、線スムーザを入れると ${ivcRow("anisotropic 1:1e-3", "mg-line-haar").iterations} 反復で収束する。

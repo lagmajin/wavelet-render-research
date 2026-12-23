@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="430" viewBox="0 0 700 430" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="700" height="430" fill="#ffffff"/>
+<text x="294" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">F: shear-aligned light field -- error at M=4096 vs shear</text>
+<line x1="78" y1="46" x2="78" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0</text>
+<line x1="135.6" y1="46" x2="135.6" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="135.6" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.1</text>
+<line x1="193.2" y1="46" x2="193.2" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="193.2" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.2</text>
+<line x1="250.80000000000004" y1="46" x2="250.80000000000004" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="250.80000000000004" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.3</text>
+<line x1="308.4" y1="46" x2="308.4" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="308.4" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.4</text>
+<line x1="366" y1="46" x2="366" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="366" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.5</text>
+<line x1="423.59999999999997" y1="46" x2="423.59999999999997" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="423.59999999999997" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.6</text>
+<line x1="481.19999999999993" y1="46" x2="481.19999999999993" y2="372" stroke="#e5e7eb" stroke-width="1"/>
+<text x="481.19999999999993" y="392" text-anchor="middle" font-size="11" fill="#4b5563">0.7</text>
+<line x1="78" y1="358.1616901374541" x2="510" y2="358.1616901374541" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="362.1616901374541" text-anchor="end" font-size="11" fill="#4b5563">1e-14</text>
+<line x1="78" y1="334.67440049697956" x2="510" y2="334.67440049697956" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="338.67440049697956" text-anchor="end" font-size="11" fill="#4b5563">1e-13</text>
+<line x1="78" y1="311.187110856505" x2="510" y2="311.187110856505" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="315.187110856505" text-anchor="end" font-size="11" fill="#4b5563">1e-12</text>
+<line x1="78" y1="287.6998212160304" x2="510" y2="287.6998212160304" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="291.6998212160304" text-anchor="end" font-size="11" fill="#4b5563">1e-11</text>
+<line x1="78" y1="264.21253157555583" x2="510" y2="264.21253157555583" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="268.21253157555583" text-anchor="end" font-size="11" fill="#4b5563">1e-10</text>
+<line x1="78" y1="240.72524193508127" x2="510" y2="240.72524193508127" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="244.72524193508127" text-anchor="end" font-size="11" fill="#4b5563">1e-9</text>
+<line x1="78" y1="217.23795229460669" x2="510" y2="217.23795229460669" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="221.23795229460669" text-anchor="end" font-size="11" fill="#4b5563">1e-8</text>
+<line x1="78" y1="193.75066265413213" x2="510" y2="193.75066265413213" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="197.75066265413213" text-anchor="end" font-size="11" fill="#4b5563">1e-7</text>
+<line x1="78" y1="170.26337301365754" x2="510" y2="170.26337301365754" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="174.26337301365754" text-anchor="end" font-size="11" fill="#4b5563">1e-6</text>
+<line x1="78" y1="146.77608337318296" x2="510" y2="146.77608337318296" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="150.77608337318296" text-anchor="end" font-size="11" fill="#4b5563">1e-5</text>
+<line x1="78" y1="123.2887937327084" x2="510" y2="123.2887937327084" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="127.2887937327084" text-anchor="end" font-size="11" fill="#4b5563">1e-4</text>
+<line x1="78" y1="99.80150409223381" x2="510" y2="99.80150409223381" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="103.80150409223381" text-anchor="end" font-size="11" fill="#4b5563">0.001</text>
+<line x1="78" y1="76.31421445175926" x2="510" y2="76.31421445175926" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="80.31421445175926" text-anchor="end" font-size="11" fill="#4b5563">0.01</text>
+<line x1="78" y1="52.82692481128464" x2="510" y2="52.82692481128464" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="56.82692481128464" text-anchor="end" font-size="11" fill="#4b5563">0.1</text>
+<rect x="78" y="46" width="432" height="326" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,46.00 L222.00,47.27 L366.00,372.00 L510.00,47.32" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#2563eb"/>
+<circle cx="222" cy="47.2663135376219" r="2.8" fill="#2563eb"/>
+<circle cx="366" cy="372" r="2.8" fill="#2563eb"/>
+<circle cx="510" cy="47.32084881549798" r="2.8" fill="#2563eb"/>
+<text x="294" y="416" text-anchor="middle" font-size="12" fill="#374151">shear b (true disparity 0.5)</text>
+<text transform="translate(20 209) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">relative L2 error at M=4096</text>
+<line x1="528" y1="60" x2="552" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="558" y="64" font-size="11" fill="#374151">Haar M-term</text>
+</svg>

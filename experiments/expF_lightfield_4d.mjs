@@ -1,4 +1,4 @@
-// Experiment F -- wavelets in 4D: a light field.
+﻿// Experiment F -- wavelets in 4D: a light field.
 //
 // A light field L(s,t,u,v) has two spatial and two angular coordinates. For a
 // textured plane at constant depth, L is a sheared copy of the texture:
@@ -61,8 +61,7 @@ function slopeOf(curve, lo = 256, hi = 16384) {
   return logLogSlope(pts.map((p) => p.keep), pts.map((p) => p.relError));
 }
 
-export function runExpF({ dims = [32, 32, 16, 16], keeps = KEEPS, N2 = 256, levels2 = 6 } = {}) {
-  const [D0, D1, D2, D3] = dims;
+export function runExpF({ dims = [32, 32, 16, 16], keeps = KEEPS, N2 = 256, levels2 = 6 } = {}) {  const [D0, D1, D2, D3] = dims;
   const total = D0 * D1 * D2 * D3;
   const lightfield = new Float64Array(total);
   const diffuse = new Float64Array(total);
@@ -95,4 +94,33 @@ export function runExpF({ dims = [32, 32, 16, 16], keeps = KEEPS, N2 = 256, leve
   const slopes = Object.fromEntries(Object.entries(curves).map(([k, v]) => [k, slopeOf(v)]));
 
   return { dims, keeps, N2, levels2, curves, slopes };
+}
+
+// Shear-aligned (disparity-compensated) light field: L_b(s,t,u,v) =
+// L(s - b u, t - b v, u, v). With the true disparity b = a the field becomes
+// view-independent, T(s,t), and compresses like a 2D image.
+export function runExpFShear({ dims = [32, 32, 16, 16], keeps = KEEPS, shears = [0, 0.25, 0.5, 0.75], disparity = 0.5 } = {}) {
+  const [D0, D1, D2, D3] = dims;
+  const total = D0 * D1 * D2 * D3;
+  const rows = [];
+  for (const shear of shears) {
+    const data = new Float64Array(total);
+    for (let i0 = 0; i0 < D0; i0++) {
+      for (let i1 = 0; i1 < D1; i1++) {
+        for (let i2 = 0; i2 < D2; i2++) {
+          for (let i3 = 0; i3 < D3; i3++) {
+            const s = (i0 + 0.5) / D0;
+            const t = (i1 + 0.5) / D1;
+            const u = (i2 + 0.5) / D2;
+            const v = (i3 + 0.5) / D3;
+            const idx = ((i0 * D1 + i1) * D2 + i2) * D3 + i3;
+            data[idx] = sceneField(frac(s + (disparity - shear) * u), frac(t + (disparity - shear) * v));
+          }
+        }
+      }
+    }
+    const curve = curve4D(data, dims, keeps);
+    rows.push({ shear, curve, slope: slopeOf(curve) });
+  }
+  return { dims, keeps, rows };
 }
