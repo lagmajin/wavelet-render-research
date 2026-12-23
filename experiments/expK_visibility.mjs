@@ -357,7 +357,7 @@ export function runExpKTimeBound({ N = 128, frames = 4, vx = 0.01, vy = 0.006, r
 // evaluation (triangle inequality); leaves within the swept band are
 // re-classified and refined. Both node visits and geometry evaluations are
 // counted, against the full traversal.
-export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius = 0.18 } = {}) {
+export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius = 0.18, validate = false } = {}) {
   const center = (t) => [0.35 + vx * t, 0.45 + vy * t];
   const delta = Math.hypot(vx, vy);
   const geo = (ox, oy, size, c) => {
@@ -414,13 +414,19 @@ export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, 
       for (const lf of prevLeaves) {
         visits++;
         if (lf.status !== "boundary" && lf.margin > delta) {
-          leaves.push(lf);
+          leaves.push({ ...lf, margin: lf.margin - delta });
           continue;
         }
         refine(lf.ox, lf.oy, lf.size);
       }
     }
-    rows.push({ frame: t, fullTests, visits, geometry, leaves: leaves.length });
+    const row = { frame: t, fullTests, visits, geometry, leaves: leaves.length };
+    if (validate) {
+      // Diagnostic geometry evaluations are excluded from the algorithm counters.
+      row.misclassifiedLeaves = leaves.filter((lf) =>
+        geo(lf.ox, lf.oy, lf.size, c).status !== lf.status).length;
+    }
+    rows.push(row);
     prevLeaves = leaves;
   }
   return { N, frames, delta, rows };

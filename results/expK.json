@@ -231,43 +231,43 @@
         "frame": 2,
         "fullTests": 725,
         "visits": 709,
-        "geometry": 667,
-        "leaves": 823
+        "geometry": 763,
+        "leaves": 859
       },
       {
         "frame": 3,
         "fullTests": 725,
-        "visits": 823,
-        "geometry": 543,
-        "leaves": 856
+        "visits": 859,
+        "geometry": 790,
+        "leaves": 961
       },
       {
         "frame": 4,
         "fullTests": 741,
-        "visits": 856,
-        "geometry": 401,
-        "leaves": 868
+        "visits": 961,
+        "geometry": 844,
+        "leaves": 1093
       },
       {
         "frame": 5,
         "fullTests": 741,
-        "visits": 868,
-        "geometry": 281,
-        "leaves": 874
+        "visits": 1093,
+        "geometry": 929,
+        "leaves": 1264
       },
       {
         "frame": 6,
         "fullTests": 741,
-        "visits": 874,
-        "geometry": 196,
-        "leaves": 880
+        "visits": 1264,
+        "geometry": 878,
+        "leaves": 1369
       },
       {
         "frame": 7,
         "fullTests": 749,
-        "visits": 880,
-        "geometry": 160,
-        "leaves": 886
+        "visits": 1369,
+        "geometry": 987,
+        "leaves": 1522
       }
     ]
   }

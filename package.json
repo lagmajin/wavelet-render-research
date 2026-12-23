@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Mathematical study of wavelet-based rendering cost reduction: sparse approximation, adaptive sampling and control variates.",
   "scripts": {
-    "test": "node test/wavelets.test.mjs",
+    "test": "node test/wavelets.test.mjs && node test/visibility-margin.test.mjs",
     "all": "node run-all.mjs",
     "diagnostics": "node run-diagnostics.mjs"
   }

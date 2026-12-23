@@ -1552,7 +1552,7 @@ ${ktbTable}
 
 ${ktmTable}
 
-- 幾何評価 (hypot を含む分類) は最終フレームで ${KTM.rows[KTM.rows.length - 1].geometry} 回まで減る (全体走査は ${KTM.rows[KTM.rows.length - 1].fullTests} 回、約 4.7 分の 1)。
+- 最終フレームの幾何評価は ${KTM.rows[KTM.rows.length - 1].geometry} 回、全体走査は ${KTM.rows[KTM.rows.length - 1].fullTests} 回。余裕を保守的に更新すると、この条件では幾何評価を削減できなかった。
 - 一方で訪問ノード数は増える (${KTM.rows[KTM.rows.length - 1].visits})。境界付近のリーフが細分化されて蓄積するため。
 - したがって幾何評価が支配的なコストモデルでは有効だが、訪問数で測ると得ではない。周期的なマスク再構築と組み合わせれば改善の余地がある。
 
