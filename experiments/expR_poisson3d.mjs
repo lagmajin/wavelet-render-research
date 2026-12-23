@@ -2249,7 +2249,7 @@ function prolongX(ec, Nk, Nr, Nc) {
   return u;
 }
 
-export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x", cheapDiag = false, exactClosedDiag = false } = {}) {
+export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x", cheapDiag = false, exactClosedDiag = false, symmetryCheck = false } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const ax0 = strong === "x" ? base.ax : Float64Array.from(base.ax, (v) => v * 1e-2);
@@ -2364,6 +2364,30 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
       for (let i = 0; i < n; i++) uu[i] += (2 / 3) * ((ff[i] - Au2[i]) / dg[i]);
     }
   };
+  if (symmetryCheck) {
+    // A-self-adjointness: <V u, A v> must equal <A u, V v>.
+    let sd = 7;
+    const rand = () => {
+      sd = (sd * 1103515245 + 12345) & 0x7fffffff;
+      return sd / 0x7fffffff - 0.5;
+    };
+    const uu = Float64Array.from({ length: N * N * N }, rand);
+    const vv = Float64Array.from({ length: N * N * N }, rand);
+    const Vu = new Float64Array(N * N * N);
+    vc(Vu, uu, 0);
+    const Vv = new Float64Array(N * N * N);
+    vc(Vv, vv, 0);
+    const Av = applyA3Var(vv, N, new Float64Array(vv.length), ax0, ay0, az0);
+    const Au = applyA3Var(uu, N, new Float64Array(uu.length), ax0, ay0, az0);
+    let lhs = 0;
+    let rhs = 0;
+    for (let i = 0; i < uu.length; i++) {
+      lhs += Vu[i] * Av[i];
+      rhs += Au[i] * Vv[i];
+    }
+    return { N, symmetry: { lhs, rhs, ratio: lhs / rhs } };
+  }
+
   let mgResult = null;
   for (let it = 1; it <= maxIter; it++) {
     vc(u, f, 0);
