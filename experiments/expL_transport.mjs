@@ -193,3 +193,68 @@ export function runExpLRD({
   }
   return { N, T, totalRates, rows };
 }
+// Coefficient-level adaptive update in the time loop: after each advection
+// step keep the smallest number of detail coefficients whose discarded energy
+// is below eps times the frame energy (distortion-driven RD stopping rule).
+// The resulting total rate is then given to a fixed-M scheme and both are
+// compared against the exact solution.
+export function runExpLAdaptive({
+  N = 128,
+  levels = 6,
+  steps = 50,
+  dt = 0.02,
+  vx = 0.1,
+  vy = 0.05,
+  eps = 0.01,
+} = {}) {
+  const u0 = sampleField(sceneField, N);
+  let E0 = 0;
+  for (const v of u0) E0 += v * v;
+  const exact = sampleField((x, y) => sceneField(frac(x - vx * steps * dt), frac(y - vy * steps * dt)), N);
+
+  const run = (rule) => {
+    let u = Float64Array.from(u0);
+    let totalKept = 0;
+    const keptPerStep = [];
+    for (let s = 0; s < steps; s++) {
+      u = semiLagrangianStep(u, N, vx, vy, dt);
+      const coefs = dwt2(u, N, levels, HAAR.h);
+      const ranked = rankDetails(coefs, N, levels);
+      let M;
+      if (rule === "adaptive") {
+        // Fixed distortion target from the initial frame: a target that
+        // shrinks with the (already pruned) frame energy collapses the
+        // representation.
+        const energy = E0;
+        let tail = 0;
+        for (const q of ranked) tail += q.v * q.v;
+        M = ranked.length;
+        for (let m = 0; m < ranked.length; m++) {
+          if (tail <= eps * energy) {
+            M = m;
+            break;
+          }
+          tail -= ranked[m].v * ranked[m].v;
+        }
+      } else {
+        M = rule;
+      }
+      u = idwt2(composeKept(coefs, N, levels, ranked, M), N, levels, HAAR.h);
+      totalKept += M;
+      keptPerStep.push(M);
+    }
+    return { error: relError(u, exact), meanRate: totalKept / steps, keptPerStep };
+  };
+
+  const adaptive = run("adaptive");
+  const fixed = run(Math.round(adaptive.meanRate));
+  return {
+    N,
+    steps,
+    eps,
+    adaptive: { error: adaptive.error, meanRate: adaptive.meanRate },
+    fixed: { error: fixed.error, meanRate: fixed.meanRate },
+    gain: fixed.error / adaptive.error,
+    keptPerStep: adaptive.keptPerStep,
+  };
+}
