@@ -866,6 +866,7 @@ function smoothGalerkinRow(u, f, level, chain, nu) {
 
 function vcycleGalerkin(u, f, level, chain, opts) {
   const [nk, nr, nc] = chain.dims[level];
+  const ck = opts.coarsenK ?? true;
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
   const logIt = (tag) => {
     if (!opts.debugLog) return;
@@ -894,6 +895,7 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     }
     opts.debugLog.push({ level, tag, un: Math.sqrt(un), rn: Math.sqrt(rn), dmax });
   };
+  if (opts.debugLog) opts.debugLog.push({ level, tag: `frame dims=${chain.dims[level].join("x")} u=${u.length} f=${f.length}`, un: 0, rn: 0, dmax: 0 });
   logIt("enter");
   if (nr <= 4) {
     for (let it = 0; it < 60; it++) {
@@ -907,7 +909,7 @@ function vcycleGalerkin(u, f, level, chain, opts) {
   const Au = chain.apply(level, u);
   const r = new Float64Array(u.length);
   for (let i = 0; i < r.length; i++) r[i] = f[i] - Au[i];
-  const rc = restrictYZ(r, nk, nr, nc);
+  const rc = restrictYZ(r, nk, nr, nc, ck);
   if (opts.debugLog) {
     let rcn = 0;
     let nan = 0;
@@ -918,8 +920,9 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     opts.debugLog.push({ level, tag: `rc nan=${nan}`, un: 0, rn: Math.sqrt(rcn), dmax: 0 });
   }
   const ec = new Float64Array(rc.length);
+  if (opts.debugLog) opts.debugLog.push({ level, tag: `recurse ec=${ec.length} rc=${rc.length}`, un: 0, rn: 0, dmax: 0 });
   vcycleGalerkin(ec, rc, level + 1, chain, opts);
-  const e = prolongYZ(ec, nk, nr, nc);
+  const e = prolongYZ(ec, nk, nr, nc, ck);
   logIt("after-coarse-solve");
   for (let i = 0; i < u.length; i++) u[i] += e[i];
   logIt("after-corrected");
@@ -1038,7 +1041,7 @@ export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60, omegas 
       const u = new Float64Array(N * N * N);
       const debugLog = [];
       for (let it = 1; it <= maxIter; it++) {
-        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega, debugLog: exactDiag ? debugLog : undefined });
+        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega, coarsenK: false, debugLog: exactDiag ? debugLog : undefined });
         const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
         if (res < tol) {
           rows.push({ case: kase.name, omega, iterations: it, converged: true, finalResidual: res, debugLog });

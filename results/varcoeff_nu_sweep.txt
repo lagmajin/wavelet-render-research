@@ -325,3 +325,18 @@
 #   箇所があるが、特定はここで打ち切る。
 #
 #   y 単独粗化は実用的でなく、y,z 両方の粗化は N=32 で 11 サイクル収束済み。
+
+# 解決: y 単独 V サイクルの NaN の原因
+#
+#   フレームログ:
+#     level 0 frame dims=8x8x8 u=512 f=512
+#     level 0 recurse ec=128 rc=128        <- 制限残差が 128 (期待 256)
+#     level 1 frame dims=8x4x8 u=128 f=128
+#
+#   原因: vcycleGalerkin 内の restrictYZ/prolongYZ 呼び出しが coarsenK を
+#   渡しておらず既定の true で動いていた (作用素の連鎖は false)。
+#   転送と作用素が食い違っていた。
+#
+#   修正後 (N=8、厳密対角、omega=2/3):
+#     strong y,z: 6 サイクル 収束 (8.90e-9)
+#     isotropic : 8 サイクル 収束 (1.24e-9)
