@@ -325,3 +325,54 @@ export function runExpLAdaptiveFB({
     keptPerStep: adaptive.keptPerStep,
   };
 }
+
+// Scheme comparison at equal cost: semi-Lagrangian (bicubic back-trace) versus
+// first-order upwind finite differences, each with and without per-step
+// wavelet thresholding at the same coefficient fraction. The question is not
+// only which scheme is more accurate but which one tolerates pruning better.
+function upwindStep(u, N, vx, vy, dt) {
+  const h = 1 / N;
+  const cx = (vx * dt) / h;
+  const cy = (vy * dt) / h;
+  const out = new Float64Array(N * N);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const v = u[r * N + c];
+      out[r * N + c] = v - cx * (v - u[r * N + ((c - 1 + N) % N)]) - cy * (v - u[((r - 1 + N) % N) * N + c]);
+    }
+  }
+  return out;
+}
+
+export function runExpLSchemes({
+  N = 128,
+  levels = 6,
+  steps = 50,
+  dt = 0.02,
+  vx = 0.1,
+  vy = 0.05,
+  fractions = [0.05, 0.25],
+} = {}) {
+  const u0 = sampleField(sceneField, N);
+  const exact = sampleField((x, y) => sceneField(frac(x - vx * steps * dt), frac(y - vy * steps * dt)), N);
+  const rows = [];
+  for (const scheme of ["semi-Lagrangian", "upwind"]) {
+    const step = (u) => (scheme === "upwind" ? upwindStep(u, N, vx, vy, dt) : semiLagrangianStep(u, N, vx, vy, dt));
+    let u = Float64Array.from(u0);
+    for (let s = 0; s < steps; s++) u = step(u);
+    const fullError = relError(u, exact);
+    rows.push({ scheme, fraction: 1, error: fullError });
+    for (const p of fractions) {
+      let up = Float64Array.from(u0);
+      for (let s = 0; s < steps; s++) {
+        up = step(up);
+        const coefs = dwt2(up, N, levels, HAAR.h);
+        const ranked = rankDetails(coefs, N, levels);
+        const M = Math.round(p * ranked.length);
+        up = idwt2(composeKept(coefs, N, levels, ranked, M), N, levels, HAAR.h);
+      }
+      rows.push({ scheme, fraction: p, error: relError(up, exact), ratio: relError(up, exact) / fullError });
+    }
+  }
+  return { N, steps, dt, vx, vy, fractions, rows };
+}

@@ -13,7 +13,7 @@ import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_mul
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft, runExpKSoft3D } from "./experiments/expK2_soft_visibility.mjs";
-import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB } from "./experiments/expL_transport.mjs";
+import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB, runExpLSchemes } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
@@ -112,6 +112,8 @@ console.log("exp L: wavelet transport ...");
 const L = runExpL();
 console.log("exp L: rate-distortion allocation ...");
 const RD = runExpLRD();
+console.log("exp L: scheme comparison ...");
+const LS = runExpLSchemes();
 console.log("exp L: adaptive RD stopping ...");
 const ARD = [0.1, 0.03, 0.01].map((eps) => runExpLAdaptive({ eps }));
 console.log("exp L: error-feedback RD allocation ...");
@@ -135,7 +137,7 @@ writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3 }, null, 2));
-writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB }, null, 2));
+writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
@@ -1096,6 +1098,10 @@ const ardFBTable = table(
   ["ε", "feedback 平均レート", "feedback 誤差", "固定 M 誤差", "gain"],
   ARDFB.map((r) => [r.eps, f2(r.adaptive.meanRate), sci(r.adaptive.error), sci(r.fixed.error), f2(r.gain)]),
 );
+const lsTable = table(
+  ["スキーム", "fraction", "誤差", "劣化比"],
+  LS.rows.map((r) => [r.scheme, r.fraction, sci(r.error), r.ratio !== undefined ? f2(r.ratio) : "1.00"]),
+);
 const rdTable = table(
   ["系列", "総レート B", "均等配分", "RD 配分", "gain"],
   RD.rows.map((r) => [r.sequence, r.totalRate, sci(r.uniform), sci(r.rateDistortion), f3(r.gain)]),
@@ -1520,6 +1526,17 @@ ${ardFBTable}
 - gain は ${f2(Math.min(...ARDFB.map((r) => r.gain)))}–${f2(Math.max(...ARDFB.map((r) => r.gain)))}。均質な列では配分の改善余地がなく、レートが大きいほど 1 に近づく。
 - 前の規則 (一定目標) より崩壊しないが、固定 M を超えない。誤差フィードバックは「崩壊」は防ぐが「利得」は生まない。
 - 一貫した結論: 均質な移流列では、どの時間方向配分規則も均等配分に勝てない (RD フレーム配分の gain 1.00 と同じ)。
+
+### スキーム比較 (半ラグランジュ vs 上流差分)
+
+同じコスト (1 ステップ 1 回の場の評価) で 50 ステップの移流を比較した。剪定は毎ステップ同じ係数割合で行う。
+
+${lsTable}
+
+- 剪定なしでは半ラグランジュ (${sci(LS.rows[0].error)}) が上流差分 (${sci(LS.rows.find((r) => r.scheme === "upwind" && r.fraction === 1).error)}) より正確。
+- 5% まで剪定すると、上流差分の劣化比は ${f2(LS.rows.find((r) => r.scheme === "upwind" && r.fraction === 0.05).ratio)} で半ラグランジュ (${f2(LS.rows.find((r) => r.scheme === "semi-Lagrangian" && r.fraction === 0.05).ratio)}) より小さい。拡散的で滑らかな解を持つスキームほど剪定に強い。
+- 25% では両者とも劣化比 ${f2(LS.rows.find((r) => r.scheme === "upwind" && r.fraction === 0.25).ratio)} で同じ。絶対誤差では半ラグランジュが依然良い。
+- 含意: 剪定に強いのは「もともと滑らかな」スキームだが、絶対精度とのトレードオフがある。
 
 ## M. Wavelet × Temporal Coherence
 

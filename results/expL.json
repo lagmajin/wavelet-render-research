@@ -639,5 +639,52 @@
         602
       ]
     }
-  ]
+  ],
+  "schemes": {
+    "N": 128,
+    "steps": 50,
+    "dt": 0.02,
+    "vx": 0.1,
+    "vy": 0.05,
+    "fractions": [
+      0.05,
+      0.25
+    ],
+    "rows": [
+      {
+        "scheme": "semi-Lagrangian",
+        "fraction": 1,
+        "error": 0.159468512573726
+      },
+      {
+        "scheme": "semi-Lagrangian",
+        "fraction": 0.05,
+        "error": 0.2742143620886828,
+        "ratio": 1.7195517639377687
+      },
+      {
+        "scheme": "semi-Lagrangian",
+        "fraction": 0.25,
+        "error": 0.16892742859447293,
+        "ratio": 1.0593152583421375
+      },
+      {
+        "scheme": "upwind",
+        "fraction": 1,
+        "error": 0.21132526505116989
+      },
+      {
+        "scheme": "upwind",
+        "fraction": 0.05,
+        "error": 0.27997922886422627,
+        "ratio": 1.3248734305215832
+      },
+      {
+        "scheme": "upwind",
+        "fraction": 0.25,
+        "error": 0.2232824346544216,
+        "ratio": 1.0565818270728606
+      }
+    ]
+  }
 }
