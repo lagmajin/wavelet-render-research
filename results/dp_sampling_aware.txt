@@ -1,0 +1,21 @@
+# 実験 B: サンプリングを考慮したリスクでの厳密 DP vs 貪欲分割
+#
+# コマンド:
+#   node --input-type=module -e "import { runExpBDP } from './experiments/expB_adaptive_sampling.mjs'; runExpBDP({ objective: 'risk', samples: 1024 })"
+#
+# リスクモデル: 比例配分 n_b = S * A_b の下で
+#   R(P) = sum_b [A_b D_b^2 + A_b sigma_b^2 / n_b] = sum_b D_b^2 (A_b + 1/S)
+# なので葉のコストに (A_b + 1/S) の重みを入れる (S = 1024)。
+#
+# 結果 (同じリーフ数で比較):
+#   scene  leaves 361: DP 5.144e-3  貪欲 7.900e-3  (DP/貪欲 0.651)
+#   scene  leaves  49: 9.283e-3     9.283e-3      1.000
+#   scene  leaves  25: 1.054e-2     1.054e-2      1.000
+#   smooth leaves  82: 9.533e-4     9.533e-4      1.000
+#   smooth leaves  43: 1.521e-3     1.521e-3      1.000
+#
+# 結論:
+#   - サンプリングを考慮しても貪欲分割はほぼ最適 (大半の予算で比 1.000)。
+#   - ただし scene の高リーフ数 (361) では DP が 35% 良い。エッジ主体で
+#     リーフが多い領域では貪欲の 1 ステップ先読みの欠如が出る。
+#   - 実務的には、貪欲はほぼ最適で、改善余地は大きな予算のエッジ場に限られる。

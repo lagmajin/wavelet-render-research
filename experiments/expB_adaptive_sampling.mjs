@@ -526,7 +526,7 @@ export function groundTruthImage(fieldName) {
 // all pruned quadtrees (post-order pass), and the greedy oracle repeatedly
 // splits the leaf whose split reduces the bias most. Both are compared at
 // equal leaf counts.
-export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2] } = {}) {
+export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2], objective = "bias", samples = 1024 } = {}) {
   const levels = Math.log2(N);
   const out = [];
   for (const fname of fields) {
@@ -563,11 +563,14 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
     }
     const var2 = (l, i) => Math.max(0, stats[l].q[i] / stats[l].n[i] - (stats[l].s[i] / stats[l].n[i]) ** 2);
     const area = (l) => (stats[l].B / N) ** 2;
+    // Risk weight: bias only (area) or the sampling-aware A + 1/S with
+    // proportional allocation n_b = S * A_b.
+    const weight = (l) => (objective === "risk" ? area(l) + 1 / samples : area(l));
 
     // Greedy oracle.
-    const greedy = [{ leaves: 1, mse: var2(0, 0) }];
+    const greedy = [{ leaves: 1, mse: weight(0) * var2(0, 0) }];
     const gl = [{ l: 0, i: 0 }];
-    let gmse = var2(0, 0);
+    let gmse = weight(0) * var2(0, 0);
     while (gl.length > 0) {
       let best = -1;
       let bestGain = -Infinity;
@@ -578,8 +581,8 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
         const r = Math.floor(i / stats[l].M);
         const c = i % stats[l].M;
         let child = 0;
-        for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) child += area(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
-        const gain = area(l) * var2(l, i) - child;
+        for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) child += weight(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
+        const gain = weight(l) * var2(l, i) - child;
         if (gain > bestGain) {
           bestGain = gain;
           best = j;
@@ -595,10 +598,10 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
       for (let dr = 0; dr < 2; dr++) {
         for (let dc = 0; dc < 2; dc++) {
           gl.push({ l: l + 1, i: (2 * r + dr) * M2 + 2 * c + dc });
-          child += area(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
+          child += weight(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
         }
       }
-      gmse += child - area(l) * var2(l, i);
+      gmse += child - weight(l) * var2(l, i);
       greedy.push({ leaves: gl.length, mse: gmse });
     }
 
@@ -614,7 +617,7 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
       for (let l = levels; l >= 0; l--) {
         const M = stats[l].M;
         for (let i = 0; i < M * M; i++) {
-          const leafCost = area(l) * var2(l, i) + lambda;
+          const leafCost = weight(l) * var2(l, i) + lambda;
           if (l === levels) {
             dp[l][i] = leafCost;
             keep[l][i] = 1;
@@ -640,7 +643,7 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
         const i = r * (1 << l) + c;
         if (keep[l][i]) {
           leaves++;
-          mse += area(l) * var2(l, i);
+          mse += weight(l) * var2(l, i);
           return;
         }
         for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) walk(l + 1, 2 * r + dr, 2 * c + dc);
