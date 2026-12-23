@@ -245,6 +245,7 @@ export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
   const mxArr = new Float64Array(N * N);
   const myArr = new Float64Array(N * N);
   const forcedArr = new Uint8Array(N * N);
+  const mirrorArr = new Uint8Array(N * N);
   let forced = 0;
   for (let r = 0; r < N; r++) {
     for (let c = 0; c < N; c++) {
@@ -255,6 +256,7 @@ export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
       let mx = dx;
       let my = dy;
       if (i1.kind === "mirror" && i2.kind === "mirror" && i1.refl && i2.refl && i1.refl.kind === i2.refl.kind) {
+        mirrorArr[r * N + c] = 1;
         mx = i2.refl.hit[0] - i1.refl.hit[0];
         my = i2.refl.hit[1] - i1.refl.hit[1];
       } else if (i1.kind !== i2.kind || (i1.refl && i2.refl && i1.refl.kind !== i2.refl.kind)) {
@@ -302,6 +304,7 @@ export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
     forcedPixels: forced,
     motion: { mx: mxArr, my: myArr },
     forced: forcedArr,
+    mirrorMask: mirrorArr,
   };
 }
 
@@ -325,6 +328,7 @@ export function runExpVStage4({ dx = 0.01, dy = 0.006, fit = "box", radius = 4 }
     for (let c = 0; c < N; c++) {
       const i = r * N + c;
       if (forced[i]) continue;
+      if (fit === "polyMirror" && !s3.mirrorMask[i]) continue;
       const x = c / N;
       const y = r / N;
       const p = [1, x, y, x * x, x * y, y * y];
@@ -396,8 +400,8 @@ export function runExpVStage4({ dx = 0.01, dy = 0.006, fit = "box", radius = 4 }
       const x = c / N;
       const y = r / N;
       const p = [1, x, y, x * x, x * y, y * y];
-      const mxf = fit === "box" ? mxSmooth[i] : p.reduce((s, q, k) => s + q * px[k], 0);
-      const myf = fit === "box" ? mySmooth[i] : p.reduce((s, q, k) => s + q * py[k], 0);
+      const mxf = fit === "box" ? mxSmooth[i] : fit === "polyMirror" && !s3.mirrorMask[i] ? dx : p.reduce((s, q, k) => s + q * px[k], 0);
+      const myf = fit === "box" ? mySmooth[i] : fit === "polyMirror" && !s3.mirrorMask[i] ? dy : p.reduce((s, q, k) => s + q * py[k], 0);
       const fx = c + mxf * N;
       const fy = r + myf * N;
       const x0 = Math.floor(fx);
