@@ -12,6 +12,7 @@ import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
+import { runExpL } from "./experiments/expL_transport.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -40,6 +41,8 @@ const J = runExpJ();
 const JSNR = runExpJSNR();
 console.log("exp K: visibility ...");
 const K = runExpK();
+console.log("exp L: wavelet transport ...");
+const L = runExpL();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -53,6 +56,7 @@ writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null, 2));
+writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -398,6 +402,39 @@ writeFileSync(
   }),
 );
 
+// Experiment L: wavelet-adaptive advection.
+{
+  const seriesL = [];
+  for (const bank of ["haar", "d4"]) {
+    const rows = L.rows.filter((r) => r.bank === bank);
+    seriesL.push({
+      name: `adaptive / ${bank}`,
+      points: rows.map((r) => [r.fraction, r.adaptiveError]),
+      color: bank === "haar" ? "#2563eb" : "#60a5fa",
+      dash: bank === "d4" ? "6 4" : "",
+    });
+    seriesL.push({
+      name: `posthoc / ${bank}`,
+      points: rows.map((r) => [r.fraction, r.posthocError]),
+      color: bank === "haar" ? "#dc2626" : "#f87171",
+      dash: bank === "d4" ? "6 4" : "",
+    });
+  }
+  writeFileSync(
+    `${OUT}/figL_transport.svg`,
+    lineChart({
+      title: "L: wavelet-adaptive advection -- error vs carried coefficients",
+      xLabel: "fraction of detail coefficients carried",
+      yLabel: "relative L2 error vs exact solution",
+      logX: true,
+      logY: true,
+      series: seriesL,
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -570,6 +607,14 @@ const kTable = table(
     `${(100 * r.skippedFraction).toFixed(1)}%`,
     r.relError === 0 ? "0" : sci(r.relError),
   ]),
+);
+
+const lRow = (bank, p) => L.rows.find((r) => r.bank === bank && r.fraction === p);
+const lTable = table(
+  ["基底", "fraction", "保持係数", "adaptive 誤差", "posthoc 誤差", "adaptive/posthoc"],
+  L.rows
+    .filter((r) => [0.01, 0.05, 0.1, 0.25, 1].includes(r.fraction))
+    .map((r) => [r.bank, r.fraction, r.keptCoefficients, sci(r.adaptiveError), sci(r.posthocError), f2(r.adaptiveError / r.posthocError)]),
 );
 
 const sceneB = B.find((b) => b.field === "scene");
@@ -775,6 +820,20 @@ ${kTable}
 - 5 点サンプリングはこの場面では偶然 0 誤差だが保証はなく、V テストも削減できない (${kRow("hierarchical 5-point sample").visibilityTests} > ${kRow("brute force").visibilityTests})。サンプリングでは「完全可視」を早期に判定できないため。
 - 非零係数は細かくなるほど約 2 倍ずつ増える。マスクのコストは面積ではなく境界長 (1 次元曲線) に比例する。
 
+## L. Wavelet Transport (移流の適応時間発展)
+
+周期トーラス上の移流方程式 ∂u/∂t + v·∇u = 0 (v = (0.1, 0.05)) を半ラグランジュ + 双三次補間で T=1 まで ${L.steps} ステップ解いた。各ステップ後に大きい M 個の詳細係数だけ残す「ウェーブレット適応」と、最後にだけ圧縮する post-hoc、全係数の full を比較する。
+
+${lTable}
+
+**読み取り**:
+- 全係数でも誤差は ${sci(lRow("haar", 1).adaptiveError)} で、移流スキーム自体の拡散が支配的。
+- 5% (${lRow("haar", 0.05).keptCoefficients}/${L.N * L.N} 係数) では post-hoc 圧縮の誤差は ${sci(lRow("haar", 0.05).posthocError)} (Haar) で full とほぼ同じ。最終フレームは非常に圧縮しやすい。
+- しかしステップごとに剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。剪定誤差が時間発展で蓄積する。
+- D4 の方が時間発展中の剪定に強い (5%: ${sci(lRow("d4", 0.05).adaptiveError)} vs ${sci(lRow("haar", 0.05).adaptiveError)}、10%: ${sci(lRow("d4", 0.1).adaptiveError)} vs ${sci(lRow("haar", 0.1).adaptiveError)})。
+- 1% では適応は full の約 ${f2(lRow("haar", 0.01).adaptiveError / lRow("haar", 1).adaptiveError)} 倍 (Haar)。
+- 含意: 「フレームの圧縮性」と「時間発展中の剪定誤差の蓄積」は別の量として評価する必要がある。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -788,6 +847,7 @@ ${kTable}
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
+12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 
 ## 限界と今後
 

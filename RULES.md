@@ -12,7 +12,7 @@
 | S | Wavelet × Monte Carlo | サンプル数の削減 | 部分 (実験 B, C) |
 | S | Wavelet × Multigrid | 流体圧力計算の高速化 | 部分 (実験 I) |
 | A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F) |
-| A | Wavelet Transport | 移流計算の省略 | 未着手 |
+| A | Wavelet Transport | 移流計算の省略 | 部分 (実験 L) |
 | A | Wavelet Visibility | 不可視領域の計算省略 | 部分 (実験 K) |
 | A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 未着手 |
 | B | Wavelet GPU Kernel | GPU実行効率の検証 | 未着手 |
@@ -36,7 +36,7 @@
 | Wavelet Integral Skipping | 実験 G (詳細の消滅恒等式), 実験 J (重み付き積分・SNR 剪定) | 時間方向の重み、重点サンプリングとの統合 |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算) | キーフレーム挿入・動き補償との組合せ |
 | Wavelet × Multigrid | 実験 I (ポアソン方程式の対角前処理・Haar 転送 MG) | 非等方係数・3D への拡張、本格的な WMG |
-| Wavelet Transport | なし | 移流方程式のウェーブレット適応 |
+| Wavelet Transport | 実験 L (適応時間発展と誤差蓄積) | 適応メッシュ (係数ごとの更新) の実装 |
 | Wavelet Visibility | 実験 K (保守的可視性マスク, 省略率と誤差) | 3D オクルーダ・ソフトシャドウへの拡張 |
 | Wavelet × Temporal Coherence | なし | 時間方向の再利用 |
 | Wavelet GPU Kernel | なし | 変換カーネルの GPU 実装 |

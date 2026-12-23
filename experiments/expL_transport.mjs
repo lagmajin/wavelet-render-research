@@ -1,0 +1,136 @@
+// Experiment L -- Wavelet Transport.
+//
+// Advection on the torus:  du/dt + v . grad u = 0,  exact solution
+// u(x, t) = u0(x - v t). Time stepping uses a semi-Lagrangian update
+// (back-trace + bilinear interpolation), which is unconditionally stable.
+//
+// Wavelet-adaptive variant: after every step the field is projected onto the
+// M largest Haar/D4 detail coefficients (plus the approximation block). The
+// solver then only carries M coefficients, i.e. (1 - M/P) of the coefficient
+// work is skipped each step. The error is measured against the exact solution.
+//
+// Controls:
+//   adaptive  -- threshold every step (errors can accumulate)
+//   posthoc   -- full time stepping, threshold only at the end (pure
+//                compression of the final frame)
+//   full      -- no thresholding (fraction = 1)
+
+import { HAAR, D4, dwt2, idwt2, rankDetails, composeKept, approxMask } from "../src/wavelets.mjs";
+import { sceneField } from "../src/fields.mjs";
+
+const frac = (v) => v - Math.floor(v);
+
+function sampleField(fn, N) {
+  const img = new Float64Array(N * N);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) img[r * N + c] = fn((c + 0.5) / N, (r + 0.5) / N);
+  }
+  return img;
+}
+
+// Catmull-Rom bicubic interpolation (less diffusive than bilinear).
+function cubicWeights(t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return [
+    -0.5 * t3 + t2 - 0.5 * t,
+    1.5 * t3 - 2.5 * t2 + 1,
+    -1.5 * t3 + 2 * t2 + 0.5 * t,
+    0.5 * t3 - 0.5 * t2,
+  ];
+}
+
+function bicubic(u, N, x, y) {
+  const fx = x * N - 0.5;
+  const fy = y * N - 0.5;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const wx = cubicWeights(fx - x0);
+  const wy = cubicWeights(fy - y0);
+  const g = (r, c) => u[(((r % N) + N) % N) * N + (((c % N) + N) % N)];
+  let s = 0;
+  for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < 4; i++) s += wx[i] * wy[j] * g(y0 - 1 + j, x0 - 1 + i);
+  }
+  return s;
+}
+
+function semiLagrangianStep(u, N, vx, vy, dt) {
+  const out = new Float64Array(N * N);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const x = (c + 0.5) / N - vx * dt;
+      const y = (r + 0.5) / N - vy * dt;
+      out[r * N + c] = bicubic(u, N, frac(x), frac(y));
+    }
+  }
+  return out;
+}
+
+function relError(a, b) {
+  let err2 = 0;
+  let ref2 = 0;
+  for (let i = 0; i < a.length; i++) {
+    err2 += (a[i] - b[i]) ** 2;
+    ref2 += a[i] * a[i];
+  }
+  return Math.sqrt(err2 / ref2);
+}
+
+export function runExpL({
+  N = 128,
+  levels = 6,
+  T = 1,
+  dt = 0.02,
+  vx = 0.1,
+  vy = 0.05,
+  fractions = [0.01, 0.02, 0.05, 0.1, 0.25, 1.0],
+} = {}) {
+  const steps = Math.round(T / dt);
+  const u0 = sampleField(sceneField, N);
+  const exact = sampleField((x, y) => sceneField(frac(x - vx * T), frac(y - vy * T)), N);
+  const K = N >> levels;
+  const totalDetails = N * N - K * K;
+
+  const rows = [];
+  for (const [bankName, bank] of [["haar", HAAR], ["d4", D4]]) {
+    const mask = approxMask(N, levels);
+    for (const p of fractions) {
+      const M = Math.round(p * totalDetails);
+
+      // Adaptive: threshold after every step.
+      let u = Float64Array.from(u0);
+      for (let s = 0; s < steps; s++) {
+        u = semiLagrangianStep(u, N, vx, vy, dt);
+        if (p < 1) {
+          const coefs = dwt2(u, N, levels, bank.h);
+          const ranked = rankDetails(coefs, N, levels);
+          u = idwt2(composeKept(coefs, N, levels, ranked, M), N, levels, bank.h);
+        }
+      }
+      const adaptiveError = relError(u, exact);
+
+      // Post-hoc: full stepping, threshold only at the end.
+      let uFull = Float64Array.from(u0);
+      for (let s = 0; s < steps; s++) uFull = semiLagrangianStep(uFull, N, vx, vy, dt);
+      let posthocError = 0;
+      if (p < 1) {
+        const coefs = dwt2(uFull, N, levels, bank.h);
+        const ranked = rankDetails(coefs, N, levels);
+        posthocError = relError(idwt2(composeKept(coefs, N, levels, ranked, M), N, levels, bank.h), exact);
+      } else {
+        posthocError = relError(uFull, exact);
+      }
+
+      rows.push({
+        bank: bankName,
+        fraction: p,
+        keptCoefficients: M + K * K,
+        adaptiveError,
+        posthocError,
+      });
+    }
+  }
+
+  return { N, levels, T, dt, steps, vx, vy, rows };
+}

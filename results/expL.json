@@ -1,0 +1,95 @@
+{
+  "N": 128,
+  "levels": 6,
+  "T": 1,
+  "dt": 0.02,
+  "steps": 50,
+  "vx": 0.1,
+  "vy": 0.05,
+  "rows": [
+    {
+      "bank": "haar",
+      "fraction": 0.01,
+      "keptCoefficients": 168,
+      "adaptiveError": 0.2834141827540433,
+      "posthocError": 0.21001255629632393
+    },
+    {
+      "bank": "haar",
+      "fraction": 0.02,
+      "keptCoefficients": 332,
+      "adaptiveError": 0.2781181131281233,
+      "posthocError": 0.1842855902383058
+    },
+    {
+      "bank": "haar",
+      "fraction": 0.05,
+      "keptCoefficients": 823,
+      "adaptiveError": 0.2427184576531051,
+      "posthocError": 0.16821990437093567
+    },
+    {
+      "bank": "haar",
+      "fraction": 0.1,
+      "keptCoefficients": 1642,
+      "adaptiveError": 0.2057901635185138,
+      "posthocError": 0.1624860138762056
+    },
+    {
+      "bank": "haar",
+      "fraction": 0.25,
+      "keptCoefficients": 4099,
+      "adaptiveError": 0.16294167708745813,
+      "posthocError": 0.1596152420847964
+    },
+    {
+      "bank": "haar",
+      "fraction": 1,
+      "keptCoefficients": 16384,
+      "adaptiveError": 0.159468512573726,
+      "posthocError": 0.159468512573726
+    },
+    {
+      "bank": "d4",
+      "fraction": 0.01,
+      "keptCoefficients": 168,
+      "adaptiveError": 0.2961798329031085,
+      "posthocError": 0.19256138295246225
+    },
+    {
+      "bank": "d4",
+      "fraction": 0.02,
+      "keptCoefficients": 332,
+      "adaptiveError": 0.26172589732004253,
+      "posthocError": 0.17325545530841538
+    },
+    {
+      "bank": "d4",
+      "fraction": 0.05,
+      "keptCoefficients": 823,
+      "adaptiveError": 0.19281259927847452,
+      "posthocError": 0.16125077254227746
+    },
+    {
+      "bank": "d4",
+      "fraction": 0.1,
+      "keptCoefficients": 1642,
+      "adaptiveError": 0.1741619963611798,
+      "posthocError": 0.16072086953779258
+    },
+    {
+      "bank": "d4",
+      "fraction": 0.25,
+      "keptCoefficients": 4099,
+      "adaptiveError": 0.16077301417293566,
+      "posthocError": 0.15945296860010738
+    },
+    {
+      "bank": "d4",
+      "fraction": 1,
+      "keptCoefficients": 16384,
+      "adaptiveError": 0.159468512573726,
+      "posthocError": 0.159468512573726
+    }
+  ]
+}

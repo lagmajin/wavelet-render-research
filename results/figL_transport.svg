@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">L: wavelet-adaptive advection -- error vs carried coefficients</text>
+<line x1="78" y1="46" x2="78" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="432" text-anchor="middle" font-size="11" fill="#4b5563">0.01</text>
+<line x1="324" y1="46" x2="324" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="324" y="432" text-anchor="middle" font-size="11" fill="#4b5563">0.1</text>
+<line x1="570" y1="46" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="570" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.159</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.217</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.296</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,72.04 L152.05,83.19 L249.95,163.66 L324.00,261.21 L421.89,399.21 L570.00,411.94" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="72.04095661646102" r="2.8" fill="#2563eb"/>
+<circle cx="152.0533789333394" cy="83.1905613586307" r="2.8" fill="#2563eb"/>
+<circle cx="249.9466210666606" cy="163.6608011804636" r="2.8" fill="#2563eb"/>
+<circle cx="324" cy="261.2137449939019" r="2.8" fill="#2563eb"/>
+<circle cx="421.8932421333212" cy="399.20732221206487" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="411.9423836256553" r="2.8" fill="#2563eb"/>
+<path d="M78.00,249.21 L152.05,326.45 L249.95,380.36 L324.00,400.86 L421.89,411.40 L570.00,411.94" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="249.20897398280803" r="2.8" fill="#dc2626"/>
+<circle cx="152.0533789333394" cy="326.4501581340105" r="2.8" fill="#dc2626"/>
+<circle cx="249.9466210666606" cy="380.36421295468347" r="2.8" fill="#dc2626"/>
+<circle cx="324" cy="400.86254856793244" r="2.8" fill="#dc2626"/>
+<circle cx="421.8932421333212" cy="411.3987823658238" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="411.9423836256553" r="2.8" fill="#dc2626"/>
+<path d="M78.00,46.00 L152.05,119.10 L249.95,299.71 L324.00,359.85 L421.89,407.13 L570.00,411.94" fill="none" stroke="#60a5fa" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="46" r="2.8" fill="#60a5fa"/>
+<circle cx="152.0533789333394" cy="119.09685283514682" r="2.8" fill="#60a5fa"/>
+<circle cx="249.9466210666606" cy="299.7149259841249" r="2.8" fill="#60a5fa"/>
+<circle cx="324" cy="359.84598602854265" r="2.8" fill="#60a5fa"/>
+<circle cx="421.8932421333212" cy="407.12693207465793" r="2.8" fill="#60a5fa"/>
+<circle cx="570" cy="411.9423836256553" r="2.8" fill="#60a5fa"/>
+<path d="M78.00,300.49 L152.05,362.93 L249.95,405.37 L324.00,407.32 L421.89,412.00 L570.00,411.94" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="300.48553338903673" r="2.8" fill="#f87171"/>
+<circle cx="152.0533789333394" cy="362.9306259755969" r="2.8" fill="#f87171"/>
+<circle cx="249.9466210666606" cy="405.37309875320045" r="2.8" fill="#f87171"/>
+<circle cx="324" cy="407.31866847474663" r="2.8" fill="#f87171"/>
+<circle cx="421.8932421333212" cy="412" r="2.8" fill="#f87171"/>
+<circle cx="570" cy="411.9423836256553" r="2.8" fill="#f87171"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">fraction of detail coefficients carried</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">relative L2 error vs exact solution</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">adaptive / haar</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">posthoc / haar</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#60a5fa" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">adaptive / d4</text>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#f87171" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">posthoc / d4</text>
+</svg>
