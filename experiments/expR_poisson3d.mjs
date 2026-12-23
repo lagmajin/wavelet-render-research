@@ -952,3 +952,209 @@ export function runExpRDiagCheck({ N = 8, ax = 1e-3, ay = 1, az = 1 } = {}) {
   }
   return { N, expected, maxDeviation: maxDev };
 }
+
+// ---------------------------------------------------------------------------
+// 3D variable-coefficient Poisson with an x-line smoother. Face coefficients
+// ax, ay, az are full 3D arrays; the line solve along x uses the exact row
+// coefficients of that operator.
+
+function cellField3(N, fn) {
+  const a = new Float64Array(N * N * N);
+  for (let k = 0; k < N; k++) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) a[(k * N + r) * N + c] = fn((c + 0.5) / N, (r + 0.5) / N, (k + 0.5) / N);
+  return a;
+}
+
+export function faceFields3(N, fn) {
+  const a = cellField3(N, fn);
+  const ax = new Float64Array(N * N * N);
+  const ay = new Float64Array(N * N * N);
+  const az = new Float64Array(N * N * N);
+  for (let k = 0; k < N; k++) {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const i = (k * N + r) * N + c;
+        ax[i] = 0.5 * (a[i] + a[(k * N + r) * N + ((c + 1) % N)]);
+        ay[i] = 0.5 * (a[i] + a[(k * N + ((r + 1) % N)) * N + c]);
+        az[i] = 0.5 * (a[i] + a[(((k + 1) % N) * N + r) * N + c]);
+      }
+    }
+  }
+  return { a, ax, ay, az };
+}
+
+function applyA3Var(u, N, out, ax, ay, az) {
+  const N2 = N * N;
+  for (let k = 0; k < N; k++) {
+    const km = ((k - 1 + N) % N) * N2;
+    const kp = ((k + 1) % N) * N2;
+    const k0 = k * N2;
+    for (let r = 0; r < N; r++) {
+      const rm = ((r - 1 + N) % N) * N;
+      const rp = ((r + 1) % N) * N;
+      const r0 = r * N;
+      for (let c = 0; c < N; c++) {
+        const cm = (c - 1 + N) % N;
+        const cp = (c + 1) % N;
+        const i = k0 + r0 + c;
+        const e = ax[i];
+        const w = ax[k0 + r0 + cm];
+        const s = ay[i];
+        const n = ay[k0 + rm + c];
+        const t = az[i];
+        const b = az[km + r0 + c];
+        out[i] = (e + w + s + n + t + b) * u[i] - e * u[k0 + r0 + cp] - w * u[k0 + r0 + cm] - s * u[k0 + rp + c] - n * u[k0 + rm + c] - t * u[kp + r0 + c] - b * u[km + r0 + c];
+      }
+    }
+  }
+  return out;
+}
+
+function diagA3Var(N, ax, ay, az) {
+  const N2 = N * N;
+  const d = new Float64Array(N * N * N);
+  for (let k = 0; k < N; k++) {
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const i = (k * N + r) * N + c;
+        d[i] = ax[i] + ax[(k * N + r) * N + ((c - 1 + N) % N)] + ay[i] + ay[(k * N + ((r - 1 + N) % N)) * N + c] + az[i] + az[(((k - 1 + N) % N) * N + r) * N + c];
+      }
+    }
+  }
+  return d;
+}
+
+function smoothPointVar(u, f, N, nu, ax, ay, az, diag) {
+  const r = new Float64Array(u.length);
+  for (let it = 0; it < nu; it++) {
+    applyA3Var(u, N, r, ax, ay, az);
+    for (let i = 0; i < u.length; i++) u[i] += (2 / 3) * ((f[i] - r[i]) / diag[i]);
+  }
+}
+
+export function smoothLineXVar(u, f, N, nu, ax, ay, az) {
+  const N2 = N * N;
+  const lower = new Float64Array(N);
+  const dg = new Float64Array(N);
+  const upper = new Float64Array(N);
+  const rhs = new Float64Array(N);
+  for (let it = 0; it < nu; it++) {
+    for (let k = 0; k < N; k++) {
+      const km = ((k - 1 + N) % N) * N2;
+      const kp = ((k + 1) % N) * N2;
+      for (let r = 0; r < N; r++) {
+        const rm = ((r - 1 + N) % N) * N;
+        const rp = ((r + 1) % N) * N;
+        for (let c = 0; c < N; c++) {
+          const i = (k * N + r) * N + c;
+          const cm = (c - 1 + N) % N;
+          const cp = (c + 1) % N;
+          lower[c] = -ax[(k * N + r) * N + cm];
+          upper[c] = -ax[i];
+          dg[c] = ax[i] + ax[(k * N + r) * N + cm] + ay[i] + ay[(k * N + rm) * N + c] + az[i] + az[km + r * N + c];
+          rhs[c] = f[i] + ay[i] * u[(k * N + rp) * N + c] + ay[(k * N + rm) * N + c] * u[(k * N + rm) * N + c] + az[i] * u[kp + r * N + c] + az[km + r * N + c] * u[km + r * N + c];
+        }
+        const x = solveCyclicTridiagonal(lower, dg, upper, rhs);
+        for (let c = 0; c < N; c++) u[(k * N + r) * N + c] = x[c];
+      }
+    }
+  }
+}
+
+function coarsenFaces3(ax, ay, az, N) {
+  const M = N >> 1;
+  const axc = new Float64Array(M * M * M);
+  const ayc = new Float64Array(M * M * M);
+  const azc = new Float64Array(M * M * M);
+  for (let K = 0; K < M; K++) {
+    for (let R = 0; R < M; R++) {
+      for (let C = 0; C < M; C++) {
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        for (let dk = 0; dk < 2; dk++) {
+          for (let dr = 0; dr < 2; dr++) {
+            for (let dc = 0; dc < 2; dc++) {
+              sx += ax[(((2 * K + dk) * N + 2 * R + dr) * N + (2 * C + 1))];
+              sy += ay[(((2 * K + dk) * N + (2 * R + 1)) * N + 2 * C + dc)];
+              sz += az[(((2 * K + 1) * N + 2 * R + dr) * N + 2 * C + dc)];
+            }
+          }
+        }
+        const i = (K * M + R) * M + C;
+        axc[i] = sx / 4;
+        ayc[i] = sy / 4;
+        azc[i] = sz / 4;
+      }
+    }
+  }
+  return { ax: axc, ay: ayc, az: azc };
+}
+
+function vcycle3Var(u, f, level, levels, opts) {
+  const { N, ax, ay, az, diag } = levels[level];
+  if (N <= 4) {
+    smoothPointVar(u, f, N, 60, ax, ay, az, diag);
+    return;
+  }
+  if (opts.smoother === "line-x") smoothLineXVar(u, f, N, opts.nu1, ax, ay, az);
+  else smoothPointVar(u, f, N, opts.nu1, ax, ay, az, diag);
+  const r = applyA3Var(u, N, new Float64Array(N * N * N), ax, ay, az);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
+  const rc = restrict3(r, N);
+  for (let i = 0; i < rc.length; i++) rc[i] *= 4;
+  const ec = new Float64Array((N >> 1) ** 3);
+  vcycle3Var(ec, rc, level + 1, levels, opts);
+  const e = prolong3(ec, N);
+  for (let i = 0; i < u.length; i++) u[i] += e[i];
+  if (opts.smoother === "line-x") smoothLineXVar(u, f, N, opts.nu2, ax, ay, az);
+  else smoothPointVar(u, f, N, opts.nu2, ax, ay, az, diag);
+}
+
+export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
+  const uStar = exactSolution3(N);
+  const cases = [
+    { name: "smooth a (isotropic)", fn: (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z), sz: 1 },
+    { name: "smooth a, strong x", fn: (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z), sz: 1e-2 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const { ax, ay, az } = faceFields3(N, kase.fn);
+    for (let i = 0; i < az.length; i++) az[i] *= kase.sz;
+    const f = applyA3Var(uStar, N, new Float64Array(N * N * N), ax, ay, az);
+    const levels = [];
+    {
+      let axL = ax;
+      let ayL = ay;
+      let azL = az;
+      let n = N;
+      for (;;) {
+        levels.push({ N: n, ax: axL, ay: ayL, az: azL, diag: diagA3Var(n, axL, ayL, azL) });
+        if (n <= 4) break;
+        ({ ax: axL, ay: ayL, az: azL } = coarsenFaces3(axL, ayL, azL, n));
+        n >>= 1;
+      }
+    }
+    for (const smoother of ["point"]) {
+      const u = new Float64Array(N * N * N);
+      let done = false;
+      for (let it = 1; it <= maxIter && !done; it++) {
+        vcycle3Var(u, f, 0, levels, { smoother, nu1: 2, nu2: 2 });
+        const r = applyA3Var(u, N, new Float64Array(u.length), ax, ay, az);
+        let rn = 0;
+        let fn2 = 0;
+        for (let i = 0; i < r.length; i++) {
+          rn += (f[i] - r[i]) ** 2;
+          fn2 += f[i] * f[i];
+        }
+        const res = Math.sqrt(rn / fn2);
+        if (res < tol) {
+          rows.push({ case: kase.name, smoother, iterations: it, converged: true, finalResidual: res });
+          done = true;
+        } else if (it === maxIter) {
+          rows.push({ case: kase.name, smoother, iterations: it, converged: false, finalResidual: res });
+        }
+      }
+    }
+  }
+  return { N, rows };
+}
