@@ -2208,12 +2208,12 @@ function prolongX(ec, Nk, Nr, Nc) {
   return u;
 }
 
-export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } = {}) {
+export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x" } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
-  const ax0 = base.ax;
-  const ay0 = Float64Array.from(base.ay, (v) => v * 1e-2);
-  const az0 = Float64Array.from(base.az, (v) => v * 1e-2);
+  const ax0 = strong === "x" ? base.ax : Float64Array.from(base.ax, (v) => v * 1e-2);
+  const ay0 = strong === "x" ? Float64Array.from(base.ay, (v) => v * 1e-2) : base.ay;
+  const az0 = strong === "x" ? Float64Array.from(base.az, (v) => v * 1e-2) : base.az;
   const uStar = exactSolution3(N);
   const f = applyA3Var(uStar, N, new Float64Array(N * N * N), ax0, ay0, az0);
 
@@ -2311,7 +2311,7 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2 } = {}
       fn += f[i] * f[i];
     }
     const res = Math.sqrt(rn / fn);
-    if (res < tol) return { N, iterations: it, converged: true, finalResidual: res };
-    if (it === maxIter) return { N, iterations: it, converged: false, finalResidual: res };
+    if (res < tol) return { N, strong, iterations: it, converged: true, finalResidual: res };
+    if (it === maxIter) return { N, strong, iterations: it, converged: false, finalResidual: res };
   }
 }

@@ -1413,5 +1413,21 @@
         "finalResidual": 0.0001389666858552233
       }
     ]
-  }
+  },
+  "semicoarseningX": [
+    {
+      "N": 16,
+      "strong": "x",
+      "iterations": 11,
+      "converged": true,
+      "finalResidual": 4.502374308195762e-9
+    },
+    {
+      "N": 16,
+      "strong": "yz",
+      "iterations": 60,
+      "converged": false,
+      "finalResidual": 0.0006015171504901035
+    }
+  ]
 }
