@@ -1,25 +1,27 @@
-﻿# 実験 R: 厳密行線スムーザの N スケーリング
+﻿# 実験 R: 厳密対角・厳密行を使う Galerkin セミコアーセニングの N スケーリング
 #
 # 実行方法:
 #   node --input-type=module -e "import { runExpRSemiGalerkinExact } from './experiments/expR_poisson3d.mjs'; runExpRSemiGalerkinExact({ N: 32 })"
 #
-# N=32 の結果 (Galerkin セミコアーセニング、最大 60 サイクル):
-#   係数場                スムーザ      反復  収束    最終残差
-#   strong y,z (1e-3:1:1)  point        45    収束    7.02e-9
-#   strong y,z (1e-3:1:1)  line-yz      60    未収束  1.26e-7
-#   strong y,z (1e-3:1:1)  line-x-row   37    収束    7.11e-9
-#   isotropic             point        51    収束    7.41e-9
-#   isotropic             line-yz      24    収束    9.11e-9
-#   isotropic             line-x-row   39    収束    9.95e-9
+# N=32 の結果 (最大 60 サイクル、1 回約 103 秒):
+#   係数場                スムーザ       反復  収束    最終残差
+#   strong y,z (1e-3:1:1)  point (厳密対角) 11   収束    4.36e-9
+#   strong y,z (1e-3:1:1)  point (定数対角) 45   収束    7.02e-9
+#   strong y,z (1e-3:1:1)  line-yz         60   未収束  1.26e-7
+#   strong y,z (1e-3:1:1)  line-x-row      37   収束    7.11e-9
+#   isotropic             point (厳密対角) 25   収束    4.79e-9
+#   isotropic             point (定数対角) 51   収束    7.41e-9
+#   isotropic             line-yz         24   収束    9.11e-9
+#   isotropic             line-x-row      39   収束    9.95e-9
 #
 # N=16 の結果 (レポートの表):
-#   strong y,z: point 9 (対角厳密) | line-yz 60 (未収束) | line-x-row 13
-#   isotropic:  point 14 (対角厳密) | line-yz 10          | line-x-row 15
-#   (点の 16/19 は定数対角のときの値)
+#   strong y,z: point 9 (厳密対角; 定数対角は 16) | line-yz 60 | line-x-row 13
+#   isotropic:  point 14 (厳密対角; 定数対角は 19) | line-yz 10 | line-x-row 15
 #
 # 比較と結論:
 #   - 再離散化セミコアーセニング + 点スムーザは N=32 で 12 サイクル (レポート R 節)。
-#   - 厳密行線スムーザは点より良い (N=16: 16→13、N=32: 45→37) が、改善幅は
-#     スケールとともに縮み、再離散化 + 点の 12 には届かない。
-#   - 実行コストが大きいため (N=32 で約 113 秒)、パイプラインには N=16 のみを
+#   - 厳密対角をもつ点スムーザは N=32 で y,z 11 サイクルと、これを上回る。
+#     等方でも 25 で、定数対角 (51) の半分。
+#   - 以前の「y,z ギャップ」は、対角の近似が主因だった。
+#   - 実行コストが大きいため (N=32 で約 103 秒)、パイプラインには N=16 のみを
 #     組み込み、N=32 はここに記録する。
