@@ -175,6 +175,28 @@ __global__ void haar_fused_vec4io(const float *in, float *out, int N, int M) {
   *reinterpret_cast<float4 *>(&out[(half + r) * N + half + 4 * t]) = hh;
 }
 
+// Split-output fused kernel: LL goes to outLL (top-left of the M/2 block) and
+// the three detail quadrants go to outDetail. This lets a multilevel transform
+// ping-pong the LL between two buffers while every detail is written once to
+// its final place, with no per-level copy.
+__global__ void haar_fused_split(const float *in, float *outLL, float *outDetail, int N, int M) {
+  int half = M >> 1;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * half) return;
+  int r = idx / half;
+  int c = idx - r * half;
+  int r0 = 2 * r;
+  int c0 = 2 * c;
+  float a = in[r0 * N + c0];
+  float b = in[r0 * N + c0 + 1];
+  float cc = in[(r0 + 1) * N + c0];
+  float d = in[(r0 + 1) * N + c0 + 1];
+  outLL[r * N + c] = 0.5f * (a + b + cc + d);
+  outDetail[r * N + half + c] = 0.5f * (a - b + cc - d);
+  outDetail[(half + r) * N + c] = 0.5f * (a + b - cc - d);
+  outDetail[(half + r) * N + half + c] = 0.5f * (a - b - cc + d);
+}
+
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
   int half = M >> 1;
@@ -232,9 +254,10 @@ int main() {
     float *ref = (float *)malloc(bytes);
     for (size_t i = 0; i < count; i++) h[i] = (float)((i * 2654435761u) % 1000) / 1000.0f;
 
-    float *dA, *dB;
+    float *dA, *dB, *dC;
     CK(cudaMalloc(&dA, bytes));
     CK(cudaMalloc(&dB, bytes));
+    CK(cudaMalloc(&dC, bytes));
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
 
     int blocksHalf = (int)((count / 2 + threads - 1) / threads);
@@ -334,16 +357,54 @@ int main() {
     double maxErrMulti = 0;
     for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
 
+    // ---- ping-pong multilevel: no per-level copy back ----
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float multiPP = timeMs([&] {
+      float *src = dA;
+      float *dst = dB;
+      for (int M = N; M >= 4; M >>= 1) {
+        int h2 = (M >> 1) * (M >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        haar_fused_split<<<bl, threads>>>(src, dst, dC, N, M);
+        float *tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+      cudaMemcpy2DAsync(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    // correctness: one fresh run
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    {
+      float *src = dA;
+      float *dst = dB;
+      for (int Mm = N; Mm >= 4; Mm >>= 1) {
+        int h2 = (Mm >> 1) * (Mm >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        haar_fused_split<<<bl, threads>>>(src, dst, dC, N, Mm);
+        float *tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+      CK(cudaMemcpy2D(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice));
+    }
+    CK(cudaDeviceSynchronize());
+    CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
+    double maxErrMultiPP = 0;
+    for (size_t i = 0; i < count; i++) maxErrMultiPP = fmax(maxErrMultiPP, fabs((double)hMulti[i] - got[i]));
+
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e\n",
-           N, naive, fused, vec4, vec4io, sharedTile, multi, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti);
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e\n",
+           N, naive, fused, vec4, vec4io, sharedTile, multi, multiPP, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP);
 
     free(h);
     free(ref);
     free(got);
     free(hMulti);
+
     CK(cudaFree(dA));
     CK(cudaFree(dB));
+    CK(cudaFree(dC));
   }
   return 0;
 }

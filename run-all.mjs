@@ -76,7 +76,7 @@ try {
   gpuRows = text
     .split(/\r?\n/)
     .map((line) => {
-      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+vec4_ms=([\d.]+)\s+vec4io_ms=([\d.]+)\s+shared_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+vec4io_GBps=\s*([\d.]+)/);
+      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+vec4_ms=([\d.]+)\s+vec4io_ms=([\d.]+)\s+shared_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+multipp_ms=([\d.]+)\s+vec4io_GBps=\s*([\d.]+)/);
       return m
         ? {
             N: Number(m[1]),
@@ -86,7 +86,8 @@ try {
             vec4io: Number(m[5]),
             shared: Number(m[6]),
             multi: Number(m[7]),
-            gb: Number(m[8]),
+            multipp: Number(m[8]),
+            gb: Number(m[9]),
           }
         : null;
     })
@@ -661,6 +662,7 @@ for (const v of [0.005, 0.02]) {
     ["GPU vec4io / haar", "#be123c", "", (N) => gpuF(N, "vec4io")],
     ["GPU shared / haar", "#7c3aed", "6 4", (N) => gpuF(N, "shared")],
     ["GPU fused multilevel", "#9333ea", "6 4", (N) => gpuF(N, "multi")],
+    ["GPU multilevel ping-pong", "#0d9488", "", (N) => gpuF(N, "multipp")],
   ];
   const seriesP = specs
     .map(([name, color, dash, fn]) => ({
@@ -1123,7 +1125,7 @@ const nfRatios = gpuRows.length > 0 ? P.sizes.map((N) => gpu(N, "naive") / gpu(N
 const minNF = nfRatios.length > 0 ? Math.min(...nfRatios) : NaN;
 const maxNF = nfRatios.length > 0 ? Math.max(...nfRatios) : NaN;
 const pTable = table(
-  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive", "GPU fused", "GPU vec4io", "GPU shared", "GPU multi"],
+  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive", "GPU fused", "GPU vec4io", "GPU shared", "GPU multi", "GPU multiPP"],
   P.sizes.map((N) => [
     N,
     f3(pRow(N, "haar", "1level").ms),
@@ -1133,6 +1135,7 @@ const pTable = table(
     gpu(N, "vec4io") !== undefined ? f4(gpu(N, "vec4io")) : "-",
     gpu(N, "shared") !== undefined ? f4(gpu(N, "shared")) : "-",
     gpu(N, "multi") !== undefined ? f4(gpu(N, "multi")) : "-",
+    gpu(N, "multipp") !== undefined ? f4(gpu(N, "multipp")) : "-",
   ]),
 );
 
@@ -1488,7 +1491,7 @@ ${pTable}
 - 共有メモリ・タイル化カーネル (行変換 → 列変換を共有メモリ内で実行) も融合カーネルと同等 (N=4096 で ${f4(gpu(4096, "shared"))} vs ${f4(gpu(4096, "fused"))} ms)。融合カーネルが既にグローバルトラフィックを最小 (読み書き各 1 回) にしているため、中間結果の往復を省いても帯域は変わらない。
 - N=4096 (入出力 128 MB で L2 48 MB に収まらない) では融合 ${f4(gpu(4096, "fused"))} ms、実効 ${Math.round(gpu(4096, "gb"))} GB/s で理論 504 GB/s の約 ${Math.round((100 * gpu(4096, "gb")) / 504)}%。
 - N≤2048 はデータが L2 に収まるため実効帯域が HBM 理論値を超えて表示される (キャッシュ内)。GB/s は参考値。
-- マルチレベル (全レベル + ブロックのコピー) は ${f4(gpu(4096, "multi"))} ms で、CPU のマルチレベル ${f3(pRow(4096, "haar", "multilevel").ms)} ms より約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。
+- マルチレベルは各レベルのブロックコピーが支配的だったので、LL を 2 バッファで ping-pong し詳細を最終配列へ直接書く版を実装: ${f4(gpu(4096, "multipp"))} ms で、コピー版 ${f4(gpu(4096, "multi"))} の約 ${f2(gpu(4096, "multi") / gpu(4096, "multipp"))} 分の 1。CPU マルチレベル ${f3(pRow(4096, "haar", "multilevel").ms)} ms の約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multipp"))} 倍速い。
 - 正しさ: 融合・マルチレベルとも host 参照と完全一致 (maxErr = 0)。
 - 注意: CPU は最適化前の JS で GC 変動があり、GPU も実行ごとの変動が大きい。倍率は桁の目安。
 - 次の一手: 帯域律速なので、float4 のベクトル化ロードと共有メモリでのタイル化でさらに改善できる。
@@ -1594,7 +1597,7 @@ ${tTable}
 19. 2D 半粗格子化の cross-repo 検証: provable-skips が報告する発散 (ρ 13–95) は標準スムーザでは再現せず、4 構成すべて収束した (ρ ${f3(tRow("both", "point").rho)}–${f3(tRow("y", "line-y").rho)})。彼らのスムーザは記号ベースの近似で、発散はその定義に由来する可能性が高い。
 18. 時空間 3D 変換は遅い動きで全予算フレーム独立より良い (gain ${f2(sRow(0.005, 64).gain)}–${f2(sRow(0.005, 4096).gain)}) が、速い動きでは大きい予算で負ける (${f2(sRow(0.02, 4096).gain)})。時間的コヒーレンスの恩恵は動きと予算が小さい領域に集中する。
 17. 3D ポアソン (32³) でも MG は ${rRow("mg-bilinear").iterations} サイクル・MGPCG ${rRow("mgpcg").iterations} 反復で、次元による反復数の増加は小さい。Haar 転送は双一次より劣り、ウェーブレット対角前処理は素の CG (${rRow("cg").iterations}) より悪い (右辺が数モードの和のため)。前処理が常に得とは限らない。
-15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で約 ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)。float4 入出力・共有メモリ・複数行タイルはいずれも融合と同等で、帯域律速が確認された。マルチレベルは ${f4(gpu(4096, "multi"))} ms。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
+15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で約 ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)。float4 入出力・共有メモリ・複数行タイルはいずれも融合と同等で、帯域律速が確認された。マルチレベルは ping-pong 化で ${f4(gpu(4096, "multipp"))} ms (コピー版 ${f4(gpu(4096, "multi"))})。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
