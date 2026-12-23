@@ -12,7 +12,7 @@ import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI, runExpIVC, runExpIOmega } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
-import { runExpKSoft } from "./experiments/expK2_soft_visibility.mjs";
+import { runExpKSoft, runExpKSoft3D } from "./experiments/expK2_soft_visibility.mjs";
 import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
@@ -100,6 +100,8 @@ console.log("exp K: visibility ...");
 const K = runExpK();
 console.log("exp K: soft shadows ...");
 const KS = runExpKSoft();
+console.log("exp K: 3D occluders ...");
+const KS3 = runExpKSoft3D();
 console.log("exp L: wavelet transport ...");
 const L = runExpL();
 console.log("exp L: rate-distortion allocation ...");
@@ -126,7 +128,7 @@ writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
-writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS }, null, 2));
+writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3 }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
@@ -1042,6 +1044,11 @@ const ksTable = table(
   KS.rows.map((r) => [r.tau, `${(100 * r.skippedFraction).toFixed(1)}%`, r.shadedEvaluations, r.blockTests, r.relError === 0 ? "0" : sci(r.relError)]),
 );
 const ksRow = (tau) => KS.rows.find((r) => r.tau === tau);
+const ks3Row = (tau) => KS3.rows.find((r) => r.tau === tau);
+const ks3Table = table(
+  ["tau", "省略率", "ブロックテスト", "相対誤差"],
+  KS3.rows.map((r) => [r.tau, `${(100 * r.skippedFraction).toFixed(1)}%`, r.blockTests, r.relError === 0 ? "0" : sci(r.relError)]),
+);
 const kTable = table(
   ["手法", "V テスト", "シェーディング評価", "省略率", "相対誤差"],
   K.rows.map((r) => [
@@ -1427,6 +1434,18 @@ ${ksTable}
 - τ を上げると省略率が ${(100 * ksRow(0.1).skippedFraction).toFixed(1)}% まで増えるが、相対誤差は ${sci(ksRow(0.1).relError)} に保たれる (上界による保証)。
 - 面光源が大きく半影が広い設定なので、省略できるのは主に本影で、τ による追加の節約は数 % にとどまる。
 - 注意: 当初は光源サンプル数から被覆率の下界を作る実装にしたが、サンプル比率は真の被覆率の下界にならず τ=0 でも誤差が出た。円交差面積の厳密式に置き換えて初めて保守的になった。
+
+### 3D オクルーダ (複数球)
+
+奥行きの違う 3 球による影を考える。各球の光源平面への射影は円盤なので単一球の厳密被覆率が使え、和集合は少なくとも最大値だけ覆うので V ≤ 1 − max_i O_i が成り立つ。
+
+${ks3Table}
+
+**読み取り**:
+- τ=0 では本影のみを省略し誤差は厳密に 0。上界が保守的であることを確認。
+- τ=0.1 で省略 ${(100 * ks3Row(0.1).skippedFraction).toFixed(1)}%、相対誤差 ${sci(ks3Row(0.1).relError)}。
+- 球が小さいため省略率は限定的だが、この上界の構成は任意個の 3D オクルーダに一般化できる。
+- 参照 V は 256 光源サンプルによる推定 (和集合面積に閉形式がないため)。
 
 ## L. Wavelet Transport (移流の適応時間発展)
 

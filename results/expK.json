@@ -73,5 +73,35 @@
         "relError": 0.01327349690267274
       }
     ]
+  },
+  "softShadow3D": {
+    "N": 128,
+    "samplesLight": 256,
+    "rows": [
+      {
+        "tau": 0,
+        "skippedFraction": 0.054931640625,
+        "blockTests": 20849,
+        "relError": 0
+      },
+      {
+        "tau": 0.01,
+        "skippedFraction": 0.05804443359375,
+        "blockTests": 20785,
+        "relError": 0
+      },
+      {
+        "tau": 0.05,
+        "skippedFraction": 0.06549072265625,
+        "blockTests": 20629,
+        "relError": 0.0013069852669368737
+      },
+      {
+        "tau": 0.1,
+        "skippedFraction": 0.07293701171875,
+        "blockTests": 20509,
+        "relError": 0.005845645162896207
+      }
+    ]
   }
 }
