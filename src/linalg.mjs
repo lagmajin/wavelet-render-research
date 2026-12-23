@@ -96,3 +96,140 @@ export function solveCyclicTridiagonal(lower, diag, upper, rhs) {
 }
 
 
+
+// Hessenberg reduction by Householder reflections.
+export function hessenberg(Ain) {
+  const n = Ain.length;
+  const H = Ain.map((r) => Float64Array.from(r));
+  for (let k = 0; k < n - 2; k++) {
+    const len = n - k - 1;
+    const v = new Float64Array(len);
+    for (let i = 0; i < len; i++) v[i] = H[k + 1 + i][k];
+    let nrm = 0;
+    for (const t of v) nrm += t * t;
+    nrm = Math.sqrt(nrm);
+    if (nrm < 1e-300) continue;
+    const alpha = v[0] >= 0 ? -nrm : nrm;
+    v[0] -= alpha;
+    let vv = 0;
+    for (const t of v) vv += t * t;
+    if (vv < 1e-300) continue;
+    for (let j = 0; j < n; j++) {
+      let s = 0;
+      for (let i = 0; i < len; i++) s += v[i] * H[k + 1 + i][j];
+      const fac = (2 * s) / vv;
+      for (let i = 0; i < len; i++) H[k + 1 + i][j] -= fac * v[i];
+    }
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let j = 0; j < len; j++) s += H[i][k + 1 + j] * v[j];
+      const fac = (2 * s) / vv;
+      for (let j = 0; j < len; j++) H[i][k + 1 + j] -= fac * v[j];
+    }
+  }
+  return H;
+}
+
+// General real eigenvalues by the shifted QR algorithm with deflation.
+// Each QR step is an explicit Householder QR of the active Hessenberg block,
+// which keeps the eigenvalue invariants unambiguous.
+export function eigenGeneral(Ain, { maxIter = 5000, tol = 1e-13 } = {}) {
+  const H = hessenberg(Ain);
+  const n = H.length;
+  const re = [];
+  const im = [];
+  let m = n - 1;
+  let iter = 0;
+  while (m >= 0 && iter < maxIter) {
+    let l = m;
+    while (l > 0) {
+      const scale = Math.abs(H[l - 1][l - 1]) + Math.abs(H[l][l]);
+      if (Math.abs(H[l][l - 1]) <= tol * (scale + 1e-300)) {
+        H[l][l - 1] = 0;
+        break;
+      }
+      l--;
+    }
+    if (l === m) {
+      re.push(H[m][m]);
+      im.push(0);
+      m--;
+      continue;
+    }
+    if (l === m - 1) {
+      const a = H[m - 1][m - 1];
+      const b = H[m - 1][m];
+      const c = H[m][m - 1];
+      const d = H[m][m];
+      const tr = a + d;
+      const det = a * d - b * c;
+      const disc = tr * tr - 4 * det;
+      if (disc >= 0) {
+        re.push((tr + Math.sqrt(disc)) / 2, (tr - Math.sqrt(disc)) / 2);
+        im.push(0, 0);
+      } else {
+        re.push(tr / 2, tr / 2);
+        im.push(Math.sqrt(-disc) / 2, -Math.sqrt(-disc) / 2);
+      }
+      m -= 2;
+      continue;
+    }
+    iter++;
+    // Wilkinson shift from the trailing 2x2 of the active block.
+    const a = H[m - 1][m - 1];
+    const b = H[m - 1][m];
+    const c = H[m][m - 1];
+    const d = H[m][m];
+    const tr = a + d;
+    const det = a * d - b * c;
+    const disc = tr * tr - 4 * det;
+    let mu;
+    if (disc >= 0) {
+      const l1 = (tr + Math.sqrt(disc)) / 2;
+      const l2 = (tr - Math.sqrt(disc)) / 2;
+      mu = Math.abs(l1 - d) < Math.abs(l2 - d) ? l1 : l2;
+    } else {
+      mu = d;
+    }
+    const size = m - l + 1;
+    const R = Array.from({ length: size }, (_, i) => Float64Array.from({ length: size }, (_, j) => H[l + i][l + j] - (i === j ? mu : 0)));
+    const Q = Array.from({ length: size }, (_, i) => {
+      const q = new Float64Array(size);
+      q[i] = 1;
+      return q;
+    });
+    for (let k = 0; k < size - 1; k++) {
+      const v = new Float64Array(size - k);
+      for (let i = k; i < size; i++) v[i - k] = R[i][k];
+      let nrm = 0;
+      for (const t of v) nrm += t * t;
+      nrm = Math.sqrt(nrm);
+      if (nrm < 1e-300) continue;
+      const alpha = v[0] >= 0 ? -nrm : nrm;
+      v[0] -= alpha;
+      let vv = 0;
+      for (const t of v) vv += t * t;
+      if (vv < 1e-300) continue;
+      for (let j = k; j < size; j++) {
+        let s = 0;
+        for (let i = k; i < size; i++) s += v[i - k] * R[i][j];
+        const fac = (2 * s) / vv;
+        for (let i = k; i < size; i++) R[i][j] -= fac * v[i - k];
+      }
+      for (let i = 0; i < size; i++) {
+        let s = 0;
+        for (let j = k; j < size; j++) s += Q[i][j] * v[j - k];
+        const fac = (2 * s) / vv;
+        for (let j = k; j < size; j++) Q[i][j] -= fac * v[j - k];
+      }
+    }
+    for (let i = 0; i < size; i++) {
+      for (let j = 0; j < size; j++) {
+        let s = 0;
+        for (let k2 = 0; k2 < size; k2++) s += R[i][k2] * Q[k2][j];
+        H[l + i][l + j] = s + (i === j ? mu : 0);
+      }
+    }
+  }
+  return { re, im, iterations: iter };
+}

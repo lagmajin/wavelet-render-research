@@ -14,7 +14,7 @@
 // Here we estimate rho by power iteration on our own V-cycle for the same
 // four configurations and compare.
 
-import { solveCyclicTridiagonal, eigenSym } from "../src/linalg.mjs";
+import { solveCyclicTridiagonal, eigenSym, eigenGeneral } from "../src/linalg.mjs";
 import { mulberry32 } from "../src/rng.mjs";
 
 const dot = (a, b) => {
@@ -564,5 +564,7 @@ export function runExpTExact({ N = 8, mode = "both", smoother = "point", ratio =
   const rhoExact = Math.max(...wv.map(Math.abs));
   let asym = 0;
   for (let i = 0; i < W.length; i++) for (let j = 0; j < W.length; j++) asym = Math.max(asym, Math.abs(W[i][j] - W[j][i]));
-  return { N, mode, smoother, rhoExact, asymmetry: asym, topEigenvalues: [...wv].sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3) };
+  const { re, im } = eigenGeneral(Vp);
+  const rhoTrue = Math.max(...re.map((v, i) => Math.hypot(v, im[i])));
+  return { N, mode, smoother, rhoTrue, rhoSymmetrized: rhoExact, asymmetry: asym };
 }
