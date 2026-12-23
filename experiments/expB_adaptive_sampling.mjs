@@ -98,6 +98,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     criterion = "variance",
     priority = "variance",
     merge = false,
+    prior = false,
   } = opts;
   const rng = mulberry32(seed);
   let spent = 0;
@@ -153,17 +154,32 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     let best = null;
     let bestSplitScore = 0;
     let bestSampleScore = 0;
+    // Pooled within-level variance prior, used for leaves with a single sample
+    // (their own variance estimate is undefined).
+    let levelVar = null;
+    if (prior) {
+      const sums = new Map();
+      const counts = new Map();
+      for (const b of leaves) {
+        if (b.n < 2) continue;
+        sums.set(b.level, (sums.get(b.level) ?? 0) + b.sampleVar * (b.n - 1));
+        counts.set(b.level, (counts.get(b.level) ?? 0) + (b.n - 1));
+      }
+      levelVar = new Map();
+      for (const [l, c] of counts) levelVar.set(l, sums.get(l) / c);
+    }
     for (const b of leaves) {
-      if (b.n < 2) continue;
-      const v = priority === "area" ? b.area : b.area * b.sampleVar;
-      if (b.level < PIXEL_LEVEL && b.n >= minSamplesToSplit) {
+      if (b.n < 1) continue;
+      const variance = b.n >= 2 ? b.sampleVar : levelVar?.get(b.level) ?? 0;
+      const v = priority === "area" ? b.area : b.area * variance;
+      if (b.level < PIXEL_LEVEL && b.n >= (prior ? 1 : minSamplesToSplit)) {
         const score = v / (4 * splitSamples);
         if (score > bestSplitScore) {
           bestSplitScore = score;
           best = b;
         }
       }
-      const sampleScore = v / (b.n * b.n);
+      const sampleScore = v / (Math.max(b.n, 1) * Math.max(b.n, 1));
       if (sampleScore > bestSampleScore) bestSampleScore = sampleScore;
     }
     if (!best || spent + 4 * splitSamples > budget) break;
