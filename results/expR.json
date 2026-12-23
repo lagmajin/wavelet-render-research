@@ -1226,5 +1226,25 @@
         "finalResidual": 4.5339765849690826e-8
       }
     ]
+  },
+  "semicoarsening": {
+    "N": 32,
+    "tol": 1e-8,
+    "rows": [
+      {
+        "case": "strong y,z (1e-3:1:1)",
+        "method": "semicoarsening",
+        "iterations": 12,
+        "converged": true,
+        "finalResidual": 6.445147891642748e-9
+      },
+      {
+        "case": "isotropic",
+        "method": "semicoarsening",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 4.652492601053631e+77
+      }
+    ]
   }
 }

@@ -18,7 +18,7 @@ import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
-import { runExpR, runExpRLine } from "./experiments/expR_poisson3d.mjs";
+import { runExpR, runExpRLine, runExpRSemi } from "./experiments/expR_poisson3d.mjs";
 import { runExpS } from "./experiments/expS_spatiotemporal.mjs";
 
 const OUT = "results";
@@ -55,6 +55,8 @@ const Q = { ...runExpQ(), estimators: runExpQEstimators() };
 console.log("exp R: 3D Poisson ...");
 const R = runExpR();
 const RLine = runExpRLine();
+console.log("exp R: semicoarsening ...");
+const RSemi = runExpRSemi();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
@@ -111,7 +113,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
-writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine }, null, 2));
+writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify(Sres, null, 2));
 
 // ---------------------------------------------------------------- figures
@@ -921,6 +923,16 @@ const ivcTable = table(
   IVC.rows.map((r) => [r.case, r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
 );
 const ivcRow = (kase, method) => IVC.rows.find((r) => r.case === kase && r.method === method);
+const rSemiRow = (kase) => RSemi.rows.find((r) => r.case === kase);
+const rSemiTable = table(
+  ["係数場", "セミコアーセニング反復", "収束", "最終残差"],
+  [...new Set(RSemi.rows.map((r) => r.case))].map((kase) => [
+    kase,
+    rSemiRow(kase).iterations,
+    rSemiRow(kase).converged ? "yes" : "no",
+    sci(rSemiRow(kase).finalResidual),
+  ]),
+);
 const rTable = table(
   ["手法", "反復数", "収束", "最終残差", "最終誤差"],
   R.rows.map((r) => [r.method, r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual), sci(r.finalError)]),
@@ -1428,6 +1440,16 @@ ${rLineTable}
 - 等方では線スムーザが 17 → ${rlRow("isotropic", "line-x").iterations} (x のみ)、${rlRow("isotropic", "line-alternate").iterations} (交互) に改善。
 - x が強い異方性 (1:1e-3:1e-3) では点スムーザは未収束、線スムーザは ${rlRow("strong x (1:1e-3:1e-3)", "line-x").iterations} 回で収束する。
 - y,z が強い異方性 (1e-3:1:1) ではどの線スムーザも 60 サイクルでは未収束 (交互で残差 ${sci(rlRow("strong y,z (1e-3:1:1)", "line-alternate").finalResidual)})。点スムーザ (${sci(rlRow("strong y,z (1e-3:1:1)", "point").finalResidual)}) より 4 桁良いが、tolerance には届かない。弱い方向 (x) の誤差は線緩和では平滑化できず、等方的な粗格子でも解消しないため。次の一手はセミコアーセニング (強い方向だけ粗くする)。
+
+### セミコアーセニング (強い方向だけ粗く)
+
+y,z だけを粗くし x を全解像度のまま残す V サイクルを実装した。
+
+${rSemiTable}
+
+**読み取り**:
+- y,z 強異方性は ${rSemiRow("strong y,z (1e-3:1:1)").iterations} サイクルで収束する。線スムーザだけでは届かなかった壁を粗空間の側から突破した。
+- 等方では発散する (残差 ${sci(rSemiRow("isotropic").finalResidual)})。粗くしない x 方向にも 4 倍の残差スケーリングを適用してしまうためで、セミコアーセニングが異方性に特化した手法であることが分かる。Galerkin 粗作用素にすれば原理的に直るが、それは次の一手。
 
 ## S. Wavelet × Temporal Coherence: 時空間 3D 変換
 

@@ -523,3 +523,140 @@ export function runExpRLine({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
   }
   return { N, tol, rows };
 }
+
+// ---------------------------------------------------------------------------
+// Semicoarsening: coarsen only the strong directions (y, z), keeping x at full
+// resolution. Transfers act on (k, r) planes for each c.
+
+function applyADims(u, Nk, Nr, Nc, out, ax, ay, az) {
+  const diag = 2 * ax + 2 * ay + 2 * az;
+  for (let k = 0; k < Nk; k++) {
+    const km = (k - 1 + Nk) % Nk;
+    const kp = (k + 1) % Nk;
+    for (let r = 0; r < Nr; r++) {
+      const rm = (r - 1 + Nr) % Nr;
+      const rp = (r + 1) % Nr;
+      for (let c = 0; c < Nc; c++) {
+        const cm = (c - 1 + Nc) % Nc;
+        const cp = (c + 1) % Nc;
+        const idx = (k * Nr + r) * Nc + c;
+        out[idx] =
+          diag * u[idx] -
+          ax * (u[(k * Nr + r) * Nc + cm] + u[(k * Nr + r) * Nc + cp]) -
+          ay * (u[(k * Nr + rm) * Nc + c] + u[(k * Nr + rp) * Nc + c]) -
+          az * (u[(km * Nr + r) * Nc + c] + u[(kp * Nr + r) * Nc + c]);
+      }
+    }
+  }
+  return out;
+}
+
+function smoothPointDims(u, f, Nk, Nr, Nc, nu, ax, ay, az, omega = 2 / 3) {
+  const diag = 2 * ax + 2 * ay + 2 * az;
+  const r = new Float64Array(u.length);
+  for (let it = 0; it < nu; it++) {
+    applyADims(u, Nk, Nr, Nc, r, ax, ay, az);
+    for (let i = 0; i < u.length; i++) u[i] += omega * ((f[i] - r[i]) / diag);
+  }
+}
+
+function restrictYZ(r, Nk, Nr, Nc) {
+  const Mk = Nk >> 1;
+  const Mr = Nr >> 1;
+  const rc = new Float64Array(Mk * Mr * Nc);
+  const wt = [1, 2, 1];
+  for (let K = 0; K < Mk; K++) {
+    for (let R = 0; R < Mr; R++) {
+      for (let c = 0; c < Nc; c++) {
+        let s = 0;
+        for (let dk = 0; dk < 3; dk++) {
+          for (let dr = 0; dr < 3; dr++) {
+            const kk = ((2 * K - 1 + dk) % Nk + Nk) % Nk;
+            const rr = ((2 * R - 1 + dr) % Nr + Nr) % Nr;
+            s += wt[dk] * wt[dr] * r[(kk * Nr + rr) * Nc + c];
+          }
+        }
+        rc[(K * Mr + R) * Nc + c] = s / 16;
+      }
+    }
+  }
+  return rc;
+}
+
+function prolongYZ(ec, Nk, Nr, Nc) {
+  const Mk = Nk >> 1;
+  const Mr = Nr >> 1;
+  const u = new Float64Array(Nk * Nr * Nc);
+  for (let k = 0; k < Nk; k++) {
+    const kf = k / 2;
+    const k0 = Math.floor(kf);
+    const tk = kf - k0;
+    for (let r = 0; r < Nr; r++) {
+      const rf = r / 2;
+      const r0 = Math.floor(rf);
+      const tr = rf - r0;
+      for (let c = 0; c < Nc; c++) {
+        let s = 0;
+        for (let dk = 0; dk < 2; dk++) {
+          for (let dr = 0; dr < 2; dr++) {
+            const wk = dk ? tk : 1 - tk;
+            const wr = dr ? tr : 1 - tr;
+            s += wk * wr * ec[((k0 + dk) % Mk * Mr + ((r0 + dr) % Mr)) * Nc + c];
+          }
+        }
+        u[(k * Nr + r) * Nc + c] = s;
+      }
+    }
+  }
+  return u;
+}
+
+function vcycleSemi(u, f, Nk, Nr, Nc, opts) {
+  if (Nr <= 4) {
+    smoothPointDims(u, f, Nk, Nr, Nc, 60, opts.ax, opts.ay, opts.az);
+    return;
+  }
+  smoothPointDims(u, f, Nk, Nr, Nc, opts.nu1, opts.ax, opts.ay, opts.az);
+  const r = applyADims(u, Nk, Nr, Nc, new Float64Array(u.length), opts.ax, opts.ay, opts.az);
+  for (let i = 0; i < r.length; i++) r[i] = f[i] - r[i];
+  const rc = restrictYZ(r, Nk, Nr, Nc);
+  for (let i = 0; i < rc.length; i++) rc[i] *= 4;
+  const ec = new Float64Array((Nk >> 1) * (Nr >> 1) * Nc);
+  vcycleSemi(ec, rc, Nk >> 1, Nr >> 1, Nc, opts);
+  const e = prolongYZ(ec, Nk, Nr, Nc);
+  for (let i = 0; i < u.length; i++) u[i] += e[i];
+  smoothPointDims(u, f, Nk, Nr, Nc, opts.nu2, opts.ax, opts.ay, opts.az);
+}
+
+export function runExpRSemi({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
+  const uStar = exactSolution3(N);
+  const cases = [
+    { name: "strong y,z (1e-3:1:1)", ax: 1e-3, ay: 1, az: 1 },
+    { name: "isotropic", ax: 1, ay: 1, az: 1 },
+  ];
+  const rows = [];
+  for (const kase of cases) {
+    const f = applyA3A(uStar, N, new Float64Array(N * N * N), kase.ax, kase.ay, kase.az);
+    const u = new Float64Array(N * N * N);
+    const history = [];
+    const opts = { ax: kase.ax, ay: kase.ay, az: kase.az, nu1: 2, nu2: 2 };
+    for (let it = 1; it <= maxIter; it++) {
+      vcycleSemi(u, f, N, N, N, opts);
+      const r = applyADims(u, N, N, N, new Float64Array(u.length), kase.ax, kase.ay, kase.az);
+      let rn = 0;
+      let fn = 0;
+      for (let i = 0; i < r.length; i++) {
+        rn += (f[i] - r[i]) ** 2;
+        fn += f[i] * f[i];
+      }
+      const rel = Math.sqrt(rn / fn);
+      history.push(rel);
+      if (rel < tol) {
+        rows.push({ case: kase.name, method: "semicoarsening", iterations: it, converged: true, finalResidual: rel });
+        break;
+      }
+      if (it === maxIter) rows.push({ case: kase.name, method: "semicoarsening", iterations: it, converged: false, finalResidual: rel });
+    }
+  }
+  return { N, tol, rows };
+}
