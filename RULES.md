@@ -11,7 +11,7 @@
 | S | Wavelet Residual Rendering | 差分だけを再計算 | 部分 (実験 H) |
 | S | Wavelet × Monte Carlo | サンプル数の削減 | 部分 (実験 B, C) |
 | S | Wavelet × Multigrid | 流体圧力計算の高速化 | 部分 (実験 I) |
-| A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F) |
+| A | Wavelet × Low Rank | 多次元関数の圧縮 | 部分 (実験 A, F, N) |
 | A | Wavelet Transport | 移流計算の省略 | 部分 (実験 L) |
 | A | Wavelet Visibility | 不可視領域の計算省略 | 部分 (実験 K) |
 | A | Wavelet × Temporal Coherence | フレーム間の再計算削減 | 部分 (実験 M) |
@@ -32,7 +32,7 @@
 | テーマ | 既存の成果 | 次の一手 |
 | --- | --- | --- |
 | Wavelet × Monte Carlo | 実験 B (適応 Haar サンプリング), 実験 C (多重解像度制御変量), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー) | 適応分割の構造改善 (パイロット型 2 段階は劣ると確認済み) |
-| Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド) | せん断に沿った基底、視差補償 |
+| Wavelet × Low Rank | 実験 A (M 項近似), 実験 F (4D ライトフィールド), 実験 N (部分帯域 SVD) | ハイブリッド (M 項 + 低ランク)、せん断基底 |
 | Wavelet Integral Skipping | 実験 G (詳細の消滅恒等式), 実験 J (重み付き積分・SNR 剪定) | 時間方向の重み、重点サンプリングとの統合 |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算) | キーフレーム挿入・動き補償との組合せ |
 | Wavelet × Multigrid | 実験 I (ポアソン方程式の対角前処理・Haar 転送 MG) | 非等方係数・3D への拡張、本格的な WMG |

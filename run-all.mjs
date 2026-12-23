@@ -14,6 +14,7 @@ import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK } from "./experiments/expK_visibility.mjs";
 import { runExpL } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
+import { runExpN } from "./experiments/expN_low_rank.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -46,6 +47,8 @@ console.log("exp L: wavelet transport ...");
 const L = runExpL();
 console.log("exp M: temporal coherence ...");
 const M = runExpM();
+console.log("exp N: low rank subbands ...");
+const Nres = runExpN();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -61,6 +64,7 @@ writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify(L, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
+writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -472,6 +476,38 @@ for (const v of [0.005, 0.02]) {
   );
 }
 
+// Experiment N: M-term vs subband low-rank.
+for (const field of ["scene", "smooth"]) {
+  const seriesN = [];
+  for (const bank of ["haar", "d4"]) {
+    const rowsN = Nres.rows.filter((r) => r.field === field && r.bank === bank);
+    for (const [key, color] of [
+      ["mTerm", "#2563eb"],
+      ["lowRank", "#dc2626"],
+    ]) {
+      seriesN.push({
+        name: `${key === "mTerm" ? "M-term" : "low-rank"} / ${bank}`,
+        points: rowsN.map((r) => [r.budget, r[key]]),
+        color,
+        dash: bank === "d4" ? "6 4" : "",
+      });
+    }
+  }
+  writeFileSync(
+    `${OUT}/figN_lowrank_${field}.svg`,
+    lineChart({
+      title: `N: M-term vs subband low-rank -- ${field}`,
+      xLabel: "coefficient budget K",
+      yLabel: "relative L2 error",
+      logX: true,
+      logY: true,
+      series: seriesN,
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -658,6 +694,19 @@ const mRow = (velocity, bank, p) => M.rows.find((r) => r.velocity === velocity &
 const mTable = table(
   ["pan/frame", "基底", "fraction", "Jaccard", "新規率", "independent", "mask", "residual"],
   M.rows.map((r) => [r.velocity, r.bank, r.fraction, f3(r.jaccard), f3(r.newFraction), sci(r.independent), sci(r.mask), sci(r.residual)]),
+);
+
+const nRow = (field, bank, K) => Nres.rows.find((r) => r.field === field && r.bank === bank && r.budget === K);
+const nTable = table(
+  ["場", "基底", "予算 K", "M-term", "低ランク", "低ランク消費", "lowRank/M-term"],
+  [256, 1024, 2048].flatMap((K) =>
+    ["scene", "smooth"].flatMap((field) =>
+      ["haar", "d4"].map((bank) => {
+        const r = nRow(field, bank, K);
+        return [field, bank, K, sci(r.mTerm), sci(r.lowRank), r.lowRankCost, f2(r.lowRank / r.mTerm)];
+      }),
+    ),
+  ),
 );
 
 const sceneB = B.find((b) => b.field === "scene");
@@ -889,6 +938,18 @@ ${mTable}
 - 残差再利用は遅い動きで独立より良い (5%: ${sci(mRow(0.005, "haar", 0.05).residual)} vs ${sci(mRow(0.005, "haar", 0.05).independent)}) が、速い動きの小予算では負ける (2%: ${sci(mRow(0.02, "haar", 0.02).residual)} vs ${sci(mRow(0.02, "haar", 0.02).independent)})。
 - 結論: 時間的コヒーレンスは「どの係数を残すか (支持)」ではなく「値をどう更新するか (残差)」として使うべき。支持集合の安定性は値の安定性を意味しない。
 
+## N. Wavelet × Low Rank
+
+各ウェーブレット部分帯域の係数行列を SVD で低ランク近似し、同じ係数予算 K で M 項近似と比較した (近似部分帯域は両者とも全保持、低ランクのコストは r(2n+1))。
+
+${nTable}
+
+**読み取り**:
+- scene では M 項近似が全予算で勝つ (Haar, K=2048: ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)})。エッジ・テクスチャの部分帯域は特異値が減衰せず、低ランク構造がない。
+- smooth では K が大きいとき低ランクが勝つ (Haar, K=1024: ${sci(nRow("smooth", "haar", 1024).lowRank)} vs ${sci(nRow("smooth", "haar", 1024).mTerm)}、K=2048: ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。滑らかな部分帯域は特異値が急減衰し、r(2n+1) のコストで帯域全体を表現できるため。
+- 小予算では低ランクは不利 (1 ランクのコスト 2n+1 が大きい)。
+- 含意: 低ランクは「滑らかで相関の強い部分帯域 × 高予算」で有効で、スパース性とは相補的。ハイブリッド (M 項 + 低ランク) の余地がある。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -904,6 +965,7 @@ ${mTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
+14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
 
 ## 限界と今後
 

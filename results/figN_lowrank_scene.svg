@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">N: M-term vs subband low-rank -- scene</text>
+<line x1="212.79620756152738" y1="46" x2="212.79620756152738" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="212.79620756152738" y="432" text-anchor="middle" font-size="11" fill="#4b5563">100</text>
+<line x1="485.1943113422911" y1="46" x2="485.1943113422911" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="485.1943113422911" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1000</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.012</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.054</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.248</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,61.82 L160.00,76.19 L242.00,93.73 L324.00,132.03 L406.00,208.53 L488.00,297.03 L570.00,412.00" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="61.81982353796013" r="2.8" fill="#2563eb"/>
+<circle cx="159.99999999999994" cy="76.18936667878609" r="2.8" fill="#2563eb"/>
+<circle cx="241.99999999999997" cy="93.72946889034262" r="2.8" fill="#2563eb"/>
+<circle cx="324" cy="132.03437566441715" r="2.8" fill="#2563eb"/>
+<circle cx="406" cy="208.53201895879235" r="2.8" fill="#2563eb"/>
+<circle cx="487.99999999999994" cy="297.0314683981086" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="412" r="2.8" fill="#2563eb"/>
+<path d="M78.00,47.11 L160.00,53.92 L242.00,57.47 L324.00,84.50 L406.00,122.05 L488.00,172.82 L570.00,219.40" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="47.11275149772331" r="2.8" fill="#dc2626"/>
+<circle cx="159.99999999999994" cy="53.92322456407584" r="2.8" fill="#dc2626"/>
+<circle cx="241.99999999999997" cy="57.47204241098797" r="2.8" fill="#dc2626"/>
+<circle cx="324" cy="84.50161444063059" r="2.8" fill="#dc2626"/>
+<circle cx="406" cy="122.05435183122836" r="2.8" fill="#dc2626"/>
+<circle cx="487.99999999999994" cy="172.82077982420597" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="219.40116576806503" r="2.8" fill="#dc2626"/>
+<path d="M78.00,70.33 L160.00,81.94 L242.00,99.34 L324.00,122.80 L406.00,164.20 L488.00,240.61 L570.00,381.28" fill="none" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="70.33487971124907" r="2.8" fill="#2563eb"/>
+<circle cx="159.99999999999994" cy="81.94286195287486" r="2.8" fill="#2563eb"/>
+<circle cx="241.99999999999997" cy="99.34335637306845" r="2.8" fill="#2563eb"/>
+<circle cx="324" cy="122.79572450547454" r="2.8" fill="#2563eb"/>
+<circle cx="406" cy="164.20087528576698" r="2.8" fill="#2563eb"/>
+<circle cx="487.99999999999994" cy="240.60863061616217" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="381.2813209698622" r="2.8" fill="#2563eb"/>
+<path d="M78.00,46.00 L160.00,62.03 L242.00,73.50 L324.00,87.23 L406.00,125.50 L488.00,181.28 L570.00,228.10" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="78" cy="46" r="2.8" fill="#dc2626"/>
+<circle cx="159.99999999999994" cy="62.02545704344499" r="2.8" fill="#dc2626"/>
+<circle cx="241.99999999999997" cy="73.50291244708728" r="2.8" fill="#dc2626"/>
+<circle cx="324" cy="87.22852494668649" r="2.8" fill="#dc2626"/>
+<circle cx="406" cy="125.50052483332149" r="2.8" fill="#dc2626"/>
+<circle cx="487.99999999999994" cy="181.2778122656299" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="228.09791957535472" r="2.8" fill="#dc2626"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">coefficient budget K</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">relative L2 error</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">M-term / haar</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">low-rank / haar</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">M-term / d4</text>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">low-rank / d4</text>
+</svg>

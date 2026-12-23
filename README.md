@@ -145,6 +145,15 @@ D4 対角前処理は CG を 2.6 倍高速化し、消滅モーメントが多�
 - 残差の再利用 (実験 H) は遅い動きで 0.016 と最良
 - 結論: 時間的コヒーレンスは「支持集合」ではなく「値の残差」として使うべき
 
+## 実験 N: Wavelet × Low Rank
+
+各ウェーブレット部分帯域を SVD で低ランク近似し、同じ係数予算で M 項近似と比較:
+
+- scene (エッジ主体): M 項近似が全予算で勝つ (K=2048: 1.2e-2 vs 5.8e-2)
+- smooth (滑らか): 高予算で低ランクが大きく勝つ (K=2048: 5.2e-3 vs 1.9e-2)
+- 小予算では低ランクは不利 (1 ランクのコスト 2n+1 が相対的に大きい)
+- 低ランク構造はスパース性と相補的で、ハイブリッドの余地がある
+
 ## 構成
 
 ```
@@ -170,6 +179,7 @@ experiments/
   expK_visibility.mjs
   expL_transport.mjs
   expM_temporal_coherence.mjs
+  expN_low_rank.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定
