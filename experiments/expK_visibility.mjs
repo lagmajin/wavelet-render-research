@@ -189,3 +189,106 @@ export function runExpK() {
     occludedFraction: skippedCons / total,
   };
 }
+
+// Temporal visibility: a disk occluder moves across the receiver. The
+// conservative mask of each frame is compared with an incremental update that
+// re-tests only the previous frame's leaves and refines the ones whose status
+// changed. Block tests per frame measure the saved work; the skipped area is
+// identical because the classification is the same.
+export function runExpKTime({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius = 0.18 } = {}) {
+  const center = (t) => [0.35 + vx * t, 0.45 + vy * t];
+  const classify = (ox, oy, size, c) => {
+    const x0 = ox / N;
+    const x1 = (ox + size) / N;
+    const y0 = oy / N;
+    const y1 = (oy + size) / N;
+    const nx = Math.max(x0 - c[0], 0, c[0] - x1);
+    const ny = Math.max(y0 - c[1], 0, c[1] - y1);
+    const nearest = Math.hypot(nx, ny);
+    const farthest = Math.max(
+      Math.hypot(x0 - c[0], y0 - c[1]),
+      Math.hypot(x1 - c[0], y0 - c[1]),
+      Math.hypot(x0 - c[0], y1 - c[1]),
+      Math.hypot(x1 - c[0], y1 - c[1]),
+    );
+    if (farthest < radius) return "inside";
+    if (nearest > radius) return "outside";
+    return "boundary";
+  };
+
+  const rows = [];
+  let prevLeaves = null;
+  for (let t = 0; t < frames; t++) {
+    const c = center(t);
+    let fullTests = 0;
+    let fullSkipped = 0;
+    const fullLeaves = [];
+    const walk = (ox, oy, size) => {
+      fullTests++;
+      const cls = classify(ox, oy, size, c);
+      if (cls === "inside") {
+        fullSkipped += size * size;
+        fullLeaves.push({ ox, oy, size, status: "inside" });
+        return;
+      }
+      if (cls === "outside") {
+        fullLeaves.push({ ox, oy, size, status: "outside" });
+        return;
+      }
+      if (size === 1) {
+        fullLeaves.push({ ox, oy, size, status: "boundary" });
+        return;
+      }
+      const half = size / 2;
+      for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) walk(ox + dc * half, oy + dr * half, half);
+    };
+    walk(0, 0, N);
+
+    let incrTests = 0;
+    let changed = 0;
+    const leaves = [];
+    if (!prevLeaves) {
+      incrTests = fullTests;
+      leaves.push(...fullLeaves);
+    } else {
+      for (const lf of prevLeaves) {
+        incrTests++;
+        const cls = classify(lf.ox, lf.oy, lf.size, c);
+        if ((lf.status === "inside" && cls === "inside") || (lf.status === "outside" && cls === "outside") || (lf.status === "boundary" && lf.size === 1)) {
+          leaves.push({ ...lf, status: lf.status === "boundary" ? "boundary" : cls });
+          continue;
+        }
+        changed++;
+        const walk2 = (ox, oy, size) => {
+          incrTests++;
+          const cl = classify(ox, oy, size, c);
+          if (cl === "inside") {
+            leaves.push({ ox, oy, size, status: "inside" });
+            return;
+          }
+          if (cl === "outside") {
+            leaves.push({ ox, oy, size, status: "outside" });
+            return;
+          }
+          if (size === 1) {
+            leaves.push({ ox, oy, size: 1, status: "boundary" });
+            return;
+          }
+          const half = size / 2;
+          for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) walk2(ox + dc * half, oy + dr * half, half);
+        };
+        walk2(lf.ox, lf.oy, lf.size);
+      }
+    }
+    rows.push({
+      frame: t,
+      fullTests,
+      incrementalTests: incrTests,
+      skippedFraction: fullSkipped / (N * N),
+      changedLeaves: changed,
+      leaves: leaves.length,
+    });
+    prevLeaves = leaves;
+  }
+  return { N, frames, rows };
+}
