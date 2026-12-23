@@ -11,6 +11,7 @@ import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 import { runExpI } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
+import { runExpK } from "./experiments/expK_visibility.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -37,6 +38,8 @@ const I = runExpI();
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
+console.log("exp K: visibility ...");
+const K = runExpK();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -49,6 +52,7 @@ writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify(I, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
+writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined }, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -380,11 +384,26 @@ writeFileSync(
   }),
 );
 
+// Experiment K: visibility wavelet significance profile.
+writeFileSync(
+  `${OUT}/figK_visibility_levels.svg`,
+  lineChart({
+    title: "K: nonzero visibility wavelet coefficients per level",
+    xLabel: "level (support doubles per level)",
+    yLabel: "nonzero detail coefficients",
+    logY: true,
+    series: [{ name: "Haar", points: K.levelNonzero.map((v, i) => [i, v]), color: "#2563eb" }],
+    width: 700,
+    height: 420,
+  }),
+);
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
 const ad = adaptiveSampleImage("scene", 4096, 123);
 writePGM(`${OUT}/scene_adaptive_N4096.pgm`, ad.img, ad.N);
+writePGM(`${OUT}/visibility_mask.pgm`, K.mask, K.grid);
 console.log(`adaptive leaves at N=4096: ${ad.leaves}`);
 
 // ------------------------------------------------------------- markdown report
@@ -540,6 +559,18 @@ const jSnrTable = table(
 );
 const BOX = "box (dyadic pixel)";
 const GAUSS = "Gaussian (sigma=1/32)";
+
+const kRow = (name) => K.rows.find((r) => r.method === name);
+const kTable = table(
+  ["手法", "V テスト", "シェーディング評価", "省略率", "相対誤差"],
+  K.rows.map((r) => [
+    r.method,
+    r.visibilityTests,
+    r.shadingEvaluations,
+    `${(100 * r.skippedFraction).toFixed(1)}%`,
+    r.relError === 0 ? "0" : sci(r.relError),
+  ]),
+);
 
 const sceneB = B.find((b) => b.field === "scene");
 const smoothB = B.find((b) => b.field === "smooth");
@@ -730,6 +761,20 @@ ${jSnrTable}
 - モデル分散は詳細レベルが支配する (varDetails/varApprox ≈ ${Math.round(jTruth(BOX).varDetails / jTruth(BOX).varApprox)} (box), ${Math.round(jTruth(GAUSS).varDetails / jTruth(GAUSS).varApprox)} (Gaussian)) が、剪定しても経験分散は減らない。最大のレベル群は決して落とされず、保持集合の揺らぎが新たな分散を生むため。
 - 結論: SNR ベースのレベル剪定は、この設定では「誤差 vs 計算量」を改善しない。分散削減は係数の剪定ではなくサンプル分布 (重点サンプリング) から得られた (上の節)。
 
+## K. Wavelet Visibility (可視性マスク)
+
+128² の平面に 3 つの円盤オクルーダを置き、遮蔽領域のシェーディングを多重解像度マスクで省略した。マスクは可視性関数 V の Haar 有意構造 (ブロックが完全遮蔽なら、より細かい全スケールで V の係数が消える) として構成する。
+
+${kTable}
+
+可視性の非零ウェーブレット係数 (細→粗): ${K.levelNonzero.join(", ")}。
+
+**読み取り**:
+- 保守的幾何テスト (円盤と矩形の厳密判定) は V テストを ${kRow("brute force").visibilityTests} から ${kRow("hierarchical conservative").visibilityTests} に減らし (約 ${Math.round(kRow("brute force").visibilityTests / kRow("hierarchical conservative").visibilityTests)} 分の 1)、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略し、誤差は厳密に 0。
+- 中心 1 点サンプリングは ${(100 * kRow("hierarchical center-sample").skippedFraction).toFixed(1)}% 省略するが相対誤差 ${sci(kRow("hierarchical center-sample").relError)}。非保守的なマスクは可視画素を捨てる。
+- 5 点サンプリングはこの場面では偶然 0 誤差だが保証はなく、V テストも削減できない (${kRow("hierarchical 5-point sample").visibilityTests} > ${kRow("brute force").visibilityTests})。サンプリングでは「完全可視」を早期に判定できないため。
+- 非零係数は細かくなるほど約 2 倍ずつ増える。マスクのコストは面積ではなく境界長 (1 次元曲線) に比例する。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -742,6 +787,7 @@ ${jSnrTable}
 8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
+11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 
 ## 限界と今後
 

@@ -1,0 +1,44 @@
+{
+  "grid": 128,
+  "total": 16384,
+  "rows": [
+    {
+      "method": "brute force",
+      "visibilityTests": 16384,
+      "shadingEvaluations": 16384,
+      "skippedFraction": 0,
+      "relError": 0
+    },
+    {
+      "method": "hierarchical conservative",
+      "visibilityTests": 1653,
+      "shadingEvaluations": 13414,
+      "skippedFraction": 0.1812744140625,
+      "relError": 0
+    },
+    {
+      "method": "hierarchical center-sample",
+      "visibilityTests": 16645,
+      "shadingEvaluations": 12405,
+      "skippedFraction": 0.24285888671875,
+      "relError": 0.3149257198705925
+    },
+    {
+      "method": "hierarchical 5-point sample",
+      "visibilityTests": 18361,
+      "shadingEvaluations": 13414,
+      "skippedFraction": 0.1812744140625,
+      "relError": 0
+    }
+  ],
+  "levelNonzero": [
+    235,
+    215,
+    134,
+    60,
+    30,
+    12,
+    3
+  ],
+  "occludedFraction": 0.1812744140625
+}
