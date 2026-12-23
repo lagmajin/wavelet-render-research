@@ -1974,3 +1974,29 @@ export function runExpROOB({ N = 8 } = {}) {
   }
   return { caught: null };
 }
+
+// Wrap the internal arrays of the y-only chain to locate the out-of-bounds read.
+export function runExpROOB2({ N = 8 } = {}) {
+  const chain = makeGalerkinChain([N, N, N], 1e-3, 1, 1, false);
+  const checked = (arr, name) =>
+    new Proxy(arr, {
+      get(t, p) {
+        if (typeof p === "string" && /^[0-9]+$/.test(p)) {
+          const i = Number(p);
+          if (i >= t.length) throw new Error(`${name}: out-of-bounds read at ${i} (length ${t.length})`);
+        }
+        return t[p];
+      },
+    });
+  const [Nk, Nr, Nc] = chain.dims[0];
+  const nC = chain.dims[1][0] * chain.dims[1][1] * chain.dims[1][2];
+  const u = new Float64Array(nC);
+  try {
+    const P = checked(prolongYZ(u, Nk, Nr, Nc, false), "prolongYZ output");
+    const AP = checked(applyADims(P, Nk, Nr, Nc, new Float64Array(P.length), 1e-3, 1, 1), "applyADims output");
+    restrictYZ(AP, Nk, Nr, Nc, false);
+  } catch (e) {
+    return { caught: e.message };
+  }
+  return { caught: null };
+}
