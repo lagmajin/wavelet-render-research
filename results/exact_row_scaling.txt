@@ -1,0 +1,24 @@
+# 実験 R: 厳密行線スムーザの N スケーリング
+#
+# 実行方法:
+#   node --input-type=module -e "import { runExpRSemiGalerkinExact } from './experiments/expR_poisson3d.mjs'; runExpRSemiGalerkinExact({ N: 32 })"
+#
+# N=32 の結果 (Galerkin セミコアーセニング、最大 60 サイクル):
+#   係数場                スムーザ      反復  収束    最終残差
+#   strong y,z (1e-3:1:1)  point        45    収束    7.02e-9
+#   strong y,z (1e-3:1:1)  line-yz      60    未収束  1.26e-7
+#   strong y,z (1e-3:1:1)  line-x-row   37    収束    7.11e-9
+#   isotropic             point        51    収束    7.41e-9
+#   isotropic             line-yz      24    収束    9.11e-9
+#   isotropic             line-x-row   39    収束    9.95e-9
+#
+# N=16 の結果 (レポートの表):
+#   strong y,z: point 16 | line-yz 60 (未収束) | line-x-row 13
+#   isotropic:  point 19 | line-yz 10          | line-x-row 15
+#
+# 比較と結論:
+#   - 再離散化セミコアーセニング + 点スムーザは N=32 で 12 サイクル (レポート R 節)。
+#   - 厳密行線スムーザは点より良い (N=16: 16→13、N=32: 45→37) が、改善幅は
+#     スケールとともに縮み、再離散化 + 点の 12 には届かない。
+#   - 実行コストが大きいため (N=32 で約 113 秒)、パイプラインには N=16 のみを
+#     組み込み、N=32 はここに記録する。
