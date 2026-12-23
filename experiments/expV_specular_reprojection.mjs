@@ -120,3 +120,85 @@ export function runExpV({ dx = 0.01, dy = 0.006 } = {}) {
     bandFraction: bandEnergy.map((e) => e / Math.max(residualEnergy, 1e-30)),
   };
 }
+// Stage 2 (Issue #11): compare the surface-motion reprojection (global camera
+// shift) with a reflection-aware one. The latter uses the oracle block-matching
+// flow between the two rendered frames (the "all traced" solution) and forces
+// an update on blocks whose best match error is above a threshold (new
+// exposure). Per-band Haar energies are recorded for both residuals.
+export function runExpVStage2({ dx = 0.01, dy = 0.006, blockSize = 8, search = 6, threshold = 0.02 } = {}) {
+  const f1 = render(0, 0);
+  const f2 = render(dx, dy);
+
+  const warpGlobal = shiftImage(f1, -dx * N, -dy * N);
+
+  const B = N / blockSize;
+  const warpFlow = new Float64Array(N * N);
+  const flow = [];
+  let forcedBlocks = 0;
+  for (let by = 0; by < B; by++) {
+    for (let bx = 0; bx < B; bx++) {
+      let best = { err: Infinity, sx: 0, sy: 0 };
+      for (let sy = -search; sy <= search; sy++) {
+        for (let sx = -search; sx <= search; sx++) {
+          let err = 0;
+          for (let r = 0; r < blockSize; r++) {
+            for (let c = 0; c < blockSize; c++) {
+              const y = by * blockSize + r;
+              const x = bx * blockSize + c;
+              const v = f1[((y - sy + N) % N) * N + ((x - sx + N) % N)];
+              err += (f2[y * N + x] - v) ** 2;
+            }
+          }
+          if (err < best.err) best = { err, sx, sy };
+        }
+      }
+      const forced = best.err / (blockSize * blockSize) > threshold;
+      if (forced) forcedBlocks++;
+      flow.push({ bx, by, sx: best.sx, sy: best.sy, err: best.err / (blockSize * blockSize), forced });
+      for (let r = 0; r < blockSize; r++) {
+        for (let c = 0; c < blockSize; c++) {
+          const y = by * blockSize + r;
+          const x = bx * blockSize + c;
+          warpFlow[y * N + x] = forced ? 0 : f1[((y - best.sy + N) % N) * N + ((x - best.sx + N) % N)];
+        }
+      }
+    }
+  }
+
+  const bands = (res) => {
+    const coefs = dwt2(res, N, LEVELS, HAAR.h);
+    const out = [];
+    for (let lev = 0; lev < LEVELS; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      let e = 0;
+      for (let r = half; r < M; r++) for (let c = 0; c < half; c++) e += coefs[r * N + c] ** 2;
+      for (let r = 0; r < half; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      for (let r = half; r < M; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      out.push(e);
+    }
+    let total = 0;
+    for (const v of res) total += v * v;
+    return { bandEnergy: out, bandFraction: out.map((e) => e / Math.max(total, 1e-30)), total };
+  };
+
+  let frameEnergy = 0;
+  for (const v of f2) frameEnergy += v * v;
+  const resGlobal = Float64Array.from(f2, (v, i) => v - warpGlobal[i]);
+  const resFlow = Float64Array.from(f2, (v, i) => v - warpFlow[i]);
+  const g = bands(resGlobal);
+  const fl = bands(resFlow);
+  return {
+    dx,
+    dy,
+    frameEnergy,
+    global: { relResidual: Math.sqrt(g.total / frameEnergy), ...g },
+    reflectionAware: { relResidual: Math.sqrt(fl.total / frameEnergy), ...fl },
+    forcedBlocks,
+    blocks: B * B,
+    meanFlow: {
+      sx: flow.reduce((s, q) => s + q.sx, 0) / flow.length,
+      sy: flow.reduce((s, q) => s + q.sy, 0) / flow.length,
+    },
+  };
+}
