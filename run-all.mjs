@@ -9,7 +9,7 @@ import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF, runExpFShear, runExpFAngularRank, runExpFOccluded, runExpFMultilayer, runExpFLayerWise } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
 import { runExpH } from "./experiments/expH_residual_rendering.mjs";
-import { runExpI, runExpIVC, runExpIOmega, runExpIContrast, runExpIWMG } from "./experiments/expI_wavelet_multigrid.mjs";
+import { runExpI, runExpIVC, runExpIOmega, runExpIContrast, runExpIWMG, runExpIWMGPCG } from "./experiments/expI_wavelet_multigrid.mjs";
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK, runExpKTime, runExpKTimeBound, runExpKTimeMargin } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft, runExpKSoft3D, runExpKPairs } from "./experiments/expK2_soft_visibility.mjs";
@@ -63,6 +63,8 @@ console.log("exp I: contrast sweep ...");
 const IC = runExpIContrast();
 console.log("exp I: wavelet-coarse-space multigrid ...");
 const IWMG = [runExpIWMG({ full: false }), runExpIWMG({ full: true })];
+console.log("exp I: WMG-PCG scaling ...");
+const IWPCG = [32, 64, 128, 256].map((N) => runExpIWMGPCG({ N }));
 console.log("exp J: weighted integral ...");
 const J = runExpJ();
 const JSNR = runExpJSNR();
@@ -175,7 +177,7 @@ writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify({ ...F, shear: FS, angularRank: FAR, occluded: FO, multilayer: FML, layerWise: FLW }, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
 writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
-writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC, wmg: IWMG }, null, 2));
+writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC, wmg: IWMG, wmgPcg: IWPCG }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, pairBound: KP, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
 writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS, localized: LOC }, null, 2));
@@ -1023,6 +1025,14 @@ const iWmgTable = table(
   ["平滑化", "反復", "収束", "最終残差"],
   [[false, IWMG[0]], [true, IWMG[1]]].map(([full, r]) => [full ? "全空間" : "詳細空間のみ", r.iterations, r.converged ? "yes" : "no", sci(r.finalResidual)]),
 );
+const iwpcgTable = table(
+  ["N", "CG", "WMG-PCG"],
+  IWPCG.map((r) => [
+    r.N,
+    `${r.rows[0].iterations}${r.rows[0].converged ? "" : " (未収束)"}`,
+    `${r.rows[1].iterations}${r.rows[1].converged ? "" : " (未収束)"}`,
+  ]),
+);
 const iTable = table(
   ["手法", "反復数", "最終残差", "最終誤差"],
   I.rows.map((r) => [r.method, r.iterations, sci(r.finalResidual), sci(r.finalError)]),
@@ -1558,6 +1568,19 @@ ${icTable}
   C=1 では同等 (12/13) だが、C≥10 で Haar が約 1.6–1.7 倍良い。不連続係数では双一次補間が粗い格子で係数を平滑化してしまい、区分定数の Haar の方が整合するため。
 - 異方性: CG 21 が最良 (右辺が滑らかなため)。PCG は 141–156 と悪化し、MG はどちらの転送でも未収束 (100 回)。点スムーザ・等方的前処理は異方性に効かないという古典的結果と一致する。MGPCG 47 が辛うじて収束。
 - 線スムーザ (x 方向の厳密解) を入れると異方性の MG は 100 回未収束から **2 回収束**に変わる (両転送)。高コントラストでも ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations}→${ivcRow("high contrast 1000:1", "mg-line-bilinear").iterations} (双一次)、${ivcRow("high contrast 1000:1", "mg-haar").iterations}→${ivcRow("high contrast 1000:1", "mg-line-haar").iterations} (Haar) と改善する。点スムーザの限界が異方性の原因だったことが確定した。
+
+### 真のウェーブレット粗空間 MG (WMG)
+
+Haar 近似空間を粗空間とし、係数空間で A_hat = W A W^T、粗作用素は Galerkin ブロックとして V サイクルを構成した。
+
+${iWmgTable}
+
+- 詳細空間のみの平滑化では収束しない。全空間平滑化なら収束するが幾何 MG より遅い。
+- 前処理として CG に組み込むと有効 (対角は各レベルで厳密):
+
+${iwpcgTable}
+
+  CG は N とともに増え (N=256 では 100 回で未収束)、WMG-PCG は 11→23 とゆっくりしか増えない。
 
 ## J. Wavelet Integral Skipping (重み付き積分)
 

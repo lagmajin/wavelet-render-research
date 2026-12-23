@@ -15602,5 +15602,75 @@
         9.090115040590204e-9
       ]
     }
+  ],
+  "wmgPcg": [
+    {
+      "N": 32,
+      "rows": [
+        {
+          "method": "cg",
+          "iterations": 19,
+          "converged": true,
+          "finalResidual": 5.2093006466565835e-9
+        },
+        {
+          "method": "wmg-pcg",
+          "iterations": 11,
+          "converged": true,
+          "finalResidual": 5.784234514137571e-9
+        }
+      ]
+    },
+    {
+      "N": 64,
+      "rows": [
+        {
+          "method": "cg",
+          "iterations": 45,
+          "converged": true,
+          "finalResidual": 4.173437755460279e-9
+        },
+        {
+          "method": "wmg-pcg",
+          "iterations": 14,
+          "converged": true,
+          "finalResidual": 6.457968155355474e-9
+        }
+      ]
+    },
+    {
+      "N": 128,
+      "rows": [
+        {
+          "method": "cg",
+          "iterations": 95,
+          "converged": true,
+          "finalResidual": 8.517083862984011e-9
+        },
+        {
+          "method": "wmg-pcg",
+          "iterations": 18,
+          "converged": true,
+          "finalResidual": 4.33222679174811e-9
+        }
+      ]
+    },
+    {
+      "N": 256,
+      "rows": [
+        {
+          "method": "cg",
+          "iterations": 100,
+          "converged": false,
+          "finalResidual": 0.021519637557871004
+        },
+        {
+          "method": "wmg-pcg",
+          "iterations": 23,
+          "converged": true,
+          "finalResidual": 3.897629692929934e-9
+        }
+      ]
+    }
   ]
 }
