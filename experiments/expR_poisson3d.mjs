@@ -1681,7 +1681,20 @@ export function runExpRWMGPCGConst({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, 
     }
     return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
   };
-  return { N, rows: [{ method: "cg", ...solve(false) }, { method: "wmg-pcg", ...solve(true) }] };
+  // Warm-up, then time both solves (Issue #12: does the iteration reduction
+  // translate into wall-clock saving in 3D too?).
+  {
+    const u = new Float64Array(N * N * N);
+    vc(u, Float64Array.from(fHat), 0);
+    Ahat(fHat);
+  }
+  const t0 = performance.now();
+  const cg = solve(false);
+  const cgMs = performance.now() - t0;
+  const t1 = performance.now();
+  const pcg = solve(true);
+  const pcgMs = performance.now() - t1;
+  return { N, rows: [{ method: "cg", ...cg, ms: cgMs }, { method: "wmg-pcg", ...pcg, ms: pcgMs }] };
 }
 
 // ---------------------------------------------------------------------------
