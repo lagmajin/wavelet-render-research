@@ -169,3 +169,130 @@ export function runExpSTemporalRank({ N = 128, T = 8, levels2 = 6, velocities = 
   }
   return { N, T, levels2, tol, rows };
 }
+
+// Temporal low-rank coding: per spatial subband the (space x time) matrix is
+// approximated by its top r temporal modes (rank-r SVD). Storing one mode of a
+// subband costs its spatial size n_s (plus T values for the temporal vector);
+// modes are allocated greedily by captured energy per coefficient against a
+// total budget B. Compared with per-frame independent 2D M-term coding at the
+// same total budget.
+export function runExpSLowRankCoding({
+  N = 128,
+  T = 8,
+  levels2 = 6,
+  velocities = [0.005, 0.02],
+  budgets = [64, 256, 1024, 4096],
+} = {}) {
+  const rows = [];
+  for (const v of velocities) {
+    const frames = [];
+    for (let t = 0; t < T; t++) {
+      frames.push(sampleFrame((x, y) => sceneField(frac(x - v * t), frac(y - 0.6 * v * t)), N));
+    }
+    const coefs = frames.map((f) => dwt2(f, N, levels2, HAAR.h));
+    const K = N >> levels2;
+
+    const groups = [];
+    for (let lev = 0; lev < levels2; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      for (const [kind, pred] of [
+        ["v", (r, c) => r >= half && c < half],
+        ["h", (r, c) => r < half && c >= half],
+        ["d", (r, c) => r >= half && c >= half],
+      ]) {
+        const idxs = [];
+        for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) if (pred(r, c)) idxs.push(r * N + c);
+        groups.push({ idxs });
+      }
+    }
+    const approxIdx = [];
+    for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) approxIdx.push(r * N + c);
+    groups.push({ idxs: approxIdx });
+
+    // Per group: temporal eigenmodes and mode images, in gain order.
+    const modes = [];
+    for (const g of groups) {
+      const G = Array.from({ length: T }, () => new Float64Array(T));
+      for (let a = 0; a < T; a++) {
+        for (let b = a; b < T; b++) {
+          let s = 0;
+          for (const i of g.idxs) s += coefs[a][i] * coefs[b][i];
+          G[a][b] = s;
+          G[b][a] = s;
+        }
+      }
+      const { values, vectors } = eigenSym(G);
+      const order = [...values.keys()].sort((a, b) => values[b] - values[a]);
+      const list = [];
+      for (const oi of order) {
+        const sig2 = Math.max(0, values[oi]);
+        if (sig2 <= 1e-30) break;
+        const v = Float64Array.from({ length: T }, (_, t) => vectors[t][oi]);
+        const w = new Float64Array(g.idxs.length);
+        for (let j = 0; j < g.idxs.length; j++) {
+          let s = 0;
+          for (let t = 0; t < T; t++) s += coefs[t][g.idxs[j]] * v[t];
+          w[j] = s;
+        }
+        list.push({ gain: sig2, cost: g.idxs.length, w, v });
+      }
+      modes.push({ idxs: g.idxs, list });
+    }
+
+    const ranked = rankDetails(coefs[0], N, levels2); // reuse for per-frame baseline
+    for (const B of budgets) {
+      // Greedy allocation across (group, mode) with per-group ordering.
+      const ptr = groups.map(() => 0);
+      const taken = groups.map(() => 0);
+      let cost = 0;
+      for (;;) {
+        let best = -1;
+        let bestScore = 0;
+        for (let gi = 0; gi < groups.length; gi++) {
+          const list = modes[gi].list;
+          if (ptr[gi] >= list.length) continue;
+          const m = list[ptr[gi]];
+          if (cost + m.cost > B) continue;
+          const score = m.gain / m.cost;
+          if (score > bestScore) {
+            bestScore = score;
+            best = gi;
+          }
+        }
+        if (best < 0) break;
+        cost += modes[best].list[ptr[best]].cost;
+        ptr[best]++;
+        taken[best]++;
+      }
+
+      // Reconstruct the sequence from the selected modes.
+      const hat = Array.from({ length: T }, () => new Float64Array(N * N));
+      for (let gi = 0; gi < groups.length; gi++) {
+        const g = modes[gi];
+        for (let mi = 0; mi < taken[gi]; mi++) {
+          const m = g.list[mi];
+          for (let j = 0; j < g.idxs.length; j++) {
+            const idx = g.idxs[j];
+            for (let t = 0; t < T; t++) hat[t][idx] += m.w[j] * m.v[t];
+          }
+        }
+      }
+      let eLR = 0;
+      for (let t = 0; t < T; t++) eLR += relError(frames[t], idwt2(hat[t], N, levels2, HAAR.h));
+      eLR /= T;
+
+      // Per-frame baseline at the same total budget.
+      const perFrame = Math.max(1, Math.round(B / T));
+      let eInd = 0;
+      for (let t = 0; t < T; t++) {
+        const rankedT = t === 0 ? ranked : rankDetails(coefs[t], N, levels2);
+        eInd += relError(frames[t], idwt2(composeKept(coefs[t], N, levels2, rankedT, perFrame), N, levels2, HAAR.h));
+      }
+      eInd /= T;
+
+      rows.push({ velocity: v, budget: B, perFrame: eInd, temporalLowRank: eLR, gain: eInd / eLR, usedCost: cost });
+    }
+  }
+  return { N, T, levels2, budgets, rows };
+}

@@ -20,7 +20,7 @@ import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
 import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin } from "./experiments/expR_poisson3d.mjs";
-import { runExpS, runExpSTemporalRank } from "./experiments/expS_spatiotemporal.mjs";
+import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiments/expS_spatiotemporal.mjs";
 import { runExpT } from "./experiments/expT_semicoarsening_2d.mjs";
 
 const OUT = "results";
@@ -69,6 +69,8 @@ console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
 console.log("exp S: temporal rank ...");
 const STR = runExpSTemporalRank();
+console.log("exp S: temporal low-rank coding ...");
+const SLR = runExpSLowRankCoding();
 console.log("exp T: 2D semicoarsening cross-check ...");
 const Tres = runExpT();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
@@ -138,7 +140,7 @@ writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG }, null, 2));
-writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR }, null, 2));
+writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
 writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
 
 // ---------------------------------------------------------------- figures
@@ -1002,6 +1004,10 @@ const strTable = table(
   ["pan/frame", "実効時間ランク (エネルギー重み付き)", "最大特異値の割合", "最大ランク"],
   STR.rows.map((r) => [r.velocity, f2(r.meanRank), f3(r.meanTop1), `${r.maxRank}/${STR.T}`]),
 );
+const slrTable = table(
+  ["pan/frame", "総予算 B", "フレーム独立 2D", "時間低ランク", "gain"],
+  SLR.rows.map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.temporalLowRank), f2(r.gain)]),
+);
 const sShearTable = table(
   ["pan/frame", "せん断", "K=256 gain", "K=1024 gain", "K=4096 gain"],
   [0.005, 0.02].flatMap((v) =>
@@ -1654,6 +1660,16 @@ ${strTable}
 - エネルギー重み付き実効ランクは ${f2(strRow(0.005).meanRank)} (遅い) / ${f2(strRow(0.02).meanRank)} (速い) で大きく変わらない。時間方向は 2〜3 モードでほぼ表せるが、最大ランクは ${strRow(0.005).maxRank} (尾は全モードに乗る)。
 - 速度の影響はランクより尾のエネルギー配分に出る (最大特異値の割合が ${f3(strRow(0.005).meanTop1)} → ${f3(strRow(0.02).meanTop1)})。
 - 含意: 時間方向の低ランク近似は動きの大きさに鈍感で、平均的な場面で 2〜3 モード残せば十分。細部の必要量だけが速度とともに増える。
+
+### 時間低ランク符号化
+
+各サブバンドの時間上位モードへ射影し、モード画像を係数として数える (1 モードのコスト = そのサブバンドの空間サイズ)。同じ総予算でフレーム独立 2D 符号化と比較する。
+
+${slrTable}
+
+- 極小予算ではわずかに勝つ (B=64 で gain ${f2(SLR.rows[0].gain)}) が、予算が増えると大きく負ける (B=4096 で ${f2(SLR.rows[3].gain)})。
+- 理由: 1 モードのコストが空間サイズ n_s に比例し、最細サブバンドでは 1 モード = 4096 係数。同じコストで M 項近似は 4096 個のスパース係数を取れる。
+- 含意: 時間方向の低ランク性 (実効 2〜3 モード) は存在するが、コスト構造のためスパース性に勝てない。実験 N の低ランク vs スパースと同じ結論である。
 
 ## T. 2D セミコアーセニングの cross-repo 検証
 

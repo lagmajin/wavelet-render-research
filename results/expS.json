@@ -419,5 +419,82 @@
         ]
       }
     ]
+  },
+  "temporalLowRankCoding": {
+    "N": 128,
+    "T": 8,
+    "levels2": 6,
+    "budgets": [
+      64,
+      256,
+      1024,
+      4096
+    ],
+    "rows": [
+      {
+        "velocity": 0.005,
+        "budget": 64,
+        "perFrame": 0.2991052924021158,
+        "temporalLowRank": 0.2590220067286342,
+        "gain": 1.1547485720604238,
+        "usedCost": 64
+      },
+      {
+        "velocity": 0.005,
+        "budget": 256,
+        "perFrame": 0.24710926697902588,
+        "temporalLowRank": 0.23934456325572212,
+        "gain": 1.0324415295575682,
+        "usedCost": 256
+      },
+      {
+        "velocity": 0.005,
+        "budget": 1024,
+        "perFrame": 0.18209535706047697,
+        "temporalLowRank": 0.21344259214752223,
+        "gain": 0.853135052513889,
+        "usedCost": 1024
+      },
+      {
+        "velocity": 0.005,
+        "budget": 4096,
+        "perFrame": 0.07696963803959293,
+        "temporalLowRank": 0.1668949084671788,
+        "gain": 0.4611862563484351,
+        "usedCost": 4096
+      },
+      {
+        "velocity": 0.02,
+        "budget": 64,
+        "perFrame": 0.2998821283822918,
+        "temporalLowRank": 0.2738110625363772,
+        "gain": 1.095215531485149,
+        "usedCost": 64
+      },
+      {
+        "velocity": 0.02,
+        "budget": 256,
+        "perFrame": 0.2488582268525055,
+        "temporalLowRank": 0.2462615918258531,
+        "gain": 1.0105442144160615,
+        "usedCost": 256
+      },
+      {
+        "velocity": 0.02,
+        "budget": 1024,
+        "perFrame": 0.1852480980650693,
+        "temporalLowRank": 0.22918847702276496,
+        "gain": 0.8082784111640521,
+        "usedCost": 1024
+      },
+      {
+        "velocity": 0.02,
+        "budget": 4096,
+        "perFrame": 0.07964219537938357,
+        "temporalLowRank": 0.19368108188763325,
+        "gain": 0.4112027597284338,
+        "usedCost": 4096
+      }
+    ]
   }
 }
