@@ -15,6 +15,7 @@
 import { HAAR, dwt2, idwt2, rankDetails, composeKept } from "../src/wavelets.mjs";
 import { mwtND, imwtND } from "../src/wavelets_nd.mjs";
 import { sceneField } from "../src/fields.mjs";
+import { eigenSym } from "../src/linalg.mjs";
 
 const frac = (v) => v - Math.floor(v);
 
@@ -99,4 +100,72 @@ export function runExpS({
     }
   }
   return { N, T, keeps, shears, rows };
+}
+
+// Effective temporal rank of the (space x time) coefficient matrix, per
+// spatial subband. For a pan, frames are shifted copies: slow motion makes the
+// time vectors nearly parallel (spectrum concentrated) while fast motion
+// spreads the singular values.
+export function runExpSTemporalRank({ N = 128, T = 8, levels2 = 6, velocities = [0.005, 0.02], tol = 0.01 } = {}) {
+  const rows = [];
+  for (const v of velocities) {
+    const frames = [];
+    for (let t = 0; t < T; t++) {
+      frames.push(sampleFrame((x, y) => sceneField(frac(x - v * t), frac(y - 0.6 * v * t)), N));
+    }
+    const coefs = frames.map((f) => dwt2(f, N, levels2, HAAR.h));
+    const K = N >> levels2;
+
+    const groups = [];
+    for (let lev = 0; lev < levels2; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      for (const [kind, pred] of [
+        ["v", (r, c) => r >= half && c < half],
+        ["h", (r, c) => r < half && c >= half],
+        ["d", (r, c) => r >= half && c >= half],
+      ]) {
+        const idxs = [];
+        for (let r = 0; r < M; r++) for (let c = 0; c < M; c++) if (pred(r, c)) idxs.push(r * N + c);
+        groups.push({ name: `lev${lev}-${kind}`, idxs });
+      }
+    }
+    const approxIdx = [];
+    for (let r = 0; r < K; r++) for (let c = 0; c < K; c++) approxIdx.push(r * N + c);
+    groups.push({ name: "approx", idxs: approxIdx });
+
+    let energySum = 0;
+    let rankSum = 0;
+    let top1Sum = 0;
+    const detail = [];
+    for (const g of groups) {
+      const G = Array.from({ length: T }, () => new Float64Array(T));
+      for (let a = 0; a < T; a++) {
+        for (let b = a; b < T; b++) {
+          let s = 0;
+          for (const i of g.idxs) s += coefs[a][i] * coefs[b][i];
+          G[a][b] = s;
+          G[b][a] = s;
+        }
+      }
+      const { values } = eigenSym(G);
+      const sig = values.map((x) => Math.sqrt(Math.max(0, x))).sort((a, b) => b - a);
+      const energy = sig.reduce((a, b) => a + b * b, 0);
+      if (energy <= 1e-30) continue;
+      const rank = sig.filter((x) => x > tol * sig[0]).length;
+      const top1 = (sig[0] * sig[0]) / energy;
+      energySum += energy;
+      rankSum += rank * energy;
+      top1Sum += top1 * energy;
+      detail.push({ name: g.name, rank, top1 });
+    }
+    rows.push({
+      velocity: v,
+      meanRank: rankSum / energySum,
+      meanTop1: top1Sum / energySum,
+      maxRank: Math.max(...detail.map((x) => x.rank)),
+      groups: detail,
+    });
+  }
+  return { N, T, levels2, tol, rows };
 }

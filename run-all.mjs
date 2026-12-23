@@ -20,7 +20,7 @@ import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
 import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin } from "./experiments/expR_poisson3d.mjs";
-import { runExpS } from "./experiments/expS_spatiotemporal.mjs";
+import { runExpS, runExpSTemporalRank } from "./experiments/expS_spatiotemporal.mjs";
 import { runExpT } from "./experiments/expT_semicoarsening_2d.mjs";
 
 const OUT = "results";
@@ -67,6 +67,8 @@ console.log("exp R: Galerkin semicoarsening ...");
 const RSemiG = runExpRSemiGalerkin();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
+console.log("exp S: temporal rank ...");
+const STR = runExpSTemporalRank();
 console.log("exp T: 2D semicoarsening cross-check ...");
 const Tres = runExpT();
 // Optional GPU numbers recorded by gpu/haar_gpu.exe (requires a CUDA machine).
@@ -136,7 +138,7 @@ writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG }, null, 2));
-writeFileSync(`${OUT}/expS.json`, JSON.stringify(Sres, null, 2));
+writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR }, null, 2));
 writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
 
 // ---------------------------------------------------------------- figures
@@ -995,6 +997,11 @@ const sTable = table(
   ["pan/frame", "予算 K", "per-frame 2D", "3D 時空間", "gain"],
   Sres.rows.filter((r) => r.shear === 0).map((r) => [r.velocity, r.budget, sci(r.perFrame), sci(r.spatioTemporal), f2(r.gain)]),
 );
+const strRow = (v) => STR.rows.find((r) => r.velocity === v);
+const strTable = table(
+  ["pan/frame", "実効時間ランク (エネルギー重み付き)", "最大特異値の割合", "最大ランク"],
+  STR.rows.map((r) => [r.velocity, f2(r.meanRank), f3(r.meanTop1), `${r.maxRank}/${STR.T}`]),
+);
 const sShearTable = table(
   ["pan/frame", "せん断", "K=256 gain", "K=1024 gain", "K=4096 gain"],
   [0.005, 0.02].flatMap((v) =>
@@ -1637,6 +1644,16 @@ ${sShearTable}
 - せん断 1 (完全補償) では列が静的になり、3D 変換は 1 フレーム分の係数でほぼ厳密に表現できる (誤差 ${sci(sRow(0.005, 4096, 1).spatioTemporal)})。
 - せん断 0.5 でも利得は ${f2(sRow(0.005, 4096, 0.5).gain)}–${f2(sRow(0.02, 256, 0.5).gain)} に改善する。
 - 含意: 時間方向のウェーブレットは動き補償と組み合わせて初めて本領を発揮する (実験 F のせん断整列と同じ構図)。
+
+### 時間方向の実効ランク
+
+空間サブバンドごとに (空間×時間) 係数行列の特異値を測った (8 フレーム)。
+
+${strTable}
+
+- エネルギー重み付き実効ランクは ${f2(strRow(0.005).meanRank)} (遅い) / ${f2(strRow(0.02).meanRank)} (速い) で大きく変わらない。時間方向は 2〜3 モードでほぼ表せるが、最大ランクは ${strRow(0.005).maxRank} (尾は全モードに乗る)。
+- 速度の影響はランクより尾のエネルギー配分に出る (最大特異値の割合が ${f3(strRow(0.005).meanTop1)} → ${f3(strRow(0.02).meanTop1)})。
+- 含意: 時間方向の低ランク近似は動きの大きさに鈍感で、平均的な場面で 2〜3 モード残せば十分。細部の必要量だけが速度とともに増える。
 
 ## T. 2D セミコアーセニングの cross-repo 検証
 
