@@ -280,6 +280,16 @@ export function runExpKTime({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius
         walk2(lf.ox, lf.oy, lf.size);
       }
     }
+    // Regression check: every leaf is classified again from scratch and
+    // compared with the reused status. Only "inside" (skipped) leaves that are
+    // no longer inside are harmful.
+    let mismatches = 0;
+    let harmful = 0;
+    for (const lf of leaves) {
+      const cls = classify(lf.ox, lf.oy, lf.size, c);
+      if (lf.status !== cls) mismatches++;
+      if (lf.status === "inside" && cls !== "inside") harmful++;
+    }
     rows.push({
       frame: t,
       fullTests,
@@ -287,6 +297,8 @@ export function runExpKTime({ N = 128, frames = 8, vx = 0.01, vy = 0.006, radius
       skippedFraction: fullSkipped / (N * N),
       changedLeaves: changed,
       leaves: leaves.length,
+      mismatches,
+      harmful,
     });
     prevLeaves = leaves;
   }
@@ -415,13 +427,25 @@ export function runExpKTimeMargin({ N = 128, frames = 8, vx = 0.01, vy = 0.006, 
       for (const lf of prevLeaves) {
         visits++;
         if (lf.status !== "boundary" && lf.margin > delta) {
-          leaves.push(lf);
+          // The occluder moved by delta since the margin was computed, so the
+          // remaining margin is at least margin - delta (triangle inequality).
+          // Reusing the stale margin would skip leaves the boundary crossed.
+          leaves.push({ ...lf, margin: lf.margin - delta });
           continue;
         }
         refine(lf.ox, lf.oy, lf.size);
       }
     }
-    rows.push({ frame: t, fullTests, visits, geometry, leaves: leaves.length });
+    // Regression check: re-classify every leaf from scratch. Only "inside"
+    // (skipped) leaves that are no longer inside are harmful.
+    let mismatches = 0;
+    let harmful = 0;
+    for (const lf of leaves) {
+      const cls = geo(lf.ox, lf.oy, lf.size, c).status;
+      if (lf.status !== cls) mismatches++;
+      if (lf.status === "inside" && cls !== "inside") harmful++;
+    }
+    rows.push({ frame: t, fullTests, visits, geometry, leaves: leaves.length, mismatches, harmful });
     prevLeaves = leaves;
   }
   return { N, frames, delta, rows };

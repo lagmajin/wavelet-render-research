@@ -168,7 +168,9 @@
         "incrementalTests": 741,
         "skippedFraction": 0.09625244140625,
         "changedLeaves": 0,
-        "leaves": 556
+        "leaves": 556,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 1,
@@ -176,7 +178,9 @@
         "incrementalTests": 870,
         "skippedFraction": 0.0960693359375,
         "changedLeaves": 110,
-        "leaves": 709
+        "leaves": 709,
+        "mismatches": 138,
+        "harmful": 0
       },
       {
         "frame": 2,
@@ -184,7 +188,9 @@
         "incrementalTests": 1001,
         "skippedFraction": 0.0963134765625,
         "changedLeaves": 92,
-        "leaves": 859
+        "leaves": 859,
+        "mismatches": 266,
+        "harmful": 0
       },
       {
         "frame": 3,
@@ -192,7 +198,9 @@
         "incrementalTests": 1098,
         "skippedFraction": 0.09619140625,
         "changedLeaves": 103,
-        "leaves": 961
+        "leaves": 961,
+        "mismatches": 390,
+        "harmful": 0
       },
       {
         "frame": 4,
@@ -200,7 +208,9 @@
         "incrementalTests": 1229,
         "skippedFraction": 0.095947265625,
         "changedLeaves": 92,
-        "leaves": 1093
+        "leaves": 1093,
+        "mismatches": 516,
+        "harmful": 0
       },
       {
         "frame": 5,
@@ -208,7 +218,9 @@
         "incrementalTests": 1426,
         "skippedFraction": 0.09625244140625,
         "changedLeaves": 105,
-        "leaves": 1264
+        "leaves": 1264,
+        "mismatches": 652,
+        "harmful": 0
       },
       {
         "frame": 6,
@@ -216,7 +228,9 @@
         "incrementalTests": 1511,
         "skippedFraction": 0.09625244140625,
         "changedLeaves": 107,
-        "leaves": 1369
+        "leaves": 1369,
+        "mismatches": 782,
+        "harmful": 0
       },
       {
         "frame": 7,
@@ -224,7 +238,9 @@
         "incrementalTests": 1668,
         "skippedFraction": 0.0960693359375,
         "changedLeaves": 95,
-        "leaves": 1522
+        "leaves": 1522,
+        "mismatches": 911,
+        "harmful": 0
       }
     ]
   },
@@ -272,69 +288,85 @@
         "fullTests": 741,
         "visits": 0,
         "geometry": 741,
-        "leaves": 556
+        "leaves": 556,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 1,
         "fullTests": 749,
         "visits": 556,
         "geometry": 662,
-        "leaves": 709
+        "leaves": 709,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 2,
         "fullTests": 725,
         "visits": 709,
-        "geometry": 667,
-        "leaves": 823
+        "geometry": 763,
+        "leaves": 859,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 3,
         "fullTests": 725,
-        "visits": 823,
-        "geometry": 543,
-        "leaves": 856
+        "visits": 859,
+        "geometry": 790,
+        "leaves": 961,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 4,
         "fullTests": 741,
-        "visits": 856,
-        "geometry": 401,
-        "leaves": 868
+        "visits": 961,
+        "geometry": 844,
+        "leaves": 1093,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 5,
         "fullTests": 741,
-        "visits": 868,
-        "geometry": 281,
-        "leaves": 874
+        "visits": 1093,
+        "geometry": 929,
+        "leaves": 1264,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 6,
         "fullTests": 741,
-        "visits": 874,
-        "geometry": 196,
-        "leaves": 880
+        "visits": 1264,
+        "geometry": 878,
+        "leaves": 1369,
+        "mismatches": 0,
+        "harmful": 0
       },
       {
         "frame": 7,
         "fullTests": 749,
-        "visits": 880,
-        "geometry": 160,
-        "leaves": 886
+        "visits": 1369,
+        "geometry": 987,
+        "leaves": 1522,
+        "mismatches": 0,
+        "harmful": 0
       }
     ]
   },
   "temporalRebuild": [
     {
       "interval": null,
-      "meanVisits": 795.1428571428571,
-      "meanGeometry": 415.7142857142857
+      "meanVisits": 973,
+      "meanGeometry": 836.1428571428571
     },
     {
       "interval": 4,
-      "meanVisits": 598.7142857142857,
-      "meanGeometry": 639.1428571428571
+      "meanVisits": 607.2857142857143,
+      "meanGeometry": 744.1428571428571
     },
     {
       "interval": 2,
