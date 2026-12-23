@@ -1,4 +1,4 @@
-// Orthogonal wavelet filter banks and separable 2D transforms.
+﻿// Orthogonal wavelet filter banks and separable 2D transforms.
 // Boundary handling is periodic (the domain is treated as a torus [0,1)^2).
 // Everything is plain Float64Array math: no dependencies.
 
@@ -21,7 +21,7 @@ export const D4 = {
 
 // Quadrature-mirror high-pass: g[k] = (-1)^k h[L-1-k].
 const highPassCache = new Map();
-export function highPass(h) {
+function cachedHighPass(h) {
   const key = h.join(",");
   const cached = highPassCache.get(key);
   if (cached) return cached;
@@ -32,12 +32,18 @@ export function highPass(h) {
   return g;
 }
 
+// Public accessor: returns a fresh copy so callers cannot corrupt the cache
+// (issue #5). Internal users read the cached array directly.
+export function highPass(h) {
+  return Array.from(cachedHighPass(h));
+}
+
 // One analysis step on a periodic 1D signal of even length.
 // Optional aOut/dOut reuse caller buffers (same arithmetic, no allocation).
 export function dwt1(x, h, aOut = null, dOut = null) {
   const N = x.length;
   const L = h.length;
-  const g = highPass(h);
+  const g = cachedHighPass(h);
   const half = N >> 1;
   const a = aOut ?? new Float64Array(half);
   const d = dOut ?? new Float64Array(half);
@@ -64,7 +70,7 @@ export function idwt1(a, d, h, xOut = null) {
   const half = a.length;
   const N = half << 1;
   const L = h.length;
-  const g = highPass(h);
+  const g = cachedHighPass(h);
   let x;
   if (xOut) {
     x = xOut;

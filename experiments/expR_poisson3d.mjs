@@ -1381,7 +1381,16 @@ function applyAVCDims(u, Nk, Nr, Nc, out, ax, ay, az) {
 // one V-cycle in the Haar coefficient space with Galerkin blocks, used inside
 // conjugate gradients.
 
-export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega = 2 / 3, amp = 0.8 } = {}) {
+export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega = 2 / 3, amp = 0.8, diagMode = "exact", probes = 16 } = {}) {
+  let seed = 12345;
+  const rand = () => {
+    seed ^= seed << 13;
+    seed >>>= 0;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    seed >>>= 0;
+    return seed / 4294967296;
+  };
   const aFn = (x, y, z) => 1 + amp * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const ax0 = base.ax;
@@ -1445,7 +1454,16 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
     const M = N >> level;
     const n = M * M * M;
     let dg;
-    if (level === 0) {
+    if (diagMode === "stochastic") {
+      // Hutchinson estimator: diag(A) ~ E[(A z) o z] with Rademacher z.
+      dg = new Float64Array(n);
+      for (let p = 0; p < probes; p++) {
+        const z = new Float64Array(n);
+        for (let i = 0; i < n; i++) z[i] = rand() < 0.5 ? -1 : 1;
+        const Az = applyLevel(level, z);
+        for (let i = 0; i < n; i++) dg[i] += (Az[i] * z[i]) / probes;
+      }
+    } else if (level === 0) {
       // Probe-based diagonal: exact constant-operator class values scaled by
       // the local average of the coefficient field over each support (exact
       // when the coefficient field is constant).
