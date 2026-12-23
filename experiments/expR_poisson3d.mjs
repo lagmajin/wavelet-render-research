@@ -1444,11 +1444,18 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
   for (let level = 0; ; level++) {
     const M = N >> level;
     const n = M * M * M;
-    const dg = new Float64Array(n);
-    for (let i = 0; i < n; i++) {
-      const e = new Float64Array(n);
-      e[i] = 1;
-      dg[i] = applyLevel(level, e)[i];
+    let dg;
+    if (level === 0) {
+      // Analytic diagonal of the (rediscretised) operator: exact for A, an
+      // approximation for A_hat, but cheap.
+      dg = diagA3Var(N, ax0, ay0, az0);
+    } else {
+      dg = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const e = new Float64Array(n);
+        e[i] = 1;
+        dg[i] = applyLevel(level, e)[i];
+      }
     }
     // Guard against tiny or non-positive diagonals.
     let mx = 0;
