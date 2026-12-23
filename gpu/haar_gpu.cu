@@ -197,6 +197,43 @@ __global__ void haar_fused_split(const float *in, float *outLL, float *outDetail
   outDetail[(half + r) * N + half + c] = 0.5f * (a - b - cc + d);
 }
 
+// Vectorized split kernel: one thread per 2x8 tile (four quads), float4 loads
+// and float4 stores for LL and for every detail quadrant.
+__global__ void haar_split_vec4(const float *in, float *outLL, float *outDetail, int N, int M) {
+  int half = M >> 1;
+  int groups = half >> 2;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * groups) return;
+  int r = idx / groups;
+  int t = idx - r * groups;
+  int r0 = 2 * r;
+  int c0 = 8 * t;
+  const float4 top0 = *reinterpret_cast<const float4 *>(&in[r0 * N + c0]);
+  const float4 top1 = *reinterpret_cast<const float4 *>(&in[r0 * N + c0 + 4]);
+  const float4 bot0 = *reinterpret_cast<const float4 *>(&in[(r0 + 1) * N + c0]);
+  const float4 bot1 = *reinterpret_cast<const float4 *>(&in[(r0 + 1) * N + c0 + 4]);
+  const float top[8] = {top0.x, top0.y, top0.z, top0.w, top1.x, top1.y, top1.z, top1.w};
+  const float bot[8] = {bot0.x, bot0.y, bot0.z, bot0.w, bot1.x, bot1.y, bot1.z, bot1.w};
+  float llA[4];
+  float hdA[4];
+  float vdA[4];
+  float hhA[4];
+  for (int q = 0; q < 4; q++) {
+    float a = top[2 * q];
+    float b = top[2 * q + 1];
+    float cc = bot[2 * q];
+    float d = bot[2 * q + 1];
+    llA[q] = 0.5f * (a + b + cc + d);
+    hdA[q] = 0.5f * (a - b + cc - d);
+    vdA[q] = 0.5f * (a + b - cc - d);
+    hhA[q] = 0.5f * (a - b - cc + d);
+  }
+  *reinterpret_cast<float4 *>(&outLL[r * N + 4 * t]) = make_float4(llA[0], llA[1], llA[2], llA[3]);
+  *reinterpret_cast<float4 *>(&outDetail[r * N + half + 4 * t]) = make_float4(hdA[0], hdA[1], hdA[2], hdA[3]);
+  *reinterpret_cast<float4 *>(&outDetail[(half + r) * N + 4 * t]) = make_float4(vdA[0], vdA[1], vdA[2], vdA[3]);
+  *reinterpret_cast<float4 *>(&outDetail[(half + r) * N + half + 4 * t]) = make_float4(hhA[0], hhA[1], hhA[2], hhA[3]);
+}
+
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
   int half = M >> 1;
@@ -357,31 +394,50 @@ int main() {
     double maxErrMulti = 0;
     for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
 
-    // ---- ping-pong multilevel: no per-level copy back ----
-    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
-    float multiPP = timeMs([&] {
-      float *src = dA;
-      float *dst = dB;
-      for (int M = N; M >= 4; M >>= 1) {
-        int h2 = (M >> 1) * (M >> 1);
-        int bl = (h2 + threads - 1) / threads;
-        haar_fused_split<<<bl, threads>>>(src, dst, dC, N, M);
-        float *tmp = src;
-        src = dst;
-        dst = tmp;
-      }
-      cudaMemcpy2DAsync(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice);
-    }, reps);
-    CK(cudaDeviceSynchronize());
-    // correctness: one fresh run
+    // ---- ping-pong multilevel: scalar vs vectorized split kernel ----
+    float multiPP = 0;
+    float multiPPV = 0;
+    for (int variant = 0; variant < 2; variant++) {
+      CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+      float t = timeMs([&] {
+        float *src = dA;
+        float *dst = dB;
+        for (int M = N; M >= 4; M >>= 1) {
+          int h2 = (M >> 1) * (M >> 1);
+          if (variant == 1 && M >= 8) {
+            int need = h2 / 2;
+            int bl = (need + threads - 1) / threads;
+            haar_split_vec4<<<bl, threads>>>(src, dst, dC, N, M);
+          } else {
+            int bl = (h2 + threads - 1) / threads;
+            haar_fused_split<<<bl, threads>>>(src, dst, dC, N, M);
+          }
+          float *tmp = src;
+          src = dst;
+          dst = tmp;
+        }
+        cudaMemcpy2DAsync(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice);
+      }, reps);
+      CK(cudaDeviceSynchronize());
+      if (variant == 0) multiPP = t;
+      else multiPPV = t;
+    }
+    // correctness of the vectorized ping-pong multilevel
+    double maxErrMultiPP = 0;
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
     {
       float *src = dA;
       float *dst = dB;
       for (int Mm = N; Mm >= 4; Mm >>= 1) {
         int h2 = (Mm >> 1) * (Mm >> 1);
-        int bl = (h2 + threads - 1) / threads;
-        haar_fused_split<<<bl, threads>>>(src, dst, dC, N, Mm);
+        if (Mm >= 8) {
+          int need = h2 / 2;
+          int bl = (need + threads - 1) / threads;
+          haar_split_vec4<<<bl, threads>>>(src, dst, dC, N, Mm);
+        } else {
+          int bl = (h2 + threads - 1) / threads;
+          haar_fused_split<<<bl, threads>>>(src, dst, dC, N, Mm);
+        }
         float *tmp = src;
         src = dst;
         dst = tmp;
@@ -390,18 +446,11 @@ int main() {
     }
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
-    double maxErrMultiPP = 0;
     for (size_t i = 0; i < count; i++) maxErrMultiPP = fmax(maxErrMultiPP, fabs((double)hMulti[i] - got[i]));
 
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e\n",
-           N, naive, fused, vec4, vec4io, sharedTile, multi, multiPP, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP);
-
-    free(h);
-    free(ref);
-    free(got);
-    free(hMulti);
-
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e\n",
+           N, naive, fused, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPP);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));
