@@ -13,7 +13,7 @@ import { runExpI, runExpIVC, runExpIOmega, runExpIContrast } from "./experiments
 import { runExpJ, runExpJSNR } from "./experiments/expJ_weighted_integral.mjs";
 import { runExpK, runExpKTime, runExpKTimeBound, runExpKTimeMargin } from "./experiments/expK_visibility.mjs";
 import { runExpKSoft, runExpKSoft3D } from "./experiments/expK2_soft_visibility.mjs";
-import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB, runExpLSchemes } from "./experiments/expL_transport.mjs";
+import { runExpL, runExpLRD, runExpLAdaptive, runExpLAdaptiveFB, runExpLSchemes, runExpLLocalized } from "./experiments/expL_transport.mjs";
 import { runExpM } from "./experiments/expM_temporal_coherence.mjs";
 import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
@@ -139,6 +139,8 @@ console.log("exp L: rate-distortion allocation ...");
 const RD = runExpLRD();
 console.log("exp L: scheme comparison ...");
 const LS = runExpLSchemes();
+console.log("exp L: localized content ...");
+const LOC = runExpLLocalized({ fractions: [0.01, 0.05, 0.1, 0.25, 1.0] });
 console.log("exp L: adaptive RD stopping ...");
 const ARD = [0.1, 0.03, 0.01].map((eps) => runExpLAdaptive({ eps }));
 console.log("exp L: error-feedback RD allocation ...");
@@ -162,7 +164,7 @@ writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 writeFileSync(`${OUT}/expI.json`, JSON.stringify({ ...I, variableCoefficient: IVC, omegaSweep: IO, contrastSweep: IC }, null, 2));
 writeFileSync(`${OUT}/expJ.json`, JSON.stringify({ ...J, snr: JSNR }, null, 2));
 writeFileSync(`${OUT}/expK.json`, JSON.stringify({ ...K, mask: undefined, softShadow: KS, softShadow3D: KS3, temporal: KT, temporalBound: KTB, temporalMargin: KTM, temporalRebuild: KTM2 }, null, 2));
-writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS }, null, 2));
+writeFileSync(`${OUT}/expL.json`, JSON.stringify({ ...L, rateDistortion: RD, adaptiveRD: ARD, errorFeedbackRD: ARDFB, schemes: LS, localized: LOC }, null, 2));
 writeFileSync(`${OUT}/expM.json`, JSON.stringify(M, null, 2));
 writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
@@ -1159,6 +1161,10 @@ const lsTable = table(
   ["スキーム", "fraction", "誤差", "劣化比"],
   LS.rows.map((r) => [r.scheme, r.fraction, sci(r.error), r.ratio !== undefined ? f2(r.ratio) : "1.00"]),
 );
+const locTable = table(
+  ["fraction", "ブロブ場 誤差", "scene 誤差 (Haar)"],
+  LOC.rows.map((r) => [r.fraction, sci(r.error), sci(L.rows.find((q) => q.bank === "haar" && q.fraction === r.fraction).adaptiveError)]),
+);
 const rdTable = table(
   ["系列", "総レート B", "均等配分", "RD 配分", "gain"],
   RD.rows.map((r) => [r.sequence, r.totalRate, sci(r.uniform), sci(r.rateDistortion), f3(r.gain)]),
@@ -1647,6 +1653,15 @@ ${lsTable}
 - 5% まで剪定すると、上流差分の劣化比は ${f2(LS.rows.find((r) => r.scheme === "upwind" && r.fraction === 0.05).ratio)} で半ラグランジュ (${f2(LS.rows.find((r) => r.scheme === "semi-Lagrangian" && r.fraction === 0.05).ratio)}) より小さい。拡散的で滑らかな解を持つスキームほど剪定に強い。
 - 25% では両者とも劣化比 ${f2(LS.rows.find((r) => r.scheme === "upwind" && r.fraction === 0.25).ratio)} で同じ。絶対誤差では半ラグランジュが依然良い。
 - 含意: 剪定に強いのは「もともと滑らかな」スキームだが、絶対精度とのトレードオフがある。
+
+### 局所的な場 (ブロブ)
+
+同じ係数割合で剪定したときの誤差:
+
+${locTable}
+
+- ブロブ場の誤差下限 (剪定なし) は ${sci(LOC.rows[LOC.rows.length - 1].error)} で scene の ${sci(L.rows.find((q) => q.bank === "haar" && q.fraction === 1).adaptiveError)} より 1 桁低い。
+- しかし低レート (1–2%) では scene より悪く、25% 以上で大きく勝つ。局所化は「剪定に強い」ことを意味しない: 少ない係数に集中した特徴を落とすと相対的に大きな損失になり、レートが十分高いときに初めて強みが出る。
 
 ## M. Wavelet × Temporal Coherence
 

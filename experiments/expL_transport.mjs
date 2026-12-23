@@ -376,3 +376,45 @@ export function runExpLSchemes({
   }
   return { N, steps, dt, vx, vy, fractions, rows };
 }
+
+// Localized content: a few Gaussian blobs. For a localized field the active
+// coefficient set stays small under advection, unlike the full-domain scene,
+// so the adaptive mesh has something real to exploit.
+const blobsField = (x, y) => {
+  let v = 0;
+  for (const [cx, cy] of [
+    [0.3, 0.35],
+    [0.6, 0.55],
+    [0.45, 0.75],
+  ]) {
+    v += Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * 0.04 * 0.04));
+  }
+  return Math.min(1, v);
+};
+
+export function runExpLLocalized({
+  N = 128,
+  levels = 6,
+  T = 1,
+  dt = 0.02,
+  vx = 0.1,
+  vy = 0.05,
+  fractions = [0.005, 0.01, 0.02, 0.05, 0.1],
+} = {}) {
+  const steps = Math.round(T / dt);
+  const u0 = sampleField(blobsField, N);
+  const exact = sampleField((x, y) => blobsField(frac(x - vx * T), frac(y - vy * T)), N);
+  const rows = [];
+  for (const p of fractions) {
+    let u = Float64Array.from(u0);
+    for (let s = 0; s < steps; s++) {
+      u = semiLagrangianStep(u, N, vx, vy, dt);
+      const coefs = dwt2(u, N, levels, HAAR.h);
+      const ranked = rankDetails(coefs, N, levels);
+      const M = Math.round(p * ranked.length);
+      u = idwt2(composeKept(coefs, N, levels, ranked, M), N, levels, HAAR.h);
+    }
+    rows.push({ fraction: p, error: relError(u, exact), kept: Math.round(p * (N * N - (N >> levels) ** 2)) });
+  }
+  return { N, steps, fractions, rows };
+}
