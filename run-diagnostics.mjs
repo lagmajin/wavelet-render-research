@@ -5,6 +5,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { runEAsymptotics } from "./diagnostics/expE_asymptotics.mjs";
 import { runBDecomposition } from "./diagnostics/expB_decomposition.mjs";
 import { runCCovariance } from "./diagnostics/expC_covariance.mjs";
+import { runBRateDistortion } from "./diagnostics/expB_rate_distortion.mjs";
+import { runCheckerSparsity } from "./diagnostics/checker_sparsity.mjs";
+import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
 
 const f2 = (v) => Number(v).toFixed(2);
 const f3 = (v) => Number(v).toFixed(3);
@@ -18,6 +21,9 @@ mkdirSync("results", { recursive: true });
 const E = runEAsymptotics();
 const B = runBDecomposition();
 const C = runCCovariance();
+const RD = runBRateDistortion();
+const S = runCheckerSparsity();
+const A = runExpA();
 
 const eBy = (field, bank) => E.find((r) => r.field === field && r.bank === bank).exponent;
 
@@ -48,6 +54,27 @@ const bTable = table(
 const cTable = table(
   ["j", "Var(mu_g)", "Var(残差)", "Cov", "Cov/Var(mu_g)", "Var(合計)", "分散比"],
   C.map((r) => [r.level, sci(r.vMu), sci(r.vRes), sci(r.cov), f3(r.covOverMuG), sci(r.vTot), f3(r.ratioToPlain)]),
+);
+
+const rdConfigs = [...new Set(RD.map((r) => r.config))];
+const rdKeys = [...new Set(RD.map((r) => `${r.field}|${r.budget}`))];
+const rdRatio = (field, budget, cfg) =>
+  RD.find((r) => r.field === field && r.budget === budget && r.config === cfg).ratio;
+const rdTable = table(
+  ["場", "N", ...rdConfigs],
+  rdKeys.map((key) => {
+    const [field, budget] = key.split("|");
+    return [field, budget, ...rdConfigs.map((cfg) => f3(rdRatio(field, Number(budget), cfg)))];
+  }),
+);
+
+const exactM = (field, bank) => {
+  const row = A.rows.find((r) => r.field === field && r.bank === bank && r.relError < 1e-12);
+  return row ? row.keep : "-";
+};
+const sTable = table(
+  ["基底", "非零詳細係数", "Exp A で誤差 < 1e-12 になる M"],
+  S.map((r) => [r.bank, r.details, exactM("checker", r.bank)]),
 );
 
 const bScene = (N) => B.filter((r) => r.field === "scene" && r.budget === N);
@@ -86,6 +113,23 @@ ${bTable}
 ${cTable}
 
 **結論**: **Cov / Var(mu_g) ≈ −1** が全レベルで成立している。ブロック平均の推定誤差は mu_g_hat と残差平均に逆符号で入るため、合計の分散ではほぼ完全に相殺される。したがって「粗い平均の推定コスト」は見かけほど大きくない。j=5 ではブロックあたり 1 サンプルになり推定が雑になるため、相殺は不完全になり分散比も悪化する。
+
+## B2: レート歪み基準は効くか
+
+分割基準を「分割によるバイアス削減 / サンプル」対「追加 1 サンプルによる分散削減 / サンプル」の比較に置き換え、分割コスト K も振った。値は adaptive RMSE / best uniform RMSE (1 未満で適応法が勝ち)。
+
+${rdTable}
+
+**結論**:
+- RD 基準は K=8 では分散基準と**完全に同一**の結果になる (リーフ数・消費サンプル数まで一致: 400 リーフ / 4096 サンプルなど)。K=8 では比較が常に分割側で勝つため、停止条件が一度も発火しない。
+- K を 4, 2 に下げるとむしろ悪化する (smooth N=16384 で RD K=2 は ${f2(rdRatio("smooth", 16384, "rate-distortion, K=2"))} 倍、K=8 は ${f2(rdRatio("smooth", 16384, "variance, K=8"))} 倍)。「分割コスト 4K が細分化を妨げている」という仮説は棄却される。
+- したがって smooth 場のギャップは分割基準ではなく、分割戦略 (必要な場所だけを深くする混合レベルの分割) と全リーフを同じ深さにするオラクル一様格子の構造差に由来する。基準の変更では埋まらない。
+
+## Checker: なぜ Haar で M=16384 厳密なのか
+
+${sTable}
+
+**結論**: checker の非零詳細係数は Haar で ${S.find((r) => r.bank === "haar").details} 個しかない。Exp A の M=16384 はこれを上回るので、誤差が機械精度になるのは自然である。D4 はサポートが広く ${S.find((r) => r.bank === "d4").details} 個必要で、厳密になるのは M=${exactM("checker", "d4")} 以降。
 `;
 
 writeFileSync("results/diagnostics.md", report);

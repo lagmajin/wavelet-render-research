@@ -95,6 +95,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     initSamples = INIT_SAMPLES,
     splitSamples = SPLIT_SAMPLES,
     minSamplesToSplit = 8,
+    criterion = "variance",
   } = opts;
   const rng = mulberry32(seed);
   let spent = 0;
@@ -141,19 +142,30 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     leaves.splice(i, 1, ...children);
   };
 
-  // Greedy refinement: split the leaf with the largest area * sample variance.
+  // Greedy refinement. "variance" splits the leaf with the largest
+  // area * sample variance. "rate-distortion" compares the bias reduction per
+  // sample of a split, A_b D_b^2 / (4 K), against the best variance reduction
+  // per sample of simply drawing one more sample, max_b A_b D_b^2 / n_b^2,
+  // and stops refining when sampling wins.
   for (;;) {
     let best = null;
-    let bestScore = 0;
+    let bestSplitScore = 0;
+    let bestSampleScore = 0;
     for (const b of leaves) {
-      if (b.level >= PIXEL_LEVEL || b.n < minSamplesToSplit) continue;
-      const score = b.area * b.sampleVar;
-      if (score > bestScore) {
-        bestScore = score;
-        best = b;
+      if (b.n < 2) continue;
+      const v = b.area * b.sampleVar;
+      if (b.level < PIXEL_LEVEL && b.n >= minSamplesToSplit) {
+        const score = v / (4 * splitSamples);
+        if (score > bestSplitScore) {
+          bestSplitScore = score;
+          best = b;
+        }
       }
+      const sampleScore = v / (b.n * b.n);
+      if (sampleScore > bestSampleScore) bestSampleScore = sampleScore;
     }
     if (!best || spent + 4 * splitSamples > budget) break;
+    if (criterion === "rate-distortion" && bestSplitScore <= bestSampleScore) break;
     split(best);
   }
 
