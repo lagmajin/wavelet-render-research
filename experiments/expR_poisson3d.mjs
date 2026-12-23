@@ -560,7 +560,16 @@ function smoothPointDims(u, f, Nk, Nr, Nc, nu, ax, ay, az, omega = 2 / 3) {
   }
 }
 
+export let traceTransfers = false;
+export function setTraceTransfers(v) {
+  traceTransfers = v;
+}
+
 export function restrictYZ(r, Nk, Nr, Nc, coarsenK = true) {
+  if (traceTransfers) {
+    const expected = Nk * Nr * Nc;
+    if (r.length !== expected) throw new Error(`restrictYZ: input ${r.length} != expected ${expected} (dims ${Nk}x${Nr}x${Nc})`);
+  }
   const Mk = coarsenK ? Nk >> 1 : Nk;
   const Mr = Nr >> 1;
   const rc = new Float64Array(Mk * Mr * Nc);
@@ -587,6 +596,10 @@ export function restrictYZ(r, Nk, Nr, Nc, coarsenK = true) {
 export function prolongYZ(ec, Nk, Nr, Nc, coarsenK = true) {
   const Mk = coarsenK ? Nk >> 1 : Nk;
   const Mr = Nr >> 1;
+  if (traceTransfers) {
+    const expected = Mk * Mr * Nc;
+    if (ec.length !== expected) throw new Error(`prolongYZ: input ${ec.length} != expected ${expected} (fine dims ${Nk}x${Nr}x${Nc})\n${new Error().stack}`);
+  }
   const u = new Float64Array(Nk * Nr * Nc);
   for (let k = 0; k < Nk; k++) {
     // When k is not coarsened the coarse index maps to the fine one exactly.
