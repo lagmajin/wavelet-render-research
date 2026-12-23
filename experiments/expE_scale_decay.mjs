@@ -1,4 +1,4 @@
-// Experiment E -- energy decay across wavelet scales.
+﻿// Experiment E -- energy decay across wavelet scales.
 //
 // For the detail energy at level lev (support ~ 2^{lev+1} pixels), the
 // coefficient-counting argument in docs/theory.md predicts
@@ -10,9 +10,10 @@
 // coefficients grow only like 2^{lev/2} each in number times magnitude.
 // This experiment measures e with a log10(E) vs lev regression.
 //
-// Two purpose-built analysis fields (a wide Gaussian blob and a wavy half-plane
-// edge) make the asymptotic regime long enough to check the prediction; the
-// three radiance fields show how real mixed content deviates.
+// Two purpose-built analysis fields (a smooth field that is truly smooth on
+// the torus, and a wavy half-plane edge) make the asymptotic regime long
+// enough to check the prediction; the three radiance fields show how real
+// mixed content deviates.
 
 import { HAAR, D4, dwt2 } from "../src/wavelets.mjs";
 import { FIELDS } from "../src/fields.mjs";
@@ -21,11 +22,15 @@ import { logYSlope } from "../src/metrics.mjs";
 const TAU = 2 * Math.PI;
 
 const ANALYSIS_FIELDS = [
-  ["wideBlob", (x, y) => Math.exp(-((x - 0.5) ** 2 + (y - 0.5) ** 2) / (2 * 0.3 * 0.3))],
+  // Periodic bump: smooth across the torus boundary.
+  [
+    "smoothPeriodic",
+    (x, y) => Math.exp(-(Math.sin(Math.PI * (x - 0.5)) ** 2 + Math.sin(Math.PI * (y - 0.5)) ** 2) / (2 * 0.1 * 0.1)),
+  ],
   ["planeEdge", (x, y) => (y > 0.5 + 0.08 * Math.sin(TAU * x) ? 1 : 0)],
 ];
 
-export function runExpE({ N = 512, levels = 8, fitFrom = 1, fitTo = 4 } = {}) {
+export function runExpE({ N = 1024, levels = 10, fitFrom = 1, fitTo = 4 } = {}) {
   const entries = [
     ...Object.entries(FIELDS).map(([name, f]) => [name, f.fn]),
     ...ANALYSIS_FIELDS,

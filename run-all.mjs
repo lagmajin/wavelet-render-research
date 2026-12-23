@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+﻿import { mkdirSync, writeFileSync } from "node:fs";
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
@@ -170,14 +170,17 @@ const eColor = {
   scene: "#2563eb",
   smooth: "#16a34a",
   checker: "#dc2626",
-  wideBlob: "#9333ea",
+  smoothPeriodic: "#9333ea",
   planeEdge: "#ea580c",
 };
 const eSeries = (names) =>
   names.flatMap((f) =>
     ["haar", "d4"].map((bank) => ({
       name: `${f} / ${bank}`,
-      points: E.rows.find((r) => r.field === f && r.bank === bank).energies.map((v, i) => [i, v]),
+      points: E.rows
+        .find((r) => r.field === f && r.bank === bank)
+        .energies.map((v, i) => [i, v])
+        .filter(([, v]) => v > 0),
       color: eColor[f],
       dash: bank === "d4" ? "6 4" : "",
     })),
@@ -190,7 +193,7 @@ writeFileSync(
     xLabel: "level (support doubles per level)",
     yLabel: "detail energy E_lev",
     logY: true,
-    series: eSeries(["wideBlob", "planeEdge"]),
+    series: eSeries(["smoothPeriodic", "planeEdge"]),
     width: 720,
     height: 450,
   }),
@@ -426,8 +429,8 @@ ${dTable("d4")}
 ${eTable}
 
 **読み取り**:
-- 解析場で予測を確認: wideBlob は Haar ${f2(eRow("wideBlob", "haar").exponent)} (理論 2)、D4 ${f2(eRow("wideBlob", "d4").exponent)} (理論 4)。planeEdge は ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1)。
-- D4 の ${f2(eRow("wideBlob", "d4").exponent)} が 4 に届かないのは、有限解像度では漸近域 (サポートが特徴スケールより十分小さい範囲) が数オクターブしか取れないため。
+- 解析場で予測を確認: smoothPeriodic は Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} (理論 2)、D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 4)。planeEdge は ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1)。
+- D4 は ${f2(eRow("smoothPeriodic", "d4").exponent)} で理論値 4 にほぼ一致する。以前の解析場 (非周期ガウス) では 3.14 だったが、診断の結果、原因は漸近域の短さではなくトーラス境界での微分不連続だった (帯域制限された正弦波では 4.00)。詳細は \`results/diagnostics.md\`。
 - 放射輝度場は中間的: smooth は滑らか寄り (${f2(eRow("smooth", "haar").exponent)} / ${f2(eRow("smooth", "d4").exponent)})、checker はエッジ寄り (${f2(eRow("checker", "haar").exponent)} / ${f2(eRow("checker", "d4").exponent)})、scene は混合 (${f2(eRow("scene", "haar").exponent)} / ${f2(eRow("scene", "d4").exponent)})。係数数え上げのヒューリスティックは解析場では定量的一致し、複合的な場では「有効指数」として振る舞う。
 
 ## F. 4次元ライトフィールド
@@ -449,7 +452,7 @@ ${fTable}
 2. 分散ベースの適応 Haar サンプリングは、ナイーブな画素一様サンプリングに対して N ≤ ${sceneB.budgets[lastPixelWin]} で ${f2(minPixelGain)}〜${f2(maxPixelGain)} 倍の RMSE 改善。ただしオラクル固定解像度に対しては、エッジ主体の場で若干勝つ程度、滑らかな場では負ける。
 3. 制御変量は、粗い平均が既知なら理論通り (1−ρ²) の分散削減。推定が必要でも中程度のレベルまでは負相関のおかげで大部分のゲインが残る。
 4. 収縮では SURE がオラクルとほぼ同等のしきい値を選ぶ (σ=0.05, Haar: ${f3(dRatio("haar", 0.05, "sureSoft"))} 倍)。universal しきい値 4.39σ は過平滑化で、最適 τ は ${f2(dRow("haar", 0.05).tauOracleOverSigma)}σ 程度だった。
-5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らか: Haar ${f2(eRow("wideBlob", "haar").exponent)}, エッジ: ${f2(eRow("planeEdge", "haar").exponent)})。ウェーブレット次数と場の正則性の関係が直接見える。
+5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らかな周期場: Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} / D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 2 / 4)、エッジ: ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1))。ウェーブレット次数と場の正則性の関係が直接見える。
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 
 ## 限界と今後

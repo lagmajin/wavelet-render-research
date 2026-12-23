@@ -18,8 +18,18 @@ function niceTicks(min, max, count = 5) {
 }
 
 function logTicks(min, max) {
+  const eMin = Math.ceil(Math.log10(min));
+  const eMax = Math.floor(Math.log10(max));
+  // Guard against absurd spans (e.g. denormal values near underflow).
+  if (eMax - eMin > 20) {
+    const ticks = [];
+    const lmin = Math.log10(min);
+    const lmax = Math.log10(max);
+    for (let i = 0; i <= 5; i++) ticks.push(10 ** (lmin + ((lmax - lmin) * i) / 5));
+    return ticks;
+  }
   const ticks = [];
-  for (let e = Math.ceil(Math.log10(min)); e <= Math.floor(Math.log10(max)); e++) {
+  for (let e = eMin; e <= eMax; e++) {
     ticks.push(10 ** e);
   }
   if (ticks.length < 2) {

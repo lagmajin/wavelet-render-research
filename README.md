@@ -60,13 +60,13 @@ iid ガウス雑音を加えた scene 画像に対し、universal threshold / SU
 
 | 場 | Haar | D4 |
 | --- | --- | --- |
-| wideBlob (滑らか) | 2.00 | 3.14 |
-| planeEdge (エッジ) | 0.95 | 0.98 |
-| smooth | 1.96 | 3.03 |
-| checker | 0.79 | 0.95 |
-| scene | 0.45 | 0.80 |
+| smoothPeriodic (滑らか) | 1.96 | 3.91 |
+| planeEdge (エッジ) | 1.03 | 0.98 |
+| smooth | 1.99 | 2.13 |
+| checker | 0.88 | 0.96 |
+| scene | 0.68 | 0.84 |
 
-解析場では係数数え上げの予測と定量一致。D4 が 4 に届かないのは有限解像度で漸近域が短いため。
+解析場では係数数え上げの予測と定量一致 (滑らかな周期場: 1.96 / 3.91 ≈ 理論 2 / 4、エッジ: 1.03 / 0.98 ≈ 理論 1)。非周期の場ではトーラス境界の微分不連続のため D4 の指数が 3 程度まで落ちる (検証は `results/diagnostics.md`)。
 
 ## 実験 F: 4次元ライトフィールド
 
@@ -94,12 +94,17 @@ experiments/
   expD_shrinkage.mjs
   expE_scale_decay.mjs
   expF_lightfield_4d.mjs
+diagnostics/
+  expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
+  expC_covariance.mjs      制御変量の誤差相殺の成分測定
+  expE_asymptotics.mjs     D4 指数の要因分離 (境界 vs 漸近域)
 test/
   wavelets.test.mjs   完全再構成とエネルギー保存の検証
 docs/
   theory.md           数学的定式化と誤差評価
 julia/                Julia 移植 (実験 A–C を再実装し、Node 実装と数値一致を検証)
 run-all.mjs           全実験 → results/ を生成
+run-diagnostics.mjs   検証診断 → results/diagnostics.md を生成
 ```
 
 ## 実行
@@ -107,6 +112,7 @@ run-all.mjs           全実験 → results/ を生成
 ```
 node test/wavelets.test.mjs   # ウェーブレット核の検証
 node run-all.mjs             # 全実験 + results/ の再生成 (約 10 秒)
+node run-diagnostics.mjs     # 検証診断 + results/diagnostics.md の再生成
 ```
 
 Julia 移植版 (要 Julia 1.6+):

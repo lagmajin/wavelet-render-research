@@ -177,7 +177,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     });
   }
 
-  return { img: fillLeaves(leaves), leaves: leaves.length, spent };
+  return { img: fillLeaves(leaves), leaves: leaves.length, leafList: leaves, spent };
 }
 
 // Uniform renderer at a fixed dyadic level.
