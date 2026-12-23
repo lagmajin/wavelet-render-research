@@ -1050,8 +1050,8 @@ export function smoothLineXVar(u, f, N, nu, ax, ay, az) {
           const cp = (c + 1) % N;
           lower[c] = -ax[(k * N + r) * N + cm];
           upper[c] = -ax[i];
-          dg[c] = ax[i] + ax[(k * N + r) * N + cm] + ay[i] + ay[(k * N + rm) * N + c] + az[i] + az[km + r * N + c];
-          rhs[c] = f[i] + ay[i] * u[(k * N + rp) * N + c] + ay[(k * N + rm) * N + c] * u[(k * N + rm) * N + c] + az[i] * u[kp + r * N + c] + az[km + r * N + c] * u[km + r * N + c];
+          dg[c] = ax[i] + ax[(k * N + r) * N + cm] + ay[i] + ay[k * N * N + rm + c] + az[i] + az[km + r * N + c];
+          rhs[c] = f[i] + ay[i] * u[k * N * N + rp + c] + ay[k * N * N + rm + c] * u[k * N * N + rm + c] + az[i] * u[kp + r * N + c] + az[km + r * N + c] * u[km + r * N + c];
         }
         const x = solveCyclicTridiagonal(lower, dg, upper, rhs);
         for (let c = 0; c < N; c++) u[(k * N + r) * N + c] = x[c];
@@ -1134,7 +1134,7 @@ export function runExpRVarCoeff({ N = 32, tol = 1e-8, maxIter = 60 } = {}) {
         n >>= 1;
       }
     }
-    for (const smoother of ["point"]) {
+    for (const smoother of ["point", "line-x"]) {
       const u = new Float64Array(N * N * N);
       let done = false;
       for (let it = 1; it <= maxIter && !done; it++) {

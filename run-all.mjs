@@ -19,7 +19,7 @@ import { runExpN } from "./experiments/expN_low_rank.mjs";
 import { runExpO } from "./experiments/expO_coefficient_is.mjs";
 import { runExpP } from "./experiments/expP_kernel_benchmark.mjs";
 import { runExpQ, runExpQEstimators } from "./experiments/expQ_temporal_weighted.mjs";
-import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGalerkinExact, runExpRSemiGalerkinY } from "./experiments/expR_poisson3d.mjs";
+import { runExpR, runExpRLine, runExpRSemi, runExpRSemiGalerkin, runExpRSemiGalerkinExact, runExpRSemiGalerkinY, runExpRVarCoeff } from "./experiments/expR_poisson3d.mjs";
 import { runExpS, runExpSTemporalRank, runExpSLowRankCoding } from "./experiments/expS_spatiotemporal.mjs";
 import { runExpT } from "./experiments/expT_semicoarsening_2d.mjs";
 
@@ -77,6 +77,8 @@ console.log("exp R: Galerkin semicoarsening with exact diagonal ...");
 const RSemiE = runExpRSemiGalerkinExact();
 console.log("exp R: y-only semicoarsening ...");
 const RSemiY = runExpRSemiGalerkinY();
+console.log("exp R: 3D variable coefficient ...");
+const RVC = runExpRVarCoeff();
 console.log("exp S: spatio-temporal transform ...");
 const Sres = runExpS();
 console.log("exp S: temporal rank ...");
@@ -174,7 +176,7 @@ writeFileSync(`${OUT}/expN.json`, JSON.stringify(Nres, null, 2));
 writeFileSync(`${OUT}/expO.json`, JSON.stringify(O, null, 2));
 writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
-writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY }, null, 2));
+writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY, variableCoefficient: RVC }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
 writeFileSync(`${OUT}/expT.json`, JSON.stringify(Tres, null, 2));
 
@@ -1045,6 +1047,15 @@ const rSemiTable = table(
 );
 const rExactRow = (kase, smoother) => RSemiE.rows.find((r) => r.case === kase && r.smoother === smoother);
 const rYRow = (kase) => RSemiY.rows.find((r) => r.case === kase);
+const rvcRow = (kase, smoother) => RVC.rows.find((r) => r.case === kase && r.smoother === smoother);
+const rvcTable = table(
+  ["係数場 (N=32)", "点スムーザ", "x 線スムーザ"],
+  [...new Set(RVC.rows.map((r) => r.case))].map((kase) => [
+    kase,
+    `${rvcRow(kase, "point").iterations} (${rvcRow(kase, "point").converged ? "収束" : "未収束"})`,
+    `${rvcRow(kase, "line-x").iterations} (${rvcRow(kase, "line-x").converged ? "収束" : "未収束"})`,
+  ]),
+);
 const rExactTable = table(
   ["係数場 (N=16)", "点スムーザ", "y/z 線スムーザ", "x 線 (Galerkin 厳密行)"],
   [...new Set(RSemiE.rows.map((r) => r.case))].map((kase) => [
@@ -1785,6 +1796,13 @@ ${rTable}
 - Haar 転送 MG は ${rRow("mg-haar").iterations} で双一次 (${rRow("mg-bilinear").iterations}) より悪い (2D と同じ傾向)。
 - ウェーブレット対角前処理は ${rRow("pcg-haar").iterations} / ${rRow("pcg-d4").iterations} 反復で、素の CG (${rRow("cg").iterations}) より悪い。この右辺は数個の固有モードの和で素の CG が異常に速いためで、「前処理は常に得とは限らない」という古典的な注意点を確認したもの。
 - Jacobi は 500 回で残差 ${sci(rRow("jacobi").finalResidual)}。
+
+### 3D 変係数 (滑らかな a)
+
+${rvcTable}
+
+- 滑らかな係数場では点スムーザは 60 サイクルでも 1e-8 に届かないが、x 線スムーザは ${rvcRow("smooth a (isotropic)", "line-x").iterations} サイクルで収束する。
+- 強 x 異方性では線スムーザでも未収束だが残差は ${sci(rvcRow("smooth a, strong x", "line-x").finalResidual)} で、点 (${sci(rvcRow("smooth a, strong x", "point").finalResidual)}) より約 7 倍良い。
 
 ### 異方性 3D と x 線スムーザ
 

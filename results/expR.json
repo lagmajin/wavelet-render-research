@@ -1360,5 +1360,38 @@
         "finalResidual": null
       }
     ]
+  },
+  "variableCoefficient": {
+    "N": 32,
+    "rows": [
+      {
+        "case": "smooth a (isotropic)",
+        "smoother": "point",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 9.334738418935114e-8
+      },
+      {
+        "case": "smooth a (isotropic)",
+        "smoother": "line-x",
+        "iterations": 37,
+        "converged": true,
+        "finalResidual": 9.729242454122396e-9
+      },
+      {
+        "case": "smooth a, strong x",
+        "smoother": "point",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 0.0009728508079946122
+      },
+      {
+        "case": "smooth a, strong x",
+        "smoother": "line-x",
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 0.0001389666858552233
+      }
+    ]
   }
 }
