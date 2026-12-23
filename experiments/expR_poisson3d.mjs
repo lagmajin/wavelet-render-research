@@ -1450,6 +1450,10 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
       e[i] = 1;
       dg[i] = applyLevel(level, e)[i];
     }
+    // Guard against tiny or non-positive diagonals.
+    let mx = 0;
+    for (const v of dg) mx = Math.max(mx, Math.abs(v));
+    for (let i = 0; i < dg.length; i++) dg[i] = Math.max(Math.abs(dg[i]), 1e-8 * mx);
     diags.push(dg);
     if (M <= 4) break;
   }
@@ -1570,7 +1574,15 @@ export function runExpRWMGPCGConst({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, 
     const nf = norm(fHat);
     for (let it = 1; it <= maxIter; it++) {
       Ap.set(Ahat(p));
-      const alpha = rz / dot(p, Ap);
+      let pAp = dot(p, Ap);
+      if (!(pAp > 0) || !(rz > 0)) {
+        p.set(z);
+        Ap.set(Ahat(p));
+        pAp = dot(p, Ap);
+        rz = dot(r, z);
+        if (!(pAp > 0) || !(rz > 0)) return { iterations: it, converged: false, finalResidual: norm(r) / nf, breakdown: true };
+      }
+      const alpha = rz / pAp;
       for (let i = 0; i < n; i++) {
         x[i] += alpha * p[i];
         r[i] -= alpha * Ap[i];
