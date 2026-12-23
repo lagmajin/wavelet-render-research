@@ -14,7 +14,7 @@
 // Here we estimate rho by power iteration on our own V-cycle for the same
 // four configurations and compare.
 
-import { solveCyclicTridiagonal } from "../src/linalg.mjs";
+import { solveCyclicTridiagonal, eigenSym } from "../src/linalg.mjs";
 import { mulberry32 } from "../src/rng.mjs";
 
 const dot = (a, b) => {
@@ -223,7 +223,6 @@ function solveCoarsest(level, chain, f) {
       r[i] -= al * Ap[i];
     }
     const rn = dot(r, r);
-    if (rn < 1e-28) break;
     const be = rn / rr;
     rr = rn;
     for (let i = 0; i < n; i++) p[i] = r[i] + be * p[i];
@@ -498,4 +497,72 @@ export function runExpT({ N = 64, ratio = 4, cycles = 200, omega = 2 / 3, transf
     }
   }
   return { N, ratio, cycles, rows };
+}
+
+// Exact spectral radius of the 2D V-cycle on the mean-zero subspace. The
+// V-cycle operator V is built explicitly (one column per unit vector), the
+// mean-zero subspace is represented by an orthonormal basis Q, and
+// V' = Q^T V Q is symmetrised in the A inner product:
+//   W = A'^{1/2} V' A'^{-1/2}  (symmetric),  rho = max |eig(W)|.
+const matMul = (X, Y) => {
+  const n = X.length;
+  const k = Y.length;
+  const m = Y[0].length;
+  const Z = Array.from({ length: n }, () => new Float64Array(m));
+  for (let i = 0; i < n; i++) {
+    for (let l = 0; l < k; l++) {
+      const x = X[i][l];
+      if (x === 0) continue;
+      for (let j = 0; j < m; j++) Z[i][j] += x * Y[l][j];
+    }
+  }
+  return Z;
+};
+const matFromEig = (vals, vecs) => {
+  const n = vals.length;
+  const M = Array.from({ length: n }, () => new Float64Array(n));
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < n; a++) {
+      for (let b = 0; b < n; b++) M[a][b] += vals[i] * vecs[a][i] * vecs[b][i];
+    }
+  }
+  return M;
+};
+
+export function runExpTExact({ N = 8, mode = "both", smoother = "point", ratio = 4 } = {}) {
+  const chain = makeChain(N, N, ratio, mode);
+  const n = N * N;
+  // Dense A and V (columns = images of unit vectors).
+  const A = Array.from({ length: n }, () => new Float64Array(n));
+  const V = Array.from({ length: n }, () => new Float64Array(n));
+  for (let j = 0; j < n; j++) {
+    const e = new Float64Array(n);
+    e[j] = 1;
+    const Ae = applyA2(e, N, N, new Float64Array(n), ratio);
+    const u = Float64Array.from(e);
+    vcycle(u, new Float64Array(n), 0, chain, { nu1: 1, nu2: 1, smoother, mode, omega: 2 / 3 });
+    for (let i = 0; i < n; i++) {
+      A[i][j] = Ae[i];
+      V[i][j] = u[i];
+    }
+  }
+  // Orthonormal mean-zero basis Q (n x (n-1)).
+  const Q = Array.from({ length: n }, () => new Float64Array(n - 1));
+  for (let j = 0; j < n - 1; j++) {
+    Q[j][j] = 1 / Math.SQRT2;
+    Q[j + 1][j] = -1 / Math.SQRT2;
+  }
+  const Qt = Array.from({ length: n - 1 }, (_, j) => Float64Array.from({ length: n }, (_, i) => Q[i][j]));
+  const Ap = matMul(matMul(Qt, A), Q);
+  const Vp = matMul(matMul(Qt, V), Q);
+  const { values: av, vectors: Avec } = eigenSym(Ap);
+  const half = matFromEig(av.map((v) => Math.sqrt(Math.max(v, 1e-30))), Avec);
+  const invHalf = matFromEig(av.map((v) => 1 / Math.sqrt(Math.max(v, 1e-30))), Avec);
+  const W = matMul(matMul(half, Vp), invHalf);
+  const Ws = W.map((row, i) => row.map((x, j) => 0.5 * (x + W[j][i])));
+  const { values: wv } = eigenSym(Ws);
+  const rhoExact = Math.max(...wv.map(Math.abs));
+  let asym = 0;
+  for (let i = 0; i < W.length; i++) for (let j = 0; j < W.length; j++) asym = Math.max(asym, Math.abs(W[i][j] - W[j][i]));
+  return { N, mode, smoother, rhoExact, asymmetry: asym, topEigenvalues: [...wv].sort((a, b) => Math.abs(b) - Math.abs(a)).slice(0, 3) };
 }
