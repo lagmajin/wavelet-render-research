@@ -281,17 +281,56 @@ __global__ void haar_d4_fused_block(const float *in, float *out, int N, int M) {
   out[(half + r) * N + half + c] = hh;
 }
 
+// D4 split kernel: LL to outLL, the three detail quadrants to outDetail.
+__global__ void d4_split(const float *in, float *outLL, float *outDetail, int N, int M) {
+  int half = M >> 1;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * half) return;
+  int r = idx / half;
+  int c = idx - r * half;
+  int r0 = 2 * r;
+  int c0 = 2 * c;
+  float xa[4][4];
+  for (int dy = 0; dy < 4; dy++) {
+    int yy = (r0 + dy) % M;
+    for (int k = 0; k < 4; k++) xa[dy][k] = in[yy * N + ((c0 + k) % M)];
+  }
+  float ax[4];
+  float dx[4];
+  for (int dy = 0; dy < 4; dy++) {
+    float sa = 0;
+    float sd = 0;
+    for (int k = 0; k < 4; k++) {
+      sa += D4H[k] * xa[dy][k];
+      sd += D4G[k] * xa[dy][k];
+    }
+    ax[dy] = sa;
+    dx[dy] = sd;
+  }
+  float ll = 0, lh = 0, hl = 0, hh = 0;
+  for (int k = 0; k < 4; k++) {
+    ll += D4H[k] * ax[k];
+    lh += D4G[k] * ax[k];
+    hl += D4H[k] * dx[k];
+    hh += D4G[k] * dx[k];
+  }
+  outLL[r * N + c] = ll;
+  outDetail[r * N + half + c] = hl;
+  outDetail[(half + r) * N + c] = lh;
+  outDetail[(half + r) * N + half + c] = hh;
+}
+
 // Host reference for the 2D D4 transform (rows then columns).
-static void hostD4(const float *in, float *out, int N) {
+static void hostD4Block(const float *in, float *out, int N, int M) {
   const double h[4] = {0.4829629131445341, 0.8365163037378079, 0.2241438680420134, -0.1294095225512604};
   const double g[4] = {-0.1294095225512604, -0.2241438680420134, 0.8365163037378079, -0.4829629131445341};
-  const int half = N / 2;
+  const int half = M / 2;
   double *tmp = (double *)malloc((size_t)N * N * sizeof(double));
-  for (int y = 0; y < N; y++) {
+  for (int y = 0; y < M; y++) {
     for (int n = 0; n < half; n++) {
       double sa = 0, sd = 0;
       for (int k = 0; k < 4; k++) {
-        double v = in[y * N + ((2 * n + k) % N)];
+        double v = in[y * N + ((2 * n + k) % M)];
         sa += h[k] * v;
         sd += g[k] * v;
       }
@@ -299,11 +338,11 @@ static void hostD4(const float *in, float *out, int N) {
       tmp[y * N + half + n] = sd;
     }
   }
-  for (int x = 0; x < N; x++) {
+  for (int x = 0; x < M; x++) {
     for (int n = 0; n < half; n++) {
       double sa = 0, sd = 0;
       for (int k = 0; k < 4; k++) {
-        double v = tmp[((2 * n + k) % N) * N + x];
+        double v = tmp[((2 * n + k) % M) * N + x];
         sa += h[k] * v;
         sd += g[k] * v;
       }
@@ -313,6 +352,8 @@ static void hostD4(const float *in, float *out, int N) {
   }
   free(tmp);
 }
+
+static void hostD4(const float *in, float *out, int N) { hostD4Block(in, out, N, N); }
 
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
@@ -542,9 +583,54 @@ int main() {
     CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
     for (size_t i = 0; i < count; i++) maxErrMultiPP = fmax(maxErrMultiPP, fabs((double)hMulti[i] - got[i]));
 
+    // ---- ping-pong multilevel with the D4 split kernel ----
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float multiPPD4 = timeMs([&] {
+      float *src = dA;
+      float *dst = dB;
+      for (int M = N; M >= 4; M >>= 1) {
+        int h2 = (M >> 1) * (M >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        d4_split<<<bl, threads>>>(src, dst, dC, N, M);
+        float *tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+      cudaMemcpy2DAsync(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    // correctness of the D4 multilevel transform
+    double maxErrMultiPPD4 = 0;
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    {
+      float *src = dA;
+      float *dst = dB;
+      for (int Mm = N; Mm >= 4; Mm >>= 1) {
+        int h2 = (Mm >> 1) * (Mm >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        d4_split<<<bl, threads>>>(src, dst, dC, N, Mm);
+        float *tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+      CK(cudaMemcpy2D(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice));
+    }
+    CK(cudaDeviceSynchronize());
+    CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
+    {
+      float *hMultiD4 = (float *)malloc(bytes);
+      for (size_t i = 0; i < count; i++) hMultiD4[i] = h[i];
+      for (int M = N; M >= 4; M >>= 1) {
+        hostD4Block(hMultiD4, ref, N, M);
+        for (int r = 0; r < M; r++) for (int c = 0; c < M; c++) hMultiD4[r * N + c] = ref[r * N + c];
+      }
+      for (size_t i = 0; i < count; i++) maxErrMultiPPD4 = fmax(maxErrMultiPPD4, fabs((double)hMultiD4[i] - got[i]));
+      free(hMultiD4);
+    }
+
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e maxErrD4=%.2e\n",
-           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPP);
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f multippd4_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrD4=%.2e maxErrMultiPPD4=%.2e\n",
+           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, multiPPD4, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrD4, maxErrMultiPPD4);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));

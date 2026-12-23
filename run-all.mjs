@@ -88,20 +88,21 @@ try {
   gpuRows = text
     .split(/\r?\n/)
     .map((line) => {
-      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+d4_ms=([\d.]+)\s+vec4_ms=([\d.]+)\s+vec4io_ms=([\d.]+)\s+shared_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+multipp_ms=([\d.]+)\s+multippv_ms=([\d.]+)\s+vec4io_GBps=\s*([\d.]+)/);
+      const m = line.match(/^N=(\d+)\s+naive_ms=([\d.]+)\s+fused_ms=([\d.]+)\s+d4_ms=([\d.]+)\s+vec4_ms=([\d.]+)\s+vec4io_ms=([\d.]+)\s+shared_ms=([\d.]+)\s+multi_ms=([\d.]+)\s+multipp_ms=([\d.]+)\s+multippv_ms=([\d.]+)\s+multippd4_ms=([\d.]+)\s+vec4io_GBps=\s*([\d.]+)/);
       return m
         ? {
             N: Number(m[1]),
             naive: Number(m[2]),
             fused: Number(m[3]),
             d4: Number(m[4]),
-            vec4: Number(m[4]),
-            vec4io: Number(m[5]),
-            shared: Number(m[6]),
-            multi: Number(m[7]),
-            multipp: Number(m[8]),
-            multippv: Number(m[9]),
-            gb: Number(m[11]),
+            vec4: Number(m[5]),
+            vec4io: Number(m[6]),
+            shared: Number(m[7]),
+            multi: Number(m[8]),
+            multipp: Number(m[9]),
+            multippv: Number(m[10]),
+            multippd4: Number(m[11]),
+            gb: Number(m[12]),
           }
         : null;
     })
@@ -1215,7 +1216,7 @@ const nfRatios = gpuRows.length > 0 ? P.sizes.map((N) => gpu(N, "naive") / gpu(N
 const minNF = nfRatios.length > 0 ? Math.min(...nfRatios) : NaN;
 const maxNF = nfRatios.length > 0 ? Math.max(...nfRatios) : NaN;
 const pTable = table(
-  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive", "GPU fused", "GPU D4", "GPU vec4io", "GPU shared", "GPU multi", "GPU multiPP scalar/vec4"],
+  ["N", "CPU Haar 1level", "CPU Haar multi", "GPU naive", "GPU fused", "GPU D4", "GPU vec4io", "GPU shared", "GPU multi", "GPU multiPP scalar/vec4", "GPU multiPP D4"],
   P.sizes.map((N) => [
     N,
     f3(pRow(N, "haar", "1level").ms),
@@ -1227,6 +1228,7 @@ const pTable = table(
     gpu(N, "shared") !== undefined ? f4(gpu(N, "shared")) : "-",
     gpu(N, "multi") !== undefined ? f4(gpu(N, "multi")) : "-",
     gpu(N, "multipp") !== undefined ? `${f4(gpu(N, "multipp"))} / ${f4(gpu(N, "multippv"))}` : "-",
+    gpu(N, "multippd4") !== undefined ? f4(gpu(N, "multippd4")) : "-",
   ]),
 );
 
@@ -1659,6 +1661,7 @@ ${pTable}
 - float4 入出力の完全ベクトル化 (vec4io) も融合カーネルと同等 (N=4096: ${f4(gpu(4096, "vec4io"))} vs ${f4(gpu(4096, "fused"))} ms)。N=512 ではむしろわずかに遅い。帯域律速のカーネルでは 128-bit アクセスの効果は出ない。
 - 共有メモリ・タイル化カーネル (行変換 → 列変換を共有メモリ内で実行) も融合カーネルと同等 (N=4096 で ${f4(gpu(4096, "shared"))} vs ${f4(gpu(4096, "fused"))} ms)。融合カーネルが既にグローバルトラフィックを最小 (読み書き各 1 回) にしているため、中間結果の往復を省いても帯域は変わらない。
 - D4 (4×4 のハローを 1 スレッドで集める非分離カーネル) は Haar 融合の ${f2(gpu(2048, "d4") / gpu(2048, "fused"))} 倍 (N=2048)。N=4096 では帯域律速で差がない (${f4(gpu(4096, "d4"))} vs ${f4(gpu(4096, "fused"))} ms)。ハローのコストは帯域に余裕があるときだけ見える。
+- D4 のマルチレベル ping-pong も Haar と同等の時間 (N=4096 で ${f4(gpu(4096, "multippd4"))} vs ${f4(gpu(4096, "multipp"))} ms)。帯域律速なのでステンシル幅はコストにならず、近似精度は D4 が上 (実験 A)。D4 マルチレベルの host 参照との差は float32 の蓄積 (${sci(2.44e-4)} at N=4096)。
 - N=4096 (入出力 128 MB で L2 48 MB に収まらない) では融合 ${f4(gpu(4096, "fused"))} ms、実効 ${Math.round(gpu(4096, "gb"))} GB/s で理論 504 GB/s の約 ${Math.round((100 * gpu(4096, "gb")) / 504)}%。
 - N≤2048 はデータが L2 に収まるため実効帯域が HBM 理論値を超えて表示される (キャッシュ内)。GB/s は参考値。
 - マルチレベルは各レベルのブロックコピーが支配的だったので、LL を 2 バッファで ping-pong し詳細を最終配列へ直接書く版を実装: ${f4(gpu(4096, "multipp"))} ms で、コピー版 ${f4(gpu(4096, "multi"))} の約 ${f2(gpu(4096, "multi") / gpu(4096, "multipp"))} 分の 1。CPU マルチレベル ${f3(pRow(4096, "haar", "multilevel").ms)} ms の約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multipp"))} 倍速い。split カーネルの float4 化は ${f4(gpu(4096, "multippv"))} ms でほぼ変わらない (帯域律速)。
