@@ -81,6 +81,15 @@ iid ガウス雑音を加えた scene 画像に対し、universal threshold / SU
 
 詳細ウェーブレットは積分で消える (`∫ψ = 0`) ため、積分推定では詳細係数を厳密に省略できる。消滅恒等式をランダムな詳細部分集合で数値検証 (最大偏差 2.8e-14) し、ブロック平均積分の分散が理論 `(1−ρ²)` どおり減ることを確認 (レベル 5 で 0.243 倍)。
 
+## 実験 H: Wavelet Residual Rendering
+
+8 フレームのパン映像で、前フレームのウェーブレット係数を再利用し、フレーム間残差の大きい係数だけを再計算した。同じ再計算数での独立レンダリングと比較:
+
+- 遅い動き (0.005/frame): 10% の係数で誤差が独立レンダリングの 1/4.7 (Haar)。残差のスパース性が効く。
+- 速い動き (0.02/frame): 小さい係数予算 (5%) では逆に 1.43 倍悪化。前フレームの係数を残すことが誤差になる。
+- 予算を増やすと回復し、Haar は 20% で勝つ。有効性は「動き」と係数予算の比で決まる。
+- recursive (前フレームの再構成基準) は anchored よりやや悪いが同傾向で、8 フレーム程度では誤差蓄積は限定的。
+
 ## 構成
 
 ```
@@ -100,6 +109,7 @@ experiments/
   expE_scale_decay.mjs
   expF_lightfield_4d.mjs
   expG_integral_skipping.mjs
+  expH_residual_rendering.mjs
 diagnostics/
   expB_decomposition.mjs   バイアス/分散分解と最適配分の比較
   expC_covariance.mjs      制御変量の誤差相殺の成分測定

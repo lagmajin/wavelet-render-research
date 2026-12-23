@@ -8,6 +8,7 @@ import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
 import { runExpF } from "./experiments/expF_lightfield_4d.mjs";
 import { runExpG } from "./experiments/expG_integral_skipping.mjs";
+import { runExpH } from "./experiments/expH_residual_rendering.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -27,6 +28,8 @@ console.log("exp F: 4D light field ...");
 const F = runExpF();
 console.log("exp G: integral skipping ...");
 const G = runExpG();
+console.log("exp H: residual rendering ...");
+const H = runExpH();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
@@ -36,6 +39,7 @@ writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
 writeFileSync(`${OUT}/expF.json`, JSON.stringify(F, null, 2));
 writeFileSync(`${OUT}/expG.json`, JSON.stringify(G, null, 2));
+writeFileSync(`${OUT}/expH.json`, JSON.stringify(H, null, 2));
 
 // ---------------------------------------------------------------- figures
 const fieldColors = { scene: "#2563eb", smooth: "#16a34a", checker: "#dc2626" };
@@ -272,6 +276,41 @@ writeFileSync(
   }),
 );
 
+// Experiment H: residual rendering error vs recomputed coefficient fraction.
+const hVelocities = [...new Set(H.rows.map((r) => r.velocity))];
+for (const v of hVelocities) {
+  const seriesH = [];
+  const hMethods = [
+    ["independent", "#2563eb"],
+    ["anchored", "#dc2626"],
+    ["recursive", "#16a34a"],
+  ];
+  for (const bank of ["haar", "d4"]) {
+    const row = H.rows.find((r) => r.velocity === v && r.bank === bank);
+    for (const [m, color] of hMethods) {
+      seriesH.push({
+        name: `${m} / ${bank}`,
+        points: row.fractions.map((p, i) => [p, row[m][i]]),
+        color,
+        dash: bank === "d4" ? "6 4" : "",
+      });
+    }
+  }
+  writeFileSync(
+    `${OUT}/figH_residual_v${String(v).replace(".", "")}.svg`,
+    lineChart({
+      title: `H: wavelet residual rendering -- pan speed ${v}/frame`,
+      xLabel: "fraction of coefficients recomputed per frame",
+      yLabel: "mean relative L2 error",
+      logX: true,
+      logY: true,
+      series: seriesH,
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 // ------------------------------------------------------------- reconstructions
 const gt = groundTruthImage("scene");
 writePGM(`${OUT}/scene_ground_truth.pgm`, gt.img, gt.N);
@@ -283,6 +322,7 @@ console.log(`adaptive leaves at N=4096: ${ad.leaves}`);
 const f2 = (v) => Number(v).toFixed(2);
 const f3 = (v) => Number(v).toFixed(3);
 const f4 = (v) => Number(v).toFixed(4);
+const sci = (v) => Number(v).toExponential(2);
 const table = (header, rows) =>
   [`| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
 
@@ -373,6 +413,29 @@ const gIdentity = (bank) => G.identity.find((r) => r.bank === bank).maxDeviation
 const gTable = table(
   ["j", "rho^2", "理論 (1−rho^2)", "実測分散比"],
   G.levels.map((l) => [l, f4(G.rho2Exact[l]), f4(1 - G.rho2Exact[l]), f4(G.varRatio[l])]),
+);
+
+const hSel = [0.01, 0.05, 0.2];
+const hRow = (v, bank, p, key) => {
+  const row = H.rows.find((r) => r.velocity === v && r.bank === bank);
+  return row[key][row.fractions.indexOf(p)];
+};
+const hTable = table(
+  ["pan/frame", "基底", "fraction", "independent", "anchored", "recursive", "indep/anchored"],
+  H.rows.flatMap((row) =>
+    hSel.map((p) => {
+      const i = row.fractions.indexOf(p);
+      return [
+        row.velocity,
+        row.bank,
+        p,
+        sci(row.independent[i]),
+        sci(row.anchored[i]),
+        sci(row.recursive[i]),
+        f2(row.independent[i] / row.anchored[i]),
+      ];
+    }),
+  ),
 );
 
 const sceneB = B.find((b) => b.field === "scene");
@@ -503,6 +566,23 @@ ${gTable}
 - 実測が理論よりやや大きいのは、ブロックあたりのサンプル数が多項分布でゆらぎ E[1/n_b] > 1/E[n_b] になることと、シード数有限の分散推定誤差による。
 - 積分に対してはバイアスが厳密にゼロなので、画像再構成 (実験 B) と違い「細かく分割するほど良い」。分散だけを考えればよい。
 
+## H. Wavelet Residual Rendering
+
+8 フレームのパン映像 (128²、1 フレームあたり 0.005 / 0.02 の移動) を、前フレームのウェーブレット係数を再利用し、フレーム間残差の大きい M 個の係数だけ再計算して描画した。同じ再計算数で独立にレンダリングした場合と比較する。
+
+- independent: 各フレームを M 項近似
+- anchored: 前フレームの真値 + 残差の有意係数
+- recursive: 前フレームの再構成 + 残差の有意係数 (実際のデコーダ側)
+
+${hTable}
+
+**読み取り**:
+- 遅い動き (0.005/frame) では残差がスパースで、10% の係数で anchored 誤差は独立レンダリングの ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 分の 1 (Haar: ${sci(hRow(0.005, "haar", 0.1, "anchored"))} vs ${sci(hRow(0.005, "haar", 0.1, "independent"))})。
+- 速い動き (0.02/frame) では小さい係数予算で逆転する (5% で anchored は独立の ${f2(hRow(0.02, "haar", 0.05, "anchored") / hRow(0.02, "haar", 0.05, "independent"))} 倍悪い)。残差に有意係数が増え、前フレームの係数を残すことが誤差になる。
+- ただし予算が増えると残差法が勝つ: Haar では 20% で速い動きでも勝つ (${sci(hRow(0.02, "haar", 0.2, "anchored"))} vs ${sci(hRow(0.02, "haar", 0.2, "independent"))}) が、D4 では 20% でもまだ負ける (${sci(hRow(0.02, "d4", 0.2, "anchored"))} vs ${sci(hRow(0.02, "d4", 0.2, "independent"))})。勝敗は「動き」と係数予算の比で決まる。
+- recursive は anchored よりやや悪いが同傾向。8 フレーム程度では誤差の蓄積は限定的。
+- 含意: 残差レンダリングは時間的コヒーレンスが高い場面 (小さなカメラ移動、静的なライティング) で有効。動きが大きい場面ではキーフレーム再初期化や動き補償と組み合わせる必要がある。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -512,6 +592,7 @@ ${gTable}
 5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らかな周期場: Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} / D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 2 / 4)、エッジ: ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1))。ウェーブレット次数と場の正則性の関係が直接見える。
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
+8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。
 
 ## 限界と今後
 
