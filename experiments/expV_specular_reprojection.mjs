@@ -202,3 +202,97 @@ export function runExpVStage2({ dx = 0.01, dy = 0.006, blockSize = 8, search = 6
     },
   };
 }
+
+// Stage 3 (Issue #11): geometry-based reflection image motion. For every pixel
+// the primary ray is traced in both frames (camera translated by (dx, dy)); on
+// the mirror the reflected ray's hit point is computed for both frames and its
+// displacement gives the apparent motion of the reflected image. Pixels whose
+// primary or reflected hit changes kind (silhouette, new exposure) are forced.
+export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
+  const f1 = render(0, 0);
+  const f2 = render(dx, dy);
+
+  const info = (cx, cy, x, y) => {
+    const o = [x + cx, y + cy, -1];
+    const d = [0, 0, 1];
+    let best = null;
+    const tm = hitSphere(o, d, MIRROR);
+    if (tm !== null) best = { t: tm, kind: "mirror" };
+    const te = hitSphere(o, d, EMIT);
+    if (te !== null && (best === null || te < best.t)) best = { t: te, kind: "emit" };
+    if (d[2] < -1e-9) {
+      const tw = (WALL_Z - o[2]) / d[2];
+      if (tw > 1e-6 && (best === null || tw < best.t)) best = { t: tw, kind: "wall" };
+    }
+    if (!best) return { kind: "sky", hit: null };
+    const p = [o[0] + best.t * d[0], o[1] + best.t * d[1], o[2] + best.t * d[2]];
+    if (best.kind !== "mirror") return { kind: best.kind, hit: p };
+    const n = [(p[0] - MIRROR.c[0]) / MIRROR.r, (p[1] - MIRROR.c[1]) / MIRROR.r, (p[2] - MIRROR.c[2]) / MIRROR.r];
+    const dn = dot(d, n);
+    const refl = [d[0] - 2 * dn * n[0], d[1] - 2 * dn * n[1], d[2] - 2 * dn * n[2]];
+    // reflected ray target: wall behind or emissive sphere
+    let rb = null;
+    const te2 = hitSphere(p, refl, EMIT);
+    if (te2 !== null) rb = { kind: "emit", hit: [p[0] + te2 * refl[0], p[1] + te2 * refl[1], p[2] + te2 * refl[2]] };
+    if (refl[2] < -1e-9) {
+      const tw = (WALL_Z - p[2]) / refl[2];
+      if (tw > 1e-6 && (rb === null || tw < te2)) rb = { kind: "wall", hit: [p[0] + tw * refl[0], p[1] + tw * refl[1], p[2] + tw * refl[2]] };
+    }
+    return { kind: "mirror", hit: p, refl: rb };
+  };
+
+  const warp = new Float64Array(N * N);
+  let forced = 0;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const x = (c + 0.5) / N - 0.5;
+      const y = (r + 0.5) / N - 0.5;
+      const i1 = info(0, 0, x, y);
+      const i2 = info(dx, dy, x, y);
+      let mx = dx;
+      let my = dy;
+      if (i1.kind === "mirror" && i2.kind === "mirror" && i1.refl && i2.refl && i1.refl.kind === i2.refl.kind) {
+        mx = i2.refl.hit[0] - i1.refl.hit[0];
+        my = i2.refl.hit[1] - i1.refl.hit[1];
+      } else if (i1.kind !== i2.kind || (i1.refl && i2.refl && i1.refl.kind !== i2.refl.kind)) {
+        forced++;
+        warp[r * N + c] = f1[r * N + c];
+        continue;
+      }
+      const fx = c + mx * N;
+      const fy = r + my * N;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const g = (yy, xx) => f1[(((yy % N) + N) % N) * N + (((xx % N) + N) % N)];
+      warp[r * N + c] =
+        (1 - tx) * (1 - ty) * g(y0, x0) + tx * (1 - ty) * g(y0, x0 + 1) + (1 - tx) * ty * g(y0 + 1, x0) + tx * ty * g(y0 + 1, x0 + 1);
+    }
+  }
+
+  const res = Float64Array.from(f2, (v, i) => v - warp[i]);
+  const coefs = dwt2(res, N, LEVELS, HAAR.h);
+  const bandEnergy = [];
+  for (let lev = 0; lev < LEVELS; lev++) {
+    const M = N >> lev;
+    const half = M >> 1;
+    let e = 0;
+    for (let rr = half; rr < M; rr++) for (let cc = 0; cc < half; cc++) e += coefs[rr * N + cc] ** 2;
+    for (let rr = 0; rr < half; rr++) for (let cc = half; cc < M; cc++) e += coefs[rr * N + cc] ** 2;
+    for (let rr = half; rr < M; rr++) for (let cc = half; cc < M; cc++) e += coefs[rr * N + cc] ** 2;
+    bandEnergy.push(e);
+  }
+  let total = 0;
+  for (const v of res) total += v * v;
+  let frameEnergy = 0;
+  for (const v of f2) frameEnergy += v * v;
+  return {
+    dx,
+    dy,
+    relResidual: Math.sqrt(total / frameEnergy),
+    bandEnergy,
+    bandFraction: bandEnergy.map((e) => e / Math.max(total, 1e-30)),
+    forcedPixels: forced,
+  };
+}
