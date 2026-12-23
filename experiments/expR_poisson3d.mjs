@@ -826,6 +826,17 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     let dmax = 0;
     const dd = chain.diags ? chain.diags[level] : null;
     for (let i = 0; i < u.length; i++) dmax = Math.max(dmax, Math.abs(dd ? dd[i] : diag));
+    if (!Number.isFinite(Math.sqrt(rn))) {
+      let badIdx = -1;
+      for (let i = 0; i < u.length; i++) {
+        if (!Number.isFinite(f[i]) || !Number.isFinite(Au[i])) {
+          badIdx = i;
+          break;
+        }
+      }
+      opts.debugLog.push({ level, tag: `${tag} BAD`, un: Math.sqrt(un), rn: NaN, dmax, badIdx, fv: badIdx >= 0 ? f[badIdx] : 0, uv: badIdx >= 0 ? u[badIdx] : 0 });
+      return;
+    }
     opts.debugLog.push({ level, tag, un: Math.sqrt(un), rn: Math.sqrt(rn), dmax });
   };
   logIt("enter");
