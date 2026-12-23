@@ -1,4 +1,4 @@
-// Experiment H -- Wavelet Residual Rendering.
+﻿// Experiment H -- Wavelet Residual Rendering.
 //
 // An animated sequence is rendered by reusing the wavelet coefficients of the
 // previous frame and recomputing only the M largest coefficients of the
@@ -76,6 +76,7 @@ export function runExpH({
       const anchored = [];
       const recursive = [];
       const keyframedAll = [];
+      const adaptiveKeyframedAll = [];
       for (const p of fractions) {
         const M = Math.round(p * totalDetails);
 
@@ -126,9 +127,46 @@ export function runExpH({
           return { interval: k, error: err / (frames - 1) };
         });
         keyframedAll.push({ fraction: p, intervals: keyframed });
+
+        // Adaptive keyframe rule: render independently when the residual is
+        // not sparse, i.e. when ||f_t - prev|| / ||f_t|| exceeds theta.
+        const adaptives = [0.02, 0.05, 0.1, 0.2].map((theta) => {
+          let err = 0;
+          let prev = coefs[0];
+          for (let t = 1; t < frames; t++) {
+            const d = Float64Array.from(coefs[t], (c, i) => c - prev[i]);
+            let d2 = 0;
+            let f2 = 0;
+            for (let i = 0; i < d.length; i++) {
+              d2 += d[i] * d[i];
+              f2 += coefs[t][i] * coefs[t][i];
+            }
+            const rel = Math.sqrt(d2 / f2);
+            let mixed;
+            if (rel > theta) {
+              mixed = composeKept(coefs[t], N, levels, rankDetails(coefs[t], N, levels), M);
+            } else {
+              mixed = mixCoefs(coefs[t], prev, rankDetails(d, N, levels), M, mask);
+            }
+            err += relError(motion[t], idwt2(mixed, N, levels, bank.h));
+            prev = mixed;
+          }
+          return { theta, error: err / (frames - 1) };
+        });
+        adaptiveKeyframedAll.push({ fraction: p, rules: adaptives });
       }
 
-      rows.push({ velocity: v, bank: bankName, frames, fractions, independent, anchored, recursive, keyframed: keyframedAll });
+      rows.push({
+        velocity: v,
+        bank: bankName,
+        frames,
+        fractions,
+        independent,
+        anchored,
+        recursive,
+        keyframed: keyframedAll,
+        adaptiveKeyframed: adaptiveKeyframedAll,
+      });
     }
   }
 

@@ -720,6 +720,20 @@ const kfError = (velocity, bank, p, interval) => {
   const i = row.fractions.indexOf(p);
   return row.keyframed[i].intervals.find((k) => k.interval === interval).error;
 };
+const hAdaptTable = table(
+  ["pan/frame", "基底", "fraction", "best fixed k", "adaptive θ=0.05", "adaptive θ=0.2"],
+  [0.005, 0.02].flatMap((v) =>
+    [0.02, 0.05, 0.1].flatMap((p) =>
+      ["haar", "d4"].map((bank) => {
+        const row = H.rows.find((r) => r.velocity === v && r.bank === bank);
+        const i = row.fractions.indexOf(p);
+        const best = row.keyframed[i].intervals.reduce((a, b) => (b.error < a.error ? b : a));
+        const rule = (theta) => row.adaptiveKeyframed[i].rules.find((x) => x.theta === theta).error;
+        return [v, bank, p, `k=${best.interval} (${sci(best.error)})`, sci(rule(0.05)), sci(rule(0.2))];
+      }),
+    ),
+  ),
+);
 const hKfTable = table(
   ["pan/frame", "基底", "fraction", "k=1 (独立)", "k=2", "k=4", "k=8 (再利用)"],
   [0.005, 0.02].flatMap((v) =>
@@ -968,7 +982,15 @@ ${hKfTable}
 - 遅い動きでは再利用が最良で、キーフレームは害 (5%: k=8 の ${sci(kfError(0.005, "haar", 0.05, 8))} に対し k=1 は ${sci(kfError(0.005, "haar", 0.05, 1))})。
 - 速い動きでは逆で、キーフレームが回帰を解消する (5%: k=8 の ${sci(kfError(0.02, "haar", 0.05, 8))} → k=2 で ${sci(kfError(0.02, "haar", 0.05, 2))}、k=1 で ${sci(kfError(0.02, "haar", 0.05, 1))})。
 - ただし速い動きでは k=1 (再利用しない) が最良で、k=2 でも独立には届かない。最適な間隔は動きと係数予算に依存する。
-- 含意: キーフレームは「回帰を消す」が「再利用の利得も消す」トレードオフである。動きに応じて k を選ぶ適応的な間隔決定が次の課題。
+- 含意: キーフレームは「回帰を消す」が「再利用の利得も消す」トレードオフである。
+
+残差の有意性から間隔を選ぶ適応規則 (残差ノルム比が θ を超えたらキーフレーム) を測った:
+
+${hAdaptTable}
+
+- θ=0.2 の 1 つの規則で、遅い動きでは最良の固定 k (再利用) を、速い動きでは k=1 (毎フレーム独立) を自動的に選び、全設定で最良の固定 k とほぼ一致する。
+- θ を小さくすると過剰にキーフレーム化する (θ=0.05 は遅い動きでも独立に近づく)。
+- 注意: 判定に現フレームの残差ノルムを使っている。実システムでは前フレームの残差比や低解像度プレビューで代用する必要がある (この一定速度のパンではほぼ同じ判定になる)。動きに応じて k を選ぶ適応的な間隔決定が次の課題。
 
 ## I. Wavelet × Multigrid (周期 2D ポアソン)
 
@@ -1099,7 +1121,7 @@ ${oTable}
 5. スケール別エネルギー指数は解析場で理論予測を確認 (滑らかな周期場: Haar ${f2(eRow("smoothPeriodic", "haar").exponent)} / D4 ${f2(eRow("smoothPeriodic", "d4").exponent)} (理論 2 / 4)、エッジ: ${f2(eRow("planeEdge", "haar").exponent)} / ${f2(eRow("planeEdge", "d4").exponent)} (理論 1))。ウェーブレット次数と場の正則性の関係が直接見える。
 6. 次元の効果は大きい: 4D せん断ライトフィールドの近似指数 ${f3(F.slopes.lightfield4d)} は 2D の ${f2(F.slopes.image2d)} に比べて極端に悪い。一方、実効次元が 2 の diffuse ライトフィールドは M=${diffuseExact} で厳密に表現できる。
 7. 積分では詳細係数を厳密に省略できる (消滅恒等式を 1e-14 で検証)。ブロック平均積分の分散は (1−ρ²) 倍で、レベル 5 では約 ${f3(G.varRatio[5])} 倍まで下がる。積分推定はバイアスがゼロなので、画像再構成と違い分割は細かいほど良い。
-8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す (最適 k は動き依存)。
+8. 残差レンダリングは遅い動きで有効 (10% の係数で独立レンダリングより ${f2(hRow(0.005, "haar", 0.1, "independent") / hRow(0.005, "haar", 0.1, "anchored"))} 倍良い) が、速い動きでは小予算で逆転する。有効性は「動き」と係数予算の比で決まる。キーフレーム再初期化は速い動きの回帰を k を小さくするほど消すが、遅い動きでは再利用の利得も消す。残差比による適応規則 (θ=0.2) は 1 つの規則で両方の最良固定 k を選べる。
 9. ウェーブレット × マルチグリッド: D4 対角前処理で CG 95→${iRow("pcg-d4").iterations} 反復、マルチグリッドは ${iRow("mg-bilinear").iterations} (Haar 転送でも ${iRow("mg-haar").iterations})、MGPCG は ${iRow("mgpcg").iterations}。前処理の重みは理論形の推測ではなく厳密な対角計算が必要だった。変係数でも: 滑らかな a で PCG-D4 ${ivcRow("smooth a", "pcg-d4").iterations} 反復・MG ${ivcRow("smooth a", "mg-bilinear").iterations}、1000:1 コントラストで MG-Haar ${ivcRow("high contrast 1000:1", "mg-haar").iterations} (双一次 ${ivcRow("high contrast 1000:1", "mg-bilinear").iterations})、異方性では点スムーザ MG が破綻するが、線スムーザを入れると ${ivcRow("anisotropic 1:1e-3", "mg-line-haar").iterations} 反復で収束する。
 10. 重み付き積分ではフィルタより細かい詳細係数が厳密に消える (box: レベル 0–2 の寄与が 0)。詳細を捨てたブロック平均は plain MC の ${Math.round(jEst.plain.variance / jEst.blockMean.variance)} 倍、重みに沿った重点サンプリングは ${Math.round(jEst.plain.variance / jEst.importance.variance)} 倍低分散。係数ビューは「何を省略できるか」と「どこにサンプルを置くか」の両方を説明する。
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
