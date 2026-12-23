@@ -605,6 +605,55 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
       greedy.push({ leaves: gl.length, mse: gmse });
     }
 
+    // One-step-lookahead greedy: split the leaf maximising
+    // gain(leaf) + max over its children of gain(child).
+    const gain1 = (l, i) => {
+      if (l === levels) return -Infinity;
+      const M2 = stats[l].M * 2;
+      const r = Math.floor(i / stats[l].M);
+      const c = i % stats[l].M;
+      let child = 0;
+      for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) child += weight(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
+      return weight(l) * var2(l, i) - child;
+    };
+    const laLeaves = [{ l: 0, i: 0 }];
+    let laMse = weight(0) * var2(0, 0);
+    const lookahead = [{ leaves: 1, mse: laMse }];
+    while (laLeaves.length > 0) {
+      let best = -1;
+      let bestScore = -Infinity;
+      for (let j = 0; j < laLeaves.length; j++) {
+        const { l, i } = laLeaves[j];
+        const g1 = gain1(l, i);
+        if (g1 === -Infinity) continue;
+        let g2 = 0;
+        const M2 = stats[l].M * 2;
+        const r = Math.floor(i / stats[l].M);
+        const c = i % stats[l].M;
+        for (let dr = 0; dr < 2; dr++) for (let dc = 0; dc < 2; dc++) g2 = Math.max(g2, gain1(l + 1, (2 * r + dr) * M2 + 2 * c + dc));
+        const score = g1 + g2;
+        if (score > bestScore) {
+          bestScore = score;
+          best = j;
+        }
+      }
+      if (best < 0) break;
+      const { l, i } = laLeaves[best];
+      const M2 = stats[l].M * 2;
+      const r = Math.floor(i / stats[l].M);
+      const c = i % stats[l].M;
+      laLeaves.splice(best, 1);
+      let child = 0;
+      for (let dr = 0; dr < 2; dr++) {
+        for (let dc = 0; dc < 2; dc++) {
+          laLeaves.push({ l: l + 1, i: (2 * r + dr) * M2 + 2 * c + dc });
+          child += weight(l + 1) * var2(l + 1, (2 * r + dr) * M2 + 2 * c + dc);
+        }
+      }
+      laMse += child - weight(l) * var2(l, i);
+      lookahead.push({ leaves: laLeaves.length, mse: laMse });
+    }
+
     // Exact DP for each lambda.
     const dpPoints = [];
     for (const lambda of lambdas) {
@@ -651,7 +700,7 @@ export function runExpBDP({ N = 128, fields = ["scene", "smooth"], lambdas = [1e
       walk(0, 0, 0);
       dpPoints.push({ lambda, leaves, mse });
     }
-    out.push({ field: fname, greedy, dp: dpPoints });
+    out.push({ field: fname, greedy, lookahead, dp: dpPoints });
   }
   return { N, levels, lambdas, rows: out };
 }
