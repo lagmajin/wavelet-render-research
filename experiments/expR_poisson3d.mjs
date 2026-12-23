@@ -2249,7 +2249,7 @@ function prolongX(ec, Nk, Nr, Nc) {
   return u;
 }
 
-export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x", cheapDiag = false } = {}) {
+export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, strong = "x", cheapDiag = false, exactClosedDiag = false } = {}) {
   const aFn = (x, y, z) => 1 + 0.8 * Math.sin(TAU * x) * Math.cos(TAU * y) * Math.sin(TAU * z);
   const base = faceFields3(N, aFn);
   const ax0 = strong === "x" ? base.ax : Float64Array.from(base.ax, (v) => v * 1e-2);
@@ -2299,10 +2299,15 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
     return restrictX(AP, L.Nk, L.Nr, L.Nc);
   };
 
+  const dgFull = exactClosedDiag ? exactHaarDiagonal3(N, ax0, ay0, az0) : null;
   const diags = levels.map((L, l) => {
     const n = L.Nk * L.Nr * L.Nc;
     let dg;
-    if (cheapDiag) {
+    if (exactClosedDiag) {
+      // Exact Haar diagonal in closed form (O(N^3) once), sliced per level.
+      dg = new Float64Array(n);
+      for (let k = 0; k < L.Nk; k++) for (let r = 0; r < L.Nr; r++) for (let c = 0; c < L.Nc; c++) dg[(k * L.Nr + r) * L.Nc + c] = dgFull[(k * N + r) * N + c];
+    } else if (cheapDiag) {
       // Face-sum diagonal of the level operator: cheap and positive.
       dg = new Float64Array(n);
       for (let k = 0; k < L.Nk; k++) {
