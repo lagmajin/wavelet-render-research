@@ -242,6 +242,9 @@ export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
   };
 
   const warp = new Float64Array(N * N);
+  const mxArr = new Float64Array(N * N);
+  const myArr = new Float64Array(N * N);
+  const forcedArr = new Uint8Array(N * N);
   let forced = 0;
   for (let r = 0; r < N; r++) {
     for (let c = 0; c < N; c++) {
@@ -256,9 +259,12 @@ export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
         my = i2.refl.hit[1] - i1.refl.hit[1];
       } else if (i1.kind !== i2.kind || (i1.refl && i2.refl && i1.refl.kind !== i2.refl.kind)) {
         forced++;
+        forcedArr[r * N + c] = 1;
         warp[r * N + c] = f1[r * N + c];
         continue;
       }
+      mxArr[r * N + c] = mx;
+      myArr[r * N + c] = my;
       const fx = c + mx * N;
       const fy = r + my * N;
       const x0 = Math.floor(fx);
@@ -294,5 +300,137 @@ export function runExpVStage3({ dx = 0.01, dy = 0.006 } = {}) {
     bandEnergy,
     bandFraction: bandEnergy.map((e) => e / Math.max(total, 1e-30)),
     forcedPixels: forced,
+    motion: { mx: mxArr, my: myArr },
+    forced: forcedArr,
+  };
+}
+
+// Stage 4 (Issue #11): replace the per-pixel reflection motion by a smooth
+// least-squares polynomial fit (degree 2) over the non-forced pixels, keeping
+// the geometry-based forced updates. The per-pixel finite difference is noisy;
+// a smooth model should keep the fine-band reduction without the coarse-band
+// blow-up.
+export function runExpVStage4({ dx = 0.01, dy = 0.006, fit = "box", radius = 4 } = {}) {
+  const s3 = runExpVStage3({ dx, dy });
+  const f1 = render(0, 0);
+  const f2 = render(dx, dy);
+  const { mx, my } = s3.motion;
+  const forced = s3.forced;
+
+  const terms = 6;
+  const M = Array.from({ length: terms }, () => new Float64Array(terms));
+  const bx = new Float64Array(terms);
+  const by = new Float64Array(terms);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const i = r * N + c;
+      if (forced[i]) continue;
+      const x = c / N;
+      const y = r / N;
+      const p = [1, x, y, x * x, x * y, y * y];
+      for (let a = 0; a < terms; a++) {
+        for (let b = 0; b < terms; b++) M[a][b] += p[a] * p[b];
+        bx[a] += p[a] * mx[i];
+        by[a] += p[a] * my[i];
+      }
+    }
+  }
+  const gauss = (Ain, b) => {
+    const n = b.length;
+    const A = Ain.map((row) => Float64Array.from(row));
+    const x = Float64Array.from(b);
+    for (let k = 0; k < n; k++) {
+      let piv = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(A[i][k]) > Math.abs(A[piv][k])) piv = i;
+      if (piv !== k) {
+        [A[k], A[piv]] = [A[piv], A[k]];
+        const t = x[k];
+        x[k] = x[piv];
+        x[piv] = t;
+      }
+      for (let i = k + 1; i < n; i++) {
+        const fac = A[i][k] / A[k][k];
+        for (let j = k; j < n; j++) A[i][j] -= fac * A[k][j];
+        x[i] -= fac * x[k];
+      }
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      let s = x[i];
+      for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j];
+      x[i] = s / A[i][i];
+    }
+    return x;
+  };
+  const px = gauss(M, bx);
+  const py = gauss(M, by);
+
+  // Alternative regularisation: box-average the per-pixel motion field.
+  const boxAvg = (arr, rad) => {
+    const out = new Float64Array(arr.length);
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        let s = 0;
+        let cnt = 0;
+        for (let dr = -rad; dr <= rad; dr++) {
+          for (let dc = -rad; dc <= rad; dc++) {
+            s += arr[((((r + dr) % N) + N) % N) * N + ((((c + dc) % N) + N) % N)];
+            cnt++;
+          }
+        }
+        out[r * N + c] = s / cnt;
+      }
+    }
+    return out;
+  };
+  const mxSmooth = fit === "box" ? boxAvg(mx, radius) : null;
+  const mySmooth = fit === "box" ? boxAvg(my, radius) : null;
+
+  const warp = new Float64Array(N * N);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const i = r * N + c;
+      if (forced[i]) {
+        warp[i] = f1[i];
+        continue;
+      }
+      const x = c / N;
+      const y = r / N;
+      const p = [1, x, y, x * x, x * y, y * y];
+      const mxf = fit === "box" ? mxSmooth[i] : p.reduce((s, q, k) => s + q * px[k], 0);
+      const myf = fit === "box" ? mySmooth[i] : p.reduce((s, q, k) => s + q * py[k], 0);
+      const fx = c + mxf * N;
+      const fy = r + myf * N;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const g = (yy, xx) => f1[(((yy % N) + N) % N) * N + (((xx % N) + N) % N)];
+      warp[i] = (1 - tx) * (1 - ty) * g(y0, x0) + tx * (1 - ty) * g(y0, x0 + 1) + (1 - tx) * ty * g(y0 + 1, x0) + tx * ty * g(y0 + 1, x0 + 1);
+    }
+  }
+
+  const res = Float64Array.from(f2, (v, i) => v - warp[i]);
+  const coefs = dwt2(res, N, LEVELS, HAAR.h);
+  const bandEnergy = [];
+  for (let lev = 0; lev < LEVELS; lev++) {
+    const Msz = N >> lev;
+    const half = Msz >> 1;
+    let e = 0;
+    for (let rr = half; rr < Msz; rr++) for (let cc = 0; cc < half; cc++) e += coefs[rr * N + cc] ** 2;
+    for (let rr = 0; rr < half; rr++) for (let cc = half; cc < Msz; cc++) e += coefs[rr * N + cc] ** 2;
+    for (let rr = half; rr < Msz; rr++) for (let cc = half; cc < Msz; cc++) e += coefs[rr * N + cc] ** 2;
+    bandEnergy.push(e);
+  }
+  let total = 0;
+  for (const v of res) total += v * v;
+  let frameEnergy = 0;
+  for (const v of f2) frameEnergy += v * v;
+  return {
+    dx,
+    dy,
+    relResidual: Math.sqrt(total / frameEnergy),
+    bandEnergy,
+    bandFraction: bandEnergy.map((e) => e / Math.max(total, 1e-30)),
+    forcedPixels: s3.forcedPixels,
   };
 }
