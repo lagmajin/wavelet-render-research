@@ -1,4 +1,4 @@
-// Experiment N -- Wavelet x Low Rank.
+﻿// Experiment N -- Wavelet x Low Rank.
 //
 // At each wavelet subband the coefficients form a square matrix. Two ways to
 // spend the same coefficient budget K:
@@ -85,6 +85,110 @@ function relError(rec, ref2) {
   return Math.sqrt(e);
 }
 
+// Sorted |coefficients| of a square matrix, with positions.
+function sortedAbsOf(A) {
+  const n = A.length;
+  const list = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) list.push({ v: Math.abs(A[i][j]), i, j, s: A[i][j] });
+  list.sort((p, q) => q.v - p.v);
+  return list;
+}
+
+const suffix = (arr, sq) => {
+  const out = new Float64Array(arr.length + 1);
+  for (let i = arr.length - 1; i >= 0; i--) out[i] = out[i + 1] + (sq ? arr[i] * arr[i] : arr[i]);
+  return out;
+};
+
+// Hybrid allocation: each subband is either sparse (top m coefficients) or
+// low-rank (rank r). Modes are chosen by comparing both error curves at the
+// allocated cost, then the budget is re-allocated greedily by marginal gain
+// per coefficient.
+function hybridAllocate(subs, K) {
+  const S = subs.length;
+  const spErr = subs.map((s) => (s.kind === "a" ? null : suffix(s.sortedAbs.map((q) => q.v), true)));
+  const lrErr = subs.map((s) => (s.kind === "a" ? null : suffix(s.sigma, true)));
+  let modes = subs.map((s) => (s.kind === "a" ? "full" : "sparse"));
+
+  const greedy = () => {
+    const counts = new Array(S).fill(0);
+    const costs = new Array(S).fill(0);
+    let cost = 0;
+    for (;;) {
+      let best = -1;
+      let bestGain = 0;
+      let bestStep = 0;
+      for (let s = 0; s < S; s++) {
+        if (subs[s].kind === "a") continue;
+        const mode = modes[s];
+        const maxCount = mode === "sparse" ? subs[s].sortedAbs.length : subs[s].size;
+        if (counts[s] >= maxCount) continue;
+        const step = mode === "sparse" ? 1 : 2 * subs[s].size + 1;
+        if (cost + step > K) continue;
+        const gain = (mode === "sparse" ? subs[s].sortedAbs[counts[s]].v ** 2 : subs[s].sigma[counts[s]] ** 2) / step;
+        if (gain > bestGain) {
+          bestGain = gain;
+          best = s;
+          bestStep = step;
+        }
+      }
+      if (best < 0) break;
+      counts[best]++;
+      costs[best] += bestStep;
+      cost += bestStep;
+    }
+    return { counts, costs, cost };
+  };
+
+  let state = greedy();
+  for (let round = 0; round < 2; round++) {
+    let changed = false;
+    const next = [...modes];
+    for (let s = 0; s < S; s++) {
+      if (subs[s].kind === "a") continue;
+      const c = state.costs[s];
+      const n = subs[s].size;
+      const rank = Math.min(n, Math.floor(c / (2 * n + 1)));
+      const sp = spErr[s][state.counts[s]];
+      const lr = lrErr[s][rank];
+      if (modes[s] === "sparse" && lr < sp * 0.9) {
+        next[s] = "lowrank";
+        changed = true;
+      } else if (modes[s] === "lowrank" && sp < lr * 0.9) {
+        next[s] = "sparse";
+        changed = true;
+      }
+    }
+    modes = next;
+    state = greedy();
+    if (!changed) break;
+  }
+  return { ...state, modes };
+}
+
+function hybridReconstruct(state, subs, N, levels, h) {
+  const coefs = new Float64Array(N * N);
+  for (let s = 0; s < subs.length; s++) {
+    const sub = subs[s];
+    if (sub.kind === "a") {
+      for (let i = 0; i < sub.size; i++) for (let j = 0; j < sub.size; j++) coefs[(sub.r0 + i) * N + sub.c0 + j] = sub.m[i][j];
+      continue;
+    }
+    if (state.modes[s] === "sparse") {
+      const m = state.counts[s];
+      for (let k = 0; k < m; k++) {
+        const q = sub.sortedAbs[k];
+        coefs[(sub.r0 + q.i) * N + sub.c0 + q.j] = q.s;
+      }
+    } else {
+      const r = state.counts[s];
+      const A = reconstructSubband(sub, r);
+      for (let i = 0; i < sub.size; i++) for (let j = 0; j < sub.size; j++) coefs[(sub.r0 + i) * N + sub.c0 + j] = A[i][j];
+    }
+  }
+  return idwt2(coefs, N, levels, h);
+}
+
 export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512, 1024, 2048] } = {}) {
   const rows = [];
   for (const [fname, field] of Object.entries(FIELDS).slice(0, 2)) {
@@ -95,7 +199,7 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
       const coefs = dwt2(img, N, levels, bank.h);
       const ranked = rankDetails(coefs, N, levels);
       const mask = approxMask(N, levels);
-      const subs = gatherSubbands(coefs, N, levels).map((s) => (s.kind === "a" ? s : analyzeSubband(s)));
+      const subs = gatherSubbands(coefs, N, levels).map((s) => (s.kind === "a" ? s : { ...analyzeSubband(s), sortedAbs: sortedAbsOf(s.m) }));
 
       for (const K of budgets) {
         // ---- M-term ----
@@ -134,7 +238,21 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
         const recL = idwt2(recCoefs, N, levels, bank.h);
         const lowRank = relError(recL, img) / Math.sqrt(energy);
 
-        rows.push({ field: fname, bank: bankName, budget: K, mTerm, lowRank, lowRankCost: cost, ranks: ranks.slice() });
+        const hybridState = hybridAllocate(subs, K);
+        const hybrid = relError(hybridReconstruct(hybridState, subs, N, levels, bank.h), img) / Math.sqrt(energy);
+
+        rows.push({
+          field: fname,
+          bank: bankName,
+          budget: K,
+          mTerm,
+          lowRank,
+          hybrid,
+          lowRankCost: cost,
+          hybridCost: hybridState.cost,
+          hybridModes: hybridState.modes,
+          ranks: ranks.slice(),
+        });
       }
     }
   }

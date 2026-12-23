@@ -513,6 +513,7 @@ for (const field of ["scene", "smooth"]) {
     for (const [key, color] of [
       ["mTerm", "#2563eb"],
       ["lowRank", "#dc2626"],
+      ["hybrid", "#16a34a"],
     ]) {
       seriesN.push({
         name: `${key === "mTerm" ? "M-term" : "low-rank"} / ${bank}`,
@@ -886,12 +887,12 @@ const mTable = table(
 
 const nRow = (field, bank, K) => Nres.rows.find((r) => r.field === field && r.bank === bank && r.budget === K);
 const nTable = table(
-  ["場", "基底", "予算 K", "M-term", "低ランク", "低ランク消費", "lowRank/M-term"],
+  ["場", "基底", "予算 K", "M-term", "低ランク", "ハイブリッド", "hybrid/min(純粋)"],
   [256, 1024, 2048].flatMap((K) =>
     ["scene", "smooth"].flatMap((field) =>
       ["haar", "d4"].map((bank) => {
         const r = nRow(field, bank, K);
-        return [field, bank, K, sci(r.mTerm), sci(r.lowRank), r.lowRankCost, f2(r.lowRank / r.mTerm)];
+        return [field, bank, K, sci(r.mTerm), sci(r.lowRank), sci(r.hybrid), f2(r.hybrid / Math.min(r.mTerm, r.lowRank))];
       }),
     ),
   ),
@@ -1196,7 +1197,8 @@ ${nTable}
 - scene では M 項近似が全予算で勝つ (Haar, K=2048: ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)})。エッジ・テクスチャの部分帯域は特異値が減衰せず、低ランク構造がない。
 - smooth では K が大きいとき低ランクが勝つ (Haar, K=1024: ${sci(nRow("smooth", "haar", 1024).lowRank)} vs ${sci(nRow("smooth", "haar", 1024).mTerm)}、K=2048: ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。滑らかな部分帯域は特異値が急減衰し、r(2n+1) のコストで帯域全体を表現できるため。
 - 小予算では低ランクは不利 (1 ランクのコスト 2n+1 が大きい)。
-- 含意: 低ランクは「滑らかで相関の強い部分帯域 × 高予算」で有効で、スパース性とは相補的。ハイブリッド (M 項 + 低ランク) の余地がある。
+- ハイブリッド (各サブバンドをスパースか低ランクに割り当て、限界利得/コストで配分) は、scene では M 項近似と完全に一致し回帰しない (K=2048: ${sci(nRow("scene", "haar", 2048).hybrid)})。smooth では K≥1024 で両方の純粋手法を上回る (Haar K=2048: ${sci(nRow("smooth", "haar", 2048).hybrid)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)} / ${sci(nRow("smooth", "haar", 2048).lowRank)}; D4 K=2048: ${sci(nRow("smooth", "d4", 2048).hybrid)} vs ${sci(nRow("smooth", "d4", 2048).mTerm)} / ${sci(nRow("smooth", "d4", 2048).lowRank)})。
+- 小予算ではハイブリッドは M 項と一致する (低ランクに回す余裕がない)。低ランクは「滑らかで相関の強い部分帯域 × 高予算」で有効で、スパース性と相補的である。
 
 ## O. Wavelet × Monte Carlo: 係数ごとの重点サンプリング
 
@@ -1253,7 +1255,7 @@ ${qTable}
 11. 可視性マスク: 保守的幾何テストで V テストを 16384→${kRow("hierarchical conservative").visibilityTests} に減らし、シェーディングを ${(100 * kRow("hierarchical conservative").skippedFraction).toFixed(1)}% 省略して誤差 0。サンプル点ベースのマスクは V テストを削減できず、中心 1 点では ${(100 * kRow("hierarchical center-sample").relError).toFixed(1)}% の誤差を出す。可視性の有意係数は境界長に比例して増える。
 12. 移流の適応時間発展: 最終フレームは 5% の係数でほぼ完全に圧縮できる (誤差 ${sci(lRow("haar", 0.05).posthocError)} vs full ${sci(lRow("haar", 1).posthocError)}) が、毎ステップ剪定すると ${sci(lRow("haar", 0.05).adaptiveError)} (Haar) / ${sci(lRow("d4", 0.05).adaptiveError)} (D4) まで悪化する。圧縮性と誤差蓄積は別の量である。
 13. 係数支持の再利用: 支持の重なりは遅い動きで Jaccard ${f3(mRow(0.005, "haar", 0.02).jaccard)}–${f3(mRow(0.005, "haar", 0.25).jaccard)} だが、値を再利用すると独立レンダリングより悪化する (5%: ${sci(mRow(0.005, "haar", 0.05).mask)} vs ${sci(mRow(0.005, "haar", 0.05).independent)})。時間的コヒーレンスは支持ではなく値の残差として使うべき (残差方式は ${sci(mRow(0.005, "haar", 0.05).residual)})。
-15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。低ランクはスパース性と相補的である。
+15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)、マルチレベルは ${f4(gpu(4096, "multi"))} ms で CPU マルチレベルの約 ${Math.round(pRow(4096, "haar", "multilevel").ms / gpu(4096, "multi"))} 倍速い。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 
