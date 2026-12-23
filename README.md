@@ -2,7 +2,7 @@
 
 ウェーブレット多重解像度解析を使ってレンダリングの計算量を削減する、というテーマの数学的・数値的研究リポジトリ。
 外部依存ゼロの Node.js (ESM) で実装し、全実験を `node run-all.mjs` で再現できる。
-研究テーマの優先度と進め方は [RULES.md](RULES.md) を参照。
+研究テーマの優先度と進め方は [RULES.md](RULES.md)、全体の考察は [docs/synthesis.md](docs/synthesis.md) を参照。
 
 ## 研究課題
 
@@ -306,6 +306,7 @@ test/
   wavelets.test.mjs   完全再構成とエネルギー保存の検証
 docs/
   theory.md           数学的定式化と誤差評価
+  synthesis.md        総合考察 (肯定・否定・未解決・方法論)
 gpu/
   haar_gpu.cu         CUDA Haar カーネル (行・列の 2 パス)
   build.bat           nvcc + vcvars でのビルド
