@@ -21,7 +21,7 @@ export const D4 = {
 
 // Quadrature-mirror high-pass: g[k] = (-1)^k h[L-1-k].
 const highPassCache = new Map();
-export function highPass(h) {
+function cachedHighPass(h) {
   const key = h.join(",");
   const cached = highPassCache.get(key);
   if (cached) return cached;
@@ -32,12 +32,17 @@ export function highPass(h) {
   return g;
 }
 
+// Preserve independent results for callers while transforms reuse the cache.
+export function highPass(h) {
+  return cachedHighPass(h).slice();
+}
+
 // One analysis step on a periodic 1D signal of even length.
 // Optional aOut/dOut reuse caller buffers (same arithmetic, no allocation).
 export function dwt1(x, h, aOut = null, dOut = null) {
   const N = x.length;
   const L = h.length;
-  const g = highPass(h);
+  const g = cachedHighPass(h);
   const half = N >> 1;
   const a = aOut ?? new Float64Array(half);
   const d = dOut ?? new Float64Array(half);
@@ -64,7 +69,7 @@ export function idwt1(a, d, h, xOut = null) {
   const half = a.length;
   const N = half << 1;
   const L = h.length;
-  const g = highPass(h);
+  const g = cachedHighPass(h);
   let x;
   if (xOut) {
     x = xOut;

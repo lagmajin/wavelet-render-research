@@ -1,4 +1,4 @@
-import { HAAR, D4, dwt1, idwt1, dwt2, idwt2, l2sq } from "../src/wavelets.mjs";
+import { HAAR, D4, highPass, dwt1, idwt1, dwt2, idwt2, l2sq } from "../src/wavelets.mjs";
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -32,6 +32,17 @@ function check(name, ok, detail = "") {
   } else {
     console.log(`ok   ${name}`);
   }
+}
+
+{
+  const first = highPass(HAAR.h);
+  const expected = first.slice();
+  const input = noise(8, 123);
+  const detail = dwt1(input, HAAR.h).d;
+  first[0] = 123;
+  const second = highPass(HAAR.h);
+  check("highPass returns independent arrays", first !== second && maxDiff(second, expected) === 0);
+  check("mutating highPass cannot alter transforms", maxDiff(dwt1(input, HAAR.h).d, detail) === 0);
 }
 
 for (const bank of [HAAR, D4]) {
