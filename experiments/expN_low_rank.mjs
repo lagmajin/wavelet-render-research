@@ -240,6 +240,51 @@ function blockReconstructInto(bl, r, out) {
   }
 }
 
+// Greedy rank allocation across blocks of one subband (or of a set) by
+// singular-value energy per coefficient.
+function allocateBlocks(blockData, budget) {
+  const chosen = blockData.map((bl) => (bl ? bl.map(() => 0) : []));
+  let cost = 0;
+  for (;;) {
+    let bestS = -1;
+    let bestB = -1;
+    let bestStep = 0;
+    let bestScore = 0;
+    for (let s = 0; s < blockData.length; s++) {
+      if (!blockData[s]) continue;
+      for (let bi = 0; bi < blockData[s].length; bi++) {
+        const bl = blockData[s][bi];
+        const rr = chosen[s][bi];
+        if (rr >= bl.sigma.length) continue;
+        const step = 2 * Math.min(bl.h, bl.w) + 1;
+        if (cost + step > budget) continue;
+        const score = bl.sigma[rr] ** 2 / step;
+        if (score > bestScore) {
+          bestScore = score;
+          bestS = s;
+          bestB = bi;
+          bestStep = step;
+        }
+      }
+    }
+    if (bestS < 0) break;
+    chosen[bestS][bestB]++;
+    cost += bestStep;
+  }
+  return { chosen, cost };
+}
+
+function reconstructBlocks(blockData, chosen, N, out) {
+  for (let s = 0; s < blockData.length; s++) {
+    if (!blockData[s]) continue;
+    const mat = Array.from({ length: out[s].size }, () => new Float64Array(out[s].size));
+    for (let bi = 0; bi < blockData[s].length; bi++) blockReconstructInto(blockData[s][bi], chosen[s][bi], mat);
+    for (let i = 0; i < out[s].size; i++) {
+      for (let j = 0; j < out[s].size; j++) out[s].coefs[(out[s].r0 + i) * N + out[s].c0 + j] += mat[i][j];
+    }
+  }
+}
+
 function hybridReconstruct(state, subs, N, levels, h) {
   const coefs = new Float64Array(N * N);
   for (let s = 0; s < subs.length; s++) {
@@ -359,6 +404,28 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
         }
         const blockLowRank = relError(idwt2(coefsB, N, levels, bank.h), img) / Math.sqrt(energy);
 
+        // ---- residual hybrid: sparse first, block low-rank on the residual ----
+        let residualHybrid = Infinity;
+        for (const alpha of [0.25, 0.5, 0.75]) {
+          const Mt = Math.round(alpha * K);
+          const base = composeKept(coefs, N, levels, ranked, Mt);
+          const residual = Float64Array.from(coefs, (v, i) => v - base[i]);
+          const rsubs = gatherSubbands(residual, N, levels).map((s) => (s.kind === "a" ? s : { ...s, blockData: blockAnalyze(s.m, blockSize) }));
+          const { chosen } = allocateBlocks(rsubs.map((s) => s.blockData), K - Mt);
+          const coefsR = Float64Array.from(base);
+          for (let s = 0; s < rsubs.length; s++) {
+            const sub = rsubs[s];
+            if (sub.kind === "a") {
+              for (let i = 0; i < sub.size; i++) for (let j = 0; j < sub.size; j++) coefsR[(sub.r0 + i) * N + sub.c0 + j] += sub.m[i][j];
+              continue;
+            }
+            const mat = Array.from({ length: sub.size }, () => new Float64Array(sub.size));
+            for (let bi = 0; bi < sub.blockData.length; bi++) blockReconstructInto(sub.blockData[bi], chosen[s][bi], mat);
+            for (let i = 0; i < sub.size; i++) for (let j = 0; j < sub.size; j++) coefsR[(sub.r0 + i) * N + sub.c0 + j] += mat[i][j];
+          }
+          residualHybrid = Math.min(residualHybrid, relError(idwt2(coefsR, N, levels, bank.h), img) / Math.sqrt(energy));
+        }
+
         rows.push({
           field: fname,
           bank: bankName,
@@ -367,6 +434,7 @@ export function runExpN({ N = 128, levels = 4, budgets = [32, 64, 128, 256, 512,
           lowRank,
           hybrid,
           blockLowRank,
+          residualHybrid,
           blockCost,
           lowRankCost: cost,
           hybridCost: hybridState.cost,

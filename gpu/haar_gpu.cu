@@ -16,6 +16,34 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <limits>
+
+static double checkedAbsError(float expected, float actual) {
+  if (!std::isfinite(expected) || !std::isfinite(actual))
+    return std::numeric_limits<double>::infinity();
+  return std::fabs((double)expected - actual);
+}
+
+struct ErrorMetrics {
+  double maxAbs, relativeL2;
+  size_t nonfinite;
+};
+
+static ErrorMetrics errorMetrics(const float *expected, const float *actual, size_t count) {
+  double maxAbs = 0, e2 = 0, r2 = 0;
+  size_t nonfinite = 0;
+  for (size_t i = 0; i < count; ++i) {
+    double e = checkedAbsError(expected[i], actual[i]);
+    if (!std::isfinite(e)) { ++nonfinite; continue; }
+    maxAbs = std::fmax(maxAbs, e);
+    e2 += e * e;
+    r2 += (double)expected[i] * expected[i];
+  }
+  double inf = std::numeric_limits<double>::infinity();
+  double relativeL2 = nonfinite ? inf : (r2 > 0 ? std::sqrt(e2 / r2) : (e2 == 0 ? 0 : inf));
+  return {nonfinite ? inf : maxAbs, relativeL2, nonfinite};
+}
+
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_ != cudaSuccess) { printf("CUDA error %s at line %d\n", cudaGetErrorString(e_), __LINE__); exit(1); } } while (0)
 
@@ -281,17 +309,56 @@ __global__ void haar_d4_fused_block(const float *in, float *out, int N, int M) {
   out[(half + r) * N + half + c] = hh;
 }
 
+// D4 split kernel: LL to outLL, the three detail quadrants to outDetail.
+__global__ void d4_split(const float *in, float *outLL, float *outDetail, int N, int M) {
+  int half = M >> 1;
+  int idx = blockIdx.x * blockDim.x + threadIdx.x;
+  if (idx >= half * half) return;
+  int r = idx / half;
+  int c = idx - r * half;
+  int r0 = 2 * r;
+  int c0 = 2 * c;
+  float xa[4][4];
+  for (int dy = 0; dy < 4; dy++) {
+    int yy = (r0 + dy) % M;
+    for (int k = 0; k < 4; k++) xa[dy][k] = in[yy * N + ((c0 + k) % M)];
+  }
+  float ax[4];
+  float dx[4];
+  for (int dy = 0; dy < 4; dy++) {
+    float sa = 0;
+    float sd = 0;
+    for (int k = 0; k < 4; k++) {
+      sa += D4H[k] * xa[dy][k];
+      sd += D4G[k] * xa[dy][k];
+    }
+    ax[dy] = sa;
+    dx[dy] = sd;
+  }
+  float ll = 0, lh = 0, hl = 0, hh = 0;
+  for (int k = 0; k < 4; k++) {
+    ll += D4H[k] * ax[k];
+    lh += D4G[k] * ax[k];
+    hl += D4H[k] * dx[k];
+    hh += D4G[k] * dx[k];
+  }
+  outLL[r * N + c] = ll;
+  outDetail[r * N + half + c] = hl;
+  outDetail[(half + r) * N + c] = lh;
+  outDetail[(half + r) * N + half + c] = hh;
+}
+
 // Host reference for the 2D D4 transform (rows then columns).
-static void hostD4(const float *in, float *out, int N) {
+static void hostD4Block(const float *in, float *out, int N, int M) {
   const double h[4] = {0.4829629131445341, 0.8365163037378079, 0.2241438680420134, -0.1294095225512604};
   const double g[4] = {-0.1294095225512604, -0.2241438680420134, 0.8365163037378079, -0.4829629131445341};
-  const int half = N / 2;
+  const int half = M / 2;
   double *tmp = (double *)malloc((size_t)N * N * sizeof(double));
-  for (int y = 0; y < N; y++) {
+  for (int y = 0; y < M; y++) {
     for (int n = 0; n < half; n++) {
       double sa = 0, sd = 0;
       for (int k = 0; k < 4; k++) {
-        double v = in[y * N + ((2 * n + k) % N)];
+        double v = in[y * N + ((2 * n + k) % M)];
         sa += h[k] * v;
         sd += g[k] * v;
       }
@@ -299,11 +366,11 @@ static void hostD4(const float *in, float *out, int N) {
       tmp[y * N + half + n] = sd;
     }
   }
-  for (int x = 0; x < N; x++) {
+  for (int x = 0; x < M; x++) {
     for (int n = 0; n < half; n++) {
       double sa = 0, sd = 0;
       for (int k = 0; k < 4; k++) {
-        double v = tmp[((2 * n + k) % N) * N + x];
+        double v = tmp[((2 * n + k) % M) * N + x];
         sa += h[k] * v;
         sd += g[k] * v;
       }
@@ -313,6 +380,8 @@ static void hostD4(const float *in, float *out, int N) {
   }
   free(tmp);
 }
+
+static void hostD4(const float *in, float *out, int N) { hostD4Block(in, out, N, N); }
 
 // Host reference matching the fused kernel exactly.
 static void hostFused(const float *in, float *out, int N, int M) {
@@ -354,7 +423,23 @@ static float timeMs(F launch, int reps) {
   return best;
 }
 
+static bool testErrorMetrics() {
+  const float expected[] = {3, 4}, actual[] = {3, 3};
+  const float invalid[] = {3, std::numeric_limits<float>::quiet_NaN()};
+  const float zero[] = {0, 0};
+  ErrorMetrics good = errorMetrics(expected, actual, 2);
+  ErrorMetrics bad = errorMetrics(expected, invalid, 2);
+  ErrorMetrics noReference = errorMetrics(zero, actual, 2);
+  return good.maxAbs == 1 && std::fabs(good.relativeL2 - 0.2) < 1e-12 &&
+         good.nonfinite == 0 && bad.nonfinite == 1 && std::isinf(bad.maxAbs) &&
+         std::isinf(bad.relativeL2) && std::isinf(noReference.relativeL2);
+}
+
 int main() {
+  if (!testErrorMetrics()) {
+    std::fprintf(stderr, "Error metric self-test failed\n");
+    return 1;
+  }
   const int sizes[] = {512, 1024, 2048, 4096};
   const int reps = 100;
   const int threads = 256;
@@ -399,7 +484,7 @@ int main() {
     float *got = (float *)malloc(bytes);
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrFused = 0;
-    for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrFused = fmax(maxErrFused, checkedAbsError(ref[i], got[i]));
 
     // ---- Daubechies-2 fused (4x4 halo), one level ----
     CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
@@ -411,7 +496,7 @@ int main() {
     hostD4(h, refD4, N);
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrD4 = 0;
-    for (size_t i = 0; i < count; i++) maxErrD4 = fmax(maxErrD4, fabs((double)refD4[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrD4 = fmax(maxErrD4, checkedAbsError(refD4[i], got[i]));
     free(refD4);
 
     // ---- float4 vectorized fused, one level ----
@@ -423,7 +508,7 @@ int main() {
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrVec4 = 0;
-    for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrVec4 = fmax(maxErrVec4, checkedAbsError(ref[i], got[i]));
 
     // ---- fully vectorized fused (float4 loads and stores), one level ----
     int blocksVecIO = (int)((count / 16 + threads - 1) / threads);
@@ -434,7 +519,7 @@ int main() {
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrVec4io = 0;
-    for (size_t i = 0; i < count; i++) maxErrVec4io = fmax(maxErrVec4io, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrVec4io = fmax(maxErrVec4io, checkedAbsError(ref[i], got[i]));
 
     // ---- shared-memory tiled, one level ----
     int C = 256;
@@ -447,7 +532,7 @@ int main() {
     CK(cudaDeviceSynchronize());
     CK(cudaMemcpy(got, dB, bytes, cudaMemcpyDeviceToHost));
     double maxErrShared = 0;
-    for (size_t i = 0; i < count; i++) maxErrShared = fmax(maxErrShared, fabs((double)ref[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrShared = fmax(maxErrShared, checkedAbsError(ref[i], got[i]));
 
     // ---- fused multilevel (vectorized) ----
     int levels = 0;
@@ -486,7 +571,7 @@ int main() {
     }
     CK(cudaMemcpy(got, dA, bytes, cudaMemcpyDeviceToHost));
     double maxErrMulti = 0;
-    for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, fabs((double)hMulti[i] - got[i]));
+    for (size_t i = 0; i < count; i++) maxErrMulti = fmax(maxErrMulti, checkedAbsError(hMulti[i], got[i]));
 
     // ---- ping-pong multilevel: scalar vs vectorized split kernel ----
     float multiPP = 0;
@@ -520,34 +605,76 @@ int main() {
     double maxErrMultiPP = 0, maxErrMultiPPV = 0;
     for (int variant = 0; variant < 2; ++variant) {
       CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
-      float *src = dA;
-      float *dst = dB;
+      float *src = dA, *dst = dB;
       for (int Mm = N; Mm >= 4; Mm >>= 1) {
         int h2 = (Mm >> 1) * (Mm >> 1);
         if (variant == 1 && Mm >= 8) {
-          int need = h2 / 2;
-          int bl = (need + threads - 1) / threads;
+          int bl = (h2 / 2 + threads - 1) / threads;
           haar_split_vec4<<<bl, threads>>>(src, dst, dC, N, Mm);
         } else {
           int bl = (h2 + threads - 1) / threads;
           haar_fused_split<<<bl, threads>>>(src, dst, dC, N, Mm);
         }
+        float *tmp = src; src = dst; dst = tmp;
+      }
+      CK(cudaMemcpy2D(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice));
+      CK(cudaDeviceSynchronize());
+      CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
+      double error = errorMetrics(hMulti, got, count).maxAbs;
+      if (variant == 0) maxErrMultiPP = error;
+      else maxErrMultiPPV = error;
+    }
+
+    // ---- ping-pong multilevel with the D4 split kernel ----
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    float multiPPD4 = timeMs([&] {
+      float *src = dA;
+      float *dst = dB;
+      for (int M = N; M >= 4; M >>= 1) {
+        int h2 = (M >> 1) * (M >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        d4_split<<<bl, threads>>>(src, dst, dC, N, M);
+        float *tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+      cudaMemcpy2DAsync(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice);
+    }, reps);
+    CK(cudaDeviceSynchronize());
+    // correctness of the D4 multilevel transform
+    double maxErrMultiPPD4 = 0, relL2MultiPPD4 = 0;
+    CK(cudaMemcpy(dA, h, bytes, cudaMemcpyHostToDevice));
+    {
+      float *src = dA;
+      float *dst = dB;
+      for (int Mm = N; Mm >= 4; Mm >>= 1) {
+        int h2 = (Mm >> 1) * (Mm >> 1);
+        int bl = (h2 + threads - 1) / threads;
+        d4_split<<<bl, threads>>>(src, dst, dC, N, Mm);
         float *tmp = src;
         src = dst;
         dst = tmp;
       }
       CK(cudaMemcpy2D(dC, N * sizeof(float), src, N * sizeof(float), 2 * sizeof(float), 2, cudaMemcpyDeviceToDevice));
-      CK(cudaDeviceSynchronize());
-      CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
-      double error = 0;
-      for (size_t i = 0; i < count; ++i)
-        error = fmax(error, fabs((double)hMulti[i] - got[i]));
-      if (variant == 0) maxErrMultiPP = error;
-      else maxErrMultiPPV = error;
     }
+    CK(cudaDeviceSynchronize());
+    CK(cudaMemcpy(got, dC, bytes, cudaMemcpyDeviceToHost));
+    {
+      float *hMultiD4 = (float *)malloc(bytes);
+      for (size_t i = 0; i < count; i++) hMultiD4[i] = h[i];
+      for (int M = N; M >= 4; M >>= 1) {
+        hostD4Block(hMultiD4, ref, N, M);
+        for (int r = 0; r < M; r++) for (int c = 0; c < M; c++) hMultiD4[r * N + c] = ref[r * N + c];
+      }
+      ErrorMetrics d4Errors = errorMetrics(hMultiD4, got, count);
+      maxErrMultiPPD4 = d4Errors.maxAbs;
+      relL2MultiPPD4 = d4Errors.relativeL2;
+      free(hMultiD4);
+    }
+
     double gbVec4 = (2.0 * (double)bytes) / (vec4io * 1e-3) / 1e9; // read + write once
-    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f vec4io_GBps=%6.1f maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e maxErrD4=%.2e\n",
-           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, gbVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPPV, maxErrD4);
+    printf("N=%-4d naive_ms=%.5f fused_ms=%.5f d4_ms=%.5f vec4_ms=%.5f vec4io_ms=%.5f shared_ms=%.5f multi_ms=%.5f multipp_ms=%.5f multippv_ms=%.5f multippd4_ms=%.5f vec4io_GBps=%6.1f maxErrVec4=%.2e maxErrVec4io=%.2e maxErrShared=%.2e maxErrMulti=%.2e maxErrMultiPP=%.2e maxErrMultiPPV=%.2e maxErrD4=%.2e maxErrMultiPPD4=%.2e relL2MultiPPD4=%.2e\n",
+           N, naive, fused, d4ms, vec4, vec4io, sharedTile, multi, multiPP, multiPPV, multiPPD4, gbVec4, maxErrVec4, maxErrVec4io, maxErrShared, maxErrMulti, maxErrMultiPP, maxErrMultiPPV, maxErrD4, maxErrMultiPPD4, relL2MultiPPD4);
     CK(cudaFree(dA));
     CK(cudaFree(dB));
     CK(cudaFree(dC));
