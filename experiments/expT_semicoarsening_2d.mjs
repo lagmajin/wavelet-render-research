@@ -118,7 +118,36 @@ function prolongY(ec, Nx, Ny) {
   return u;
 }
 
-function makeChain(Nx, Ny, ratio, mode) {
+// provable-skips transfer pair: FW with decimation, and zero-insertion plus
+// 2 * [1 2 1] / 4 interpolation.
+function restrictYPS(r, Nx, Ny) {
+  const My = Ny >> 1;
+  const rc = new Float64Array(My * Nx);
+  for (let Y = 0; Y < My; Y++) {
+    for (let x = 0; x < Nx; x++) {
+      const ym = ((2 * Y - 1) % Ny + Ny) % Ny;
+      const y0 = 2 * Y;
+      const yp = (2 * Y + 1) % Ny;
+      rc[Y * Nx + x] = (r[ym * Nx + x] + 2 * r[y0 * Nx + x] + r[yp * Nx + x]) / 4;
+    }
+  }
+  return rc;
+}
+
+function prolongYPS(ec, Nx, Ny) {
+  const My = Ny >> 1;
+  const w = new Float64Array(Ny * Nx);
+  for (let Y = 0; Y < My; Y++) for (let x = 0; x < Nx; x++) w[(2 * Y) * Nx + x] = ec[Y * Nx + x];
+  const u = new Float64Array(Ny * Nx);
+  for (let y = 0; y < Ny; y++) {
+    for (let x = 0; x < Nx; x++) {
+      u[y * Nx + x] = 2 * (w[((y - 1 + Ny) % Ny) * Nx + x] + 2 * w[y * Nx + x] + w[((y + 1) % Ny) * Nx + x]) / 4;
+    }
+  }
+  return u;
+}
+
+function makeChain(Nx, Ny, ratio, mode, transfer = "standard") {
   const dims = [];
   let nx = Nx;
   let ny = Ny;
@@ -131,9 +160,9 @@ function makeChain(Nx, Ny, ratio, mode) {
   const apply = (level, u) => {
     if (level === 0) return applyA2(u, dims[0][0], dims[0][1], new Float64Array(u.length), ratio);
     const [fx, fy] = dims[level - 1];
-    const P = mode === "both" ? prolong2(u, fx, fy) : prolongY(u, fx, fy);
+    const P = mode === "both" ? prolong2(u, fx, fy) : transfer === "ps" ? prolongYPS(u, fx, fy) : prolongY(u, fx, fy);
     const AP = apply(level - 1, P);
-    return mode === "both" ? restrict2(AP, fx, fy) : restrictY(AP, fx, fy);
+    return mode === "both" ? restrict2(AP, fx, fy) : transfer === "ps" ? restrictYPS(AP, fx, fy) : restrictY(AP, fx, fy);
   };
   return { dims, apply, ratio };
 }
@@ -166,6 +195,42 @@ function smooth(u, f, level, chain, nu, smoother, omega = 2 / 3) {
   const [Nx, Ny] = chain.dims[level];
   const diag = 2 + 2 * chain.ratio;
   const ratio = chain.ratio;
+  if (smoother === "symbol-line") {
+    // provable-skips check.py line smoother (homogeneous form, b = 0):
+    //   S = 1 - omega * lam / lamB, v <- S v
+    // with lam the symbol of A and lamB the symbol of the y-line operator
+    //   L_B = (2r + 2) I - r (shift_y + shift_y^-1).
+    // In physical space: solve L_B z = (L_B - omega A) v per column.
+    for (let it = 0; it < nu; it++) {
+      // Their lambda is the *rediscretized* symbol at each level, not the
+      // Galerkin operator.
+      const Av = applyA2(u, Nx, Ny, new Float64Array(u.length), ratio);
+      const q = new Float64Array(u.length);
+      for (let y = 0; y < Ny; y++) {
+        for (let x = 0; x < Nx; x++) {
+          const i = y * Nx + x;
+          const ym = ((y - 1 + Ny) % Ny) * Nx + x;
+          const yp = ((y + 1) % Ny) * Nx + x;
+          q[i] = (2 * ratio + 2) * u[i] - ratio * u[ym] - ratio * u[yp] - omega * Av[i] + omega * f[i];
+        }
+      }
+      const lower = new Float64Array(Ny);
+      const diagRow = new Float64Array(Ny);
+      const upper = new Float64Array(Ny);
+      const rhs = new Float64Array(Ny);
+      for (let x = 0; x < Nx; x++) {
+        for (let y = 0; y < Ny; y++) {
+          lower[y] = -ratio;
+          diagRow[y] = 2 * ratio + 2;
+          upper[y] = -ratio;
+          rhs[y] = q[y * Nx + x];
+        }
+        const z = solveCyclicTridiagonal(lower, diagRow, upper, rhs);
+        for (let y = 0; y < Ny; y++) u[y * Nx + x] = z[y];
+      }
+    }
+    return;
+  }
   if (smoother === "symbol-point") {
     // provable-skips check.py: S = 1 - omega(sx + sy), w = omega h^2/4,
     // v <- S v - w b  (in our unscaled units: S v = (1+omega) v - (omega/4) sum_nb
@@ -243,7 +308,7 @@ function relResidual(u, f, chain) {
   return norm(r) / norm(f);
 }
 
-export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3 } = {}) {
+export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3, transfer = "standard" } = {}) {
   const rng = mulberry32(12345);
   const raw = Float64Array.from({ length: N * N }, () => rng());
   const m = mean(raw);
@@ -257,8 +322,8 @@ export function runExpT({ N = 64, ratio = 4, cycles = 80, omega = 2 / 3 } = {}) 
 
   const rows = [];
   for (const mode of ["both", "y"]) {
-    for (const smoother of ["point", "line-y", "symbol-point"]) {
-      const chain = makeChain(N, N, ratio, mode);
+    for (const smoother of ["point", "line-y", "symbol-point", "symbol-line"]) {
+      const chain = makeChain(N, N, ratio, mode, transfer);
       const u = Float64Array.from(u0);
       const history = [];
       const opts = { nu1: 1, nu2: 1, smoother, mode, omega };

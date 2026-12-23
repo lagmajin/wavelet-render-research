@@ -1087,9 +1087,10 @@ const tTable = table(
   [
     ["全粗", "標準点 Jacobi", tRow("both", "point").rho, "—"],
     ["全粗", "記号点 (彼ら)", tRow("both", "symbol-point").rho, 1.1320],
+    ["全粗", "記号線 (彼ら)", tRow("both", "symbol-line").rho, 0.2194],
     ["半粗 y", "標準点 Jacobi", tRow("y", "point").rho, "—"],
     ["半粗 y", "記号点 (彼ら)", tRow("y", "symbol-point").rho, 13.1848],
-    ["全粗", "厳密 y 線 (我々)", tRow("both", "line-y").rho, "0.2194 (記号線)"],
+    ["半粗 y", "記号線 (彼ら)", tRow("y", "symbol-line").rho, 95.0288],
   ].map(([name, smoother, ours, theirs]) => [name, smoother, f3(ours), typeof theirs === "number" ? f3(theirs) : theirs]),
 );
 const gpu = (N, key) => gpuRows.find((r) => r.N === N)?.[key];
@@ -1546,7 +1547,7 @@ ${tTable}
 **読み取り**:
 - 標準点 Jacobi では全構成収束する (ρ ${f3(tRow("both", "point").rho)} / ${f3(tRow("y", "point").rho)})。
 - 彼らの記号点スムーザを実装すると ρ = ${f3(tRow("both", "symbol-point").rho)} (全粗) / ${f3(tRow("y", "symbol-point").rho)} (半粗 y) で発散し、報告値 (1.132 / 13.18) を定性的に再現する。値の差は V サイクルの細部と ρ 推定法 (残差/誤差ノルム比) による。
-- 厳密 y 線スムーザでは ρ ≈ ${f3(tRow("both", "line-y").rho)} で、彼らの記号線スムーザ (0.219) は再現できていない。
+- 記号線スムーザは ρ = ${f3(tRow("both", "symbol-line").rho)} (全粗) / ${f3(tRow("y", "symbol-line").rho)} (半粗 y) で、彼らの 0.219 / 95.03 は再現しない。転送作用素を彼らの定義に合わせても結果は不変だったので、差は転送由来ではない。
 - 注意: 我々の ρ は 80 サイクルのノルム比による推定で、厳密なスペクトル半径ではない (彼らの実験 21–24 も冪乗法の信頼性を議論している)。
 - 結論: 「半粗格子化そのものが 2D で発散する」という未解決問題は、標準スムーザでは再現せず、記号スムーザでは発散が再現した。発散がスムーザ定義に由来するという説明を支持する。厳密な切り分けには彼らの記号線スムーザの再実装が必要。
 
