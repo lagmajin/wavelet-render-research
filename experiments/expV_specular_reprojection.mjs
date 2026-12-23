@@ -600,3 +600,68 @@ export function runExpVFourierWarp({ dx = 0.01, dy = 0.006 } = {}) {
     fourier: { relResidual: Math.sqrt(q.total / frameEnergy), ...q },
   };
 }
+
+// Mask-only treatment (Issue #11): do not try to warp the mirror. Use the
+// exact integer camera shift outside the mirror and a forced update inside.
+// The residual is then split into the forced region (unavoidable update cost)
+// and the rest (should be exact), with per-band energies for both.
+export function runExpVMaskOnly({ dxPixels = 2, dyPixels = 1 } = {}) {
+  const dx = dxPixels / N;
+  const dy = dyPixels / N;
+  const s3 = runExpVStage3({ dx, dy });
+  const mirror = s3.mirrorMask;
+  const f1 = render(0, 0);
+  const f2 = render(dx, dy);
+  const nearest = (img, ix, iy) =>
+    Float64Array.from({ length: N * N }, (_, i) => {
+      const r = Math.floor(i / N);
+      const c = i % N;
+      return img[(((r - iy) % N) + N) % N * N + ((((c - ix) % N) + N) % N)];
+    });
+  const warped = nearest(f1, -dxPixels, -dyPixels);
+
+  const all = new Float64Array(N * N);
+  const inRegion = new Float64Array(N * N);
+  const outRegion = new Float64Array(N * N);
+  let mirrorCount = 0;
+  for (let i = 0; i < N * N; i++) {
+    if (mirror[i]) {
+      mirrorCount++;
+      all[i] = f2[i] - f1[i];
+      inRegion[i] = all[i];
+    } else {
+      all[i] = f2[i] - warped[i];
+      outRegion[i] = all[i];
+    }
+  }
+  const bands = (res) => {
+    const coefs = dwt2(res, N, LEVELS, HAAR.h);
+    const out = [];
+    for (let lev = 0; lev < LEVELS; lev++) {
+      const M = N >> lev;
+      const half = M >> 1;
+      let e = 0;
+      for (let r = half; r < M; r++) for (let c = 0; c < half; c++) e += coefs[r * N + c] ** 2;
+      for (let r = 0; r < half; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      for (let r = half; r < M; r++) for (let c = half; c < M; c++) e += coefs[r * N + c] ** 2;
+      out.push(e);
+    }
+    let total = 0;
+    for (const v of res) total += v * v;
+    return { total, bandEnergy: out, bandFraction: out.map((e) => e / Math.max(total, 1e-30)) };
+  };
+  let frameEnergy = 0;
+  for (const v of f2) frameEnergy += v * v;
+  const A = bands(all);
+  const I = bands(inRegion);
+  const O = bands(outRegion);
+  return {
+    dxPixels,
+    dyPixels,
+    mirrorCount,
+    mirrorFraction: mirrorCount / (N * N),
+    all: { relResidual: Math.sqrt(A.total / frameEnergy), ...A },
+    inMirror: { relResidual: Math.sqrt(I.total / frameEnergy), ...I },
+    outMirror: { relResidual: Math.sqrt(O.total / frameEnergy), ...O },
+  };
+}
