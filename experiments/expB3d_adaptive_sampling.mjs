@@ -239,6 +239,37 @@ export function adaptiveRender3D(field, budget, seed, opts = {}) {
   return { img: fillLeaves3D(leaves), leaves: leaves.size, leafList: [...leaves], spent };
 }
 
+function runB3DComparison(
+  configs,
+  { seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth", "checker"] } = {},
+) {
+  const out = { seeds, budgets, configs: configs.map((c) => c.key), fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS3D[fname].fn;
+    const gt = groundTruth3D(field);
+    const row = { field: fname, label: FIELDS3D[fname].label, configs: [] };
+    for (const cfg of configs) {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender3D(field, budget, 100 + s, cfg.opts);
+          errs.push(Math.sqrt(mseGT3D(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      row.configs.push({
+        key: cfg.key,
+        label: cfg.label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      });
+    }
+    out.fields.push(row);
+  }
+  return out;
+}
+
 // Compare the 8-sample pilot against single-base-sample octrees whose base
 // grid is chosen from the budget, plus an 8-base-sample variant. Both the
 // single-base and 8-base variants use the same base-sample count as the pilot
@@ -267,29 +298,27 @@ export function runExpB3D({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["sce
       opts: { varianceMode: "neighbor", initSamples: 8, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 },
     },
   ];
-  const out = { seeds, budgets, configs: configs.map((c) => c.key), fields: [] };
-  for (const fname of fieldNames) {
-    const field = FIELDS3D[fname].fn;
-    const gt = groundTruth3D(field);
-    const row = { field: fname, label: FIELDS3D[fname].label, configs: [] };
-    for (const cfg of configs) {
-      const perBudget = budgets.map((budget) => {
-        const errs = [];
-        for (let s = 0; s < seeds; s++) {
-          const { img } = adaptiveRender3D(field, budget, 100 + s, cfg.opts);
-          errs.push(Math.sqrt(mseGT3D(img, gt)));
-        }
-        return { budget, mean: mean(errs), std: std(errs) };
-      });
-      row.configs.push({
-        key: cfg.key,
-        label: cfg.label,
-        budgets: perBudget.map((p) => p.budget),
-        rmse: perBudget.map((p) => p.mean),
-        std: perBudget.map((p) => p.std),
-      });
-    }
-    out.fields.push(row);
-  }
-  return out;
+  return runB3DComparison(configs, { seeds, budgets, fieldNames });
+}
+
+// Fix the split count at 2 and sweep the number of base samples per block.
+// The 1/2/4/8 sequence isolates the base-sample cost from the split cost:
+// n=1 buys the finest base but has no local variance, while n=8 pays for
+// local averaging at the cost of a coarser base grid.
+export function runExpB3DBaseSweep({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const opts = (n) => ({
+    varianceMode: "neighbor",
+    initSamples: n,
+    minSamplesToSplit: 1,
+    splitSamples: 2,
+    allowSingleSample: true,
+    baseLevel: PIXEL_LEVEL3,
+    baseBudgetFrac: 0.5,
+  });
+  const configs = [1, 2, 4, 8].map((n) => ({
+    key: `one-n${n}-q50-s2`,
+    label: `${n} base / 2 split / neighbor (base <= 50% budget)`,
+    opts: opts(n),
+  }));
+  return runB3DComparison(configs, { seeds, budgets, fieldNames });
 }

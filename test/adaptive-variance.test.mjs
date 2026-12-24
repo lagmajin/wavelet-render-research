@@ -1,5 +1,5 @@
 import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase } from "../experiments/expB_adaptive_sampling.mjs";
-import { adaptiveRender3D, groundTruth3D, mseGT3D, runExpB3D } from "../experiments/expB3d_adaptive_sampling.mjs";
+import { adaptiveRender3D, groundTruth3D, mseGT3D, runExpB3D, runExpB3DBaseSweep } from "../experiments/expB3d_adaptive_sampling.mjs";
 import { FIELDS } from "../src/fields.mjs";
 
 let failed = 0;
@@ -144,6 +144,14 @@ const finite = (a) => a.every(Number.isFinite);
   check("runExpB3D: four configs", out.configs.length === 4);
   let ok = out.fields[0].configs.every((c) => c.budgets.length === 1 && finite(c.rmse) && finite(c.std));
   check("runExpB3D: finite curves", ok);
+}
+
+{
+  const out = runExpB3DBaseSweep({ seeds: 2, budgets: [4096], fieldNames: ["scene"] });
+  check("runExpB3DBaseSweep: four base-count configs", out.configs.length === 4);
+  check("runExpB3DBaseSweep: base-count keys", out.configs.join(",") === "one-n1-q50-s2,one-n2-q50-s2,one-n4-q50-s2,one-n8-q50-s2");
+  let ok = out.fields[0].configs.every((c) => c.budgets.length === 1 && finite(c.rmse) && finite(c.std));
+  check("runExpB3DBaseSweep: finite curves", ok);
 }
 
 if (failed > 0) {
