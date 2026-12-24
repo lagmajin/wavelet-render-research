@@ -2,7 +2,7 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
-import { runExpB3D, runExpB3DBaseSweep } from "./experiments/expB3d_adaptive_sampling.mjs";
+import { runExpB3D, runExpB3DBaseSweep, runExpB3DSplitSweep } from "./experiments/expB3d_adaptive_sampling.mjs";
 import { runExpB, runExpBDP, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
@@ -47,6 +47,8 @@ console.log("exp B3D: octree adaptive sampling ...");
 const B3D = runExpB3D();
 console.log("exp B3D: base sample sweep ...");
 const B3DS = runExpB3DBaseSweep();
+console.log("exp B3D: base/split sweep ...");
+const B3DSS = runExpB3DSplitSweep();
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -306,6 +308,31 @@ for (const f of B3DS.fields) {
       logX: true,
       logY: true,
       series: B3DS.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d_split_sweep.json`, JSON.stringify(B3DSS, null, 2));
+for (const f of B3DSS.fields) {
+  writeFileSync(
+    `${OUT}/figB3d_split_${f.field}.svg`,
+    lineChart({
+      title: `B3D split sweep: ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: B3DSS.configs.map((key, ci) => {
         const c = f.configs.find((x) => x.key === key);
         return {
           name: key,
@@ -1705,10 +1732,47 @@ const b3dBaseSweepSection = [
   "再現: `node run-all.mjs` (results/expB3d_base_sweep.json, results/figB3d_base_*.svg)。",
 ].join("\n");
 
+const b3dSplitMode = (field, key) => B3DSS.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b3dSplitAt = (field, key, budget) => {
+  const c = b3dSplitMode(field, key);
+  return c.rmse[c.budgets.indexOf(budget)];
+};
+const b3dSplitTable = (field) => {
+  const f = B3DSS.fields.find((x) => x.field === field);
+  const cols = B3DSS.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b3dSplitMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b3dSplitSweepSection = [
+  "### B3D-3. ベース 4/8 × 分割 2/4",
+  "",
+  "B3D-2 の split 2 固定を緩め、ベース 4/8 に対して分割 2/4 を比較した。ベース 1/2 は B3D-2 の結果を使い、ここでは checker の中予算と scene の分割コストに効く 4/8 だけを見る。",
+  "",
+  "**scene**",
+  "",
+  b3dSplitTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dSplitTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dSplitTable("checker"),
+  "",
+  "**読み取り**:",
+  `- scene では split 4 が split 2 より全予算で良い (n8-s4 65536: ${f4(b3dSplitMode("scene", "one-n8-q50-s4").rmse.at(-1))} vs n8-s2 ${f4(b3dSplitMode("scene", "one-n8-q50-s2").rmse.at(-1))})。ただし n1/s2 の one-q50 は 65536 で 0.0373 と、n4/n8 の split 4 より良い。`,
+  `- smooth では n4-s2 が全予算で最良 (65536: ${f4(b3dSplitMode("smooth", "one-n4-q50-s2").rmse.at(-1))} vs n4-s4 ${f4(b3dSplitMode("smooth", "one-n4-q50-s4").rmse.at(-1))})。split 4 は smooth では基本的に不利 (n8 32768 のみ n8-s4 が 0.0081 で n8-s2 0.0082 を僅差で上回る)。`,
+  `- checker では n8-s4 が 1024–32768 で最良 (32768: ${f4(b3dSplitAt("checker", "one-n8-q50-s4", 32768))} vs n8-s2 ${f4(b3dSplitAt("checker", "one-n8-q50-s2", 32768))} / n4-s2 ${f4(b3dSplitAt("checker", "one-n4-q50-s2", 32768))})。65536 では n8-s2 が最良 (0.3420 vs n8-s4 0.3457) で、split 4 の利得は予算とともに消える。`,
+  "- 含意: ベース 8 / 分割 4 は checker の中予算 (32768 まで) で最良の組み合わせ、65536 ではベース 8 / 分割 2 が勝つ。scene は split 4 が有利、smooth は split 2 が有利で、場と予算で分割数も変える必要がある。n1/s2 の smooth/scene 優位は残るため、次に必要なのは n1 vs n8 と split 2 vs 4 を安い統計で選ぶ選択器か、予算別の固定規則。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d_split_sweep.json, results/figB3d_split_*.svg)。",
+].join("\n");
+
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは results/expA.json ... results/expI.json、results/expB_finestbase.json、results/expB3d.json、および results/expB3d_base_sweep.json。
+詳細な生データは results/expA.json ... results/expI.json、results/expB_finestbase.json、results/expB3d.json、results/expB3d_base_sweep.json、および results/expB3d_split_sweep.json。
 
 ## A. 非線形ウェーブレット近似
 
@@ -1750,6 +1814,8 @@ ${b2cSection}
 ${b3dSection}
 
 ${b3dBaseSweepSection}
+
+${b3dSplitSweepSection}
 
 ## C. 多重解像度制御変量
 
@@ -2381,11 +2447,12 @@ ${w4Table}
 22. 予算適応ベース: ベース点数を予算の 50% 以下に抑えた最も細かいベース (q50) は、2048 以降でパイロットを 3 場すべてで上回る (scene 16384: 0.0475 vs 0.0535、smooth: 0.0040 vs 0.0083、checker: 0.1641 vs 0.2438)。q25 より 512/2048/8192/32768 で良く、16384/65536 では同じベースになる。256/512/1024 の checker だけパイロットが良い。分割 4 点は scene の 16384 以外で不利。
 23. 3D オクトリー: 単一ベース + 2 分割は smooth を全予算で上回り、scene も 65536 で pilot を上回る (${f4(b3dMode("scene", "one-q50").rmse.at(-1))} vs ${f4(b3dMode("scene", "pilot").rmse.at(-1))}) が、checker では 32768 まで pilot が良い (${f4(b3dAt("checker", "pilot", 32768))} vs ${f4(b3dAt("checker", "one-q50", 32768))})。ベース 8 点版は checker の 65536 でのみ逆転 (${f4(b3dMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))}) し、scene/smooth では単一ベースに劣る。3D では 2D の finest-base 単一サンプル recipe は smooth/scene には転移するが、斜め不連続の checker には 8 ベース点か pilot が必要。
 24. 3D ベースサンプル数 (1/2/4/8, split 2): smooth/scene は one-n1 が全予算で最良 (scene 65536: ${f4(b3dSweepMode("scene", "one-n1-q50-s2").rmse.at(-1))} vs one-n8 ${f4(b3dSweepMode("scene", "one-n8-q50-s2").rmse.at(-1))}、smooth: ${f4(b3dSweepMode("smooth", "one-n1-q50-s2").rmse.at(-1))} vs one-n4 ${f4(b3dSweepMode("smooth", "one-n4-q50-s2").rmse.at(-1))})。checker は one-n1 が全予算で最悪、one-n8 が 1024/2048/8192/16384/65536 で最良、one-n4 が 4096/32768 で最良 (32768: ${f4(b3dSweepAt("checker", "one-n4-q50-s2", 32768))} vs one-n8 ${f4(b3dSweepAt("checker", "one-n8-q50-s2", 32768))})、one-n2 は最良にならない。pilot は 32768 まで checker で最良 (32768: ${f4(b3dAt("checker", "pilot", 32768))} vs one-n4 ${f4(b3dSweepAt("checker", "one-n4-q50-s2", 32768))} 僅差) で、one-n8 は 65536 でのみ逆転 (${f4(b3dSweepMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))})。checker の最適ベース数は予算依存で、4 と 8 の選択が残る。
+25. 3D ベース 4/8 × 分割 2/4: scene は split 4 が split 2 より全予算で良い (n8-s4 65536: ${f4(b3dSplitMode("scene", "one-n8-q50-s4").rmse.at(-1))} vs n8-s2 ${f4(b3dSplitMode("scene", "one-n8-q50-s2").rmse.at(-1))}) だが n1/s2 の one-q50 は 0.0373 で最良。smooth は n4-s2 が全予算で最良 (65536: ${f4(b3dSplitMode("smooth", "one-n4-q50-s2").rmse.at(-1))} vs n4-s4 ${f4(b3dSplitMode("smooth", "one-n4-q50-s4").rmse.at(-1))}) で split 4 は基本的に不利。checker は n8-s4 が 1024–32768 で最良 (32768: ${f4(b3dSplitAt("checker", "one-n8-q50-s4", 32768))} vs n8-s2 ${f4(b3dSplitAt("checker", "one-n8-q50-s2", 32768))} / n4-s2 ${f4(b3dSplitAt("checker", "one-n4-q50-s2", 32768))})、65536 では n8-s2 が最良 (0.3420 vs n8-s4 0.3457)。split 4 は checker の中予算と scene を改善し、smooth と 65536 checker では split 2 が勝つ。n1 vs n8 と split 2 vs 4 の選択器/予算規則が残る。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D の斜め不連続 (checker) では単一ベースが pilot に負け、8 ベース点でも 65536 のみ逆転する。1/2/4/8 のスイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良になるが、4 vs 8 の選択と pilot との低予算使い分けは未解決。3D/real scene の遮蔽・非線形視差、ベースレベル 5/6/7 や予算 50% キャップ下での局所分散推定の妥当性は未検証。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D の斜め不連続 (checker) では単一ベースが pilot に負け、8 ベース点でも 65536 のみ逆転する。1/2/4/8 のスイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良になり、4/8 × 2/4 では n8/split4 が checker の 32768 まで、n8/split2 が 65536 で最良。n1/s2 は smooth/scene で最良のまま。n1 vs n8 と split 2 vs 4 の選択器/予算規則、pilot との低予算使い分けは未解決。3D/real scene の遮蔽・非線形視差、ベースレベル 5/6/7 や予算 50% キャップ下での局所分散推定の妥当性は未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。

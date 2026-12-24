@@ -322,3 +322,24 @@ export function runExpB3DBaseSweep({ seeds = SEEDS, budgets = BUDGETS, fieldName
   }));
   return runB3DComparison(configs, { seeds, budgets, fieldNames });
 }
+
+// At the two base counts that matter for checker, compare split 2 and split 4.
+// The base-count sweep fixed split 2; this isolates whether more samples per
+// split buy enough accuracy to offset the fewer splits the budget allows.
+export function runExpB3DSplitSweep({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const opts = (n, split) => ({
+    varianceMode: "neighbor",
+    initSamples: n,
+    minSamplesToSplit: 1,
+    splitSamples: split,
+    allowSingleSample: true,
+    baseLevel: PIXEL_LEVEL3,
+    baseBudgetFrac: 0.5,
+  });
+  const configs = [4, 8].flatMap((n) => [2, 4].map((split) => ({
+    key: `one-n${n}-q50-s${split}`,
+    label: `${n} base / ${split} split / neighbor (base <= 50% budget)`,
+    opts: opts(n, split),
+  })));
+  return runB3DComparison(configs, { seeds, budgets, fieldNames });
+}
