@@ -1,4 +1,4 @@
-import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor, runExpBBaseLevel } from "../experiments/expB_adaptive_sampling.mjs";
+import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase } from "../experiments/expB_adaptive_sampling.mjs";
 import { FIELDS } from "../src/fields.mjs";
 
 let failed = 0;
@@ -92,6 +92,32 @@ const finite = (a) => a.every(Number.isFinite);
   check("runExpBBaseLevel: four configs", out.configs.length === 4);
   let ok = out.fields[0].configs.every((c) => c.budgets.length === 1 && finite(c.rmse) && finite(c.std));
   check("runExpBBaseLevel: finite curves", ok);
+}
+
+// The budget-adaptive base study exposes the expected configs and finite curves.
+{
+  const out = runExpBFinestBase({ seeds: 2, budgets: [4096, 16384], fieldNames: ["scene"] });
+  check("runExpBFinestBase: four configs", out.configs.length === 4);
+  let ok = out.fields[0].configs.every((c) => c.budgets.length === 2 && finite(c.rmse) && finite(c.std));
+  check("runExpBFinestBase: finite curves", ok);
+}
+
+// The 50% base cap still leaves room for refinement and respects the budget.
+{
+  const field = FIELDS.scene.fn;
+  const gt = groundTruth(field);
+  const { img, spent } = adaptiveRender(field, 1024, 13, {
+    varianceMode: "neighbor",
+    initSamples: 1,
+    minSamplesToSplit: 1,
+    splitSamples: 2,
+    allowSingleSample: true,
+    baseLevel: 7,
+    baseBudgetFrac: 0.5,
+  });
+  const err = Math.sqrt(mseGT(img, gt));
+  check("base-budget cap: budget respected", spent <= 1024, `spent ${spent}`);
+  check("base-budget cap: finite error", Number.isFinite(err));
 }
 
 if (failed > 0) {

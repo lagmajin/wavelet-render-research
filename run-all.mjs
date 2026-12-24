@@ -2,7 +2,7 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
-import { runExpB, runExpBDP, runExpBNeighbor, runExpBBaseLevel, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
+import { runExpB, runExpBDP, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
@@ -40,6 +40,8 @@ console.log("exp B: one-sample variance prediction ...");
 const BN = runExpBNeighbor({ budgets: [256, 512, 1024, 2048, 4096, 8192], fieldNames: ["scene", "smooth", "checker"] });
 console.log("exp B: base level ...");
 const BL = runExpBBaseLevel();
+console.log("exp B: finest affordable base ...");
+const BF = runExpBFinestBase();
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -238,6 +240,31 @@ for (const f of BL.fields) {
     }),
   );
 }
+writeFileSync(`${OUT}/expB_finestbase.json`, JSON.stringify(BF, null, 2));
+for (const f of BF.fields) {
+  writeFileSync(
+    `${OUT}/figB_finestbase_${f.field}.svg`,
+    lineChart({
+      title: `B: finest affordable base level -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: BF.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
@@ -1516,10 +1543,43 @@ const b2bSection = [
   "- 含意: 単一サンプル適応ではベースレベルを予算で選ぶ (予算が許す限り細かく) ことが、ロバスト化や分割数より効く。固定の粗いベースはエッジ主体で不利。",
 ].join("\n");
 
+const b2cMode = (field, key) => BF.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b2cTable = (field) => {
+  const f = BF.fields.find((x) => x.field === field);
+  const cols = BF.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b2cMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b2cSection = [
+  "### B2c. 予算で決めるベースレベル (finest affordable base)",
+  "",
+  "B2b は 4096–16384 で b3/b4/b5 を比較した。ここではベースレベルを予算から決める。`baseLevel=7` を指定し、ベース点数が予算の 25% または 50% 以下になる最も細かいレベルまで自動で下げる (q25/q50)。分割 2 点・隣接差分散・ベース 1 点。予算 256–65536、10 シード。q50-s4 は同じ 50% 条件で分割を 4 点にしたもの。",
+  "",
+  "**scene**",
+  "",
+  b2cTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b2cTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b2cTable("checker"),
+  "",
+  "**読み取り**:",
+  "- q50 は 2048 以降でパイロットを 3 場すべてで上回る (scene 16384: 0.0475 vs 0.0535、smooth: 0.0040 vs 0.0083、checker: 0.1641 vs 0.2438)。256/512/1024 では checker でパイロットに負ける (512: 0.4376 vs 0.3964) が、smooth では大差で勝つ (512: 0.0193 vs 0.0430)。",
+  "- q50 は q25 より 512/2048/8192/32768 で良い。これはベース予算の 50% まで許すことで、512 では b4 (256 点)、2048 では b5 (1024 点)、8192 では b6 (4096 点)、32768 では b7 (16384 点) が使えるため。16384/65536 では q25 と同じベース (b6/b7) になり、差がない。",
+  "- q50-s4 は scene の 16384 でわずかに良い (0.0449 vs 0.0475) が、smooth/checker の多くの予算で悪い。分割 2 点が総合で最良。",
+  "- 含意: 単一サンプル適応では、固定の b5 ではなく「予算の 50% までベースに使う最も細かいベースレベル」が実用的。低予算の checker だけはパイロットの方が良いので、2048 未満は用途に応じて使い分ける。",
+  "",
+  "再現: `node run-all.mjs` (results/expB_finestbase.json, results/figB_finestbase_*.svg)。",
+].join("\n");
+
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは \`results/expA.json\` ... \`results/expI.json\`。
+詳細な生データは results/expA.json ... results/expI.json、および results/expB_finestbase.json。
 
 ## A. 非線形ウェーブレット近似
 
@@ -1555,6 +1615,8 @@ ${bdpTable}可視化: \`scene_adaptive_N4096.pgm\` (適応, 400 リーフ) と \
 ${b2Section}
 
 ${b2bSection}
+
+${b2cSection}
 
 ## C. 多重解像度制御変量
 
@@ -2183,11 +2245,12 @@ ${w4Table}
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 20. 単一サンプル四分木: 分割時 2 点 + 隣接差分散なら smooth は全予算で 8 サンプルパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。エッジ主体 (scene) ではパイロットが勝つ (8192: 0.0603 vs 0.0743)。中央値ロバスト化は効かず、プール分散は代替にならない (0.0407)。パイロットは低予算の局所分散を得る手段で、予測器の良し悪しは場の正則性と分散推定の細かさに依存する。
 21. ベースレベル: 単一サンプル開始ではベースの細かさが効く。b5 (4×4) は smooth/checker でパイロットを全予算で上回る (smooth 4096: 0.0079 vs 0.0155、checker 4096: 0.2705 vs 0.3268)、scene も 4096/8192 で同等以上 (16384 のみ 0.0559 vs 0.0506 とわずかに負ける)。b3 の gap はロバスト化ではなくマップの粗さ。予算が許す限りベースを細かくする。
+22. 予算適応ベース: ベース点数を予算の 50% 以下に抑えた最も細かいベース (q50) は、2048 以降でパイロットを 3 場すべてで上回る (scene 16384: 0.0475 vs 0.0535、smooth: 0.0040 vs 0.0083、checker: 0.1641 vs 0.2438)。q25 より 512/2048/8192/32768 で良く、16384/65536 では同じベースになる。256/512/1024 の checker だけパイロットが良い。分割 4 点は scene の 16384 以外で不利。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D や実シーンの遮蔽・非線形視差、ベースレベル 5 (4×4) や 3D での局所分散推定の妥当性は未検証。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D や実シーンの遮蔽・非線形視差、ベースレベル 5/6/7 (4×4/2×2/1×1) や予算 50% キャップ下での局所分散推定の妥当性は未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。

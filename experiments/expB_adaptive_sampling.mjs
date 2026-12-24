@@ -105,6 +105,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     prior = false,
     shrink = 0,
     varianceMode = undefined,
+    baseBudgetFrac = 0.25,
     allowSingleSample = false,
   } = opts;
   const rng = mulberry32(seed);
@@ -121,10 +122,12 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
   };
 
   const leaves = [];
-  // Keep at least a quarter of the budget for refinement: if the requested
-  // base level would need more samples than that, use a coarser base level.
+  // Keep a configurable fraction (default: a quarter) of the budget for
+  // refinement: if the requested base level would need more than that, use a
+  // coarser base level.
   let bLevel = baseLevel;
-  while (bLevel > 0 && (1 << bLevel) ** 2 > (budget >> 2)) bLevel--;
+  const baseBudget = Math.floor(budget * baseBudgetFrac);
+  while (bLevel > 0 && (1 << bLevel) ** 2 > baseBudget) bLevel--;
   const B0 = 1 << bLevel;
   const rootSize = GRID >> bLevel;
   const initN = allowSingleSample
@@ -674,6 +677,57 @@ export function runExpBBaseLevel({ seeds = 5, budgets = [4096, 8192, 16384], fie
       key: "one2-b5",
       label: "1 base / 2 split / neighbor (base 5)",
       opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: 5 },
+    },
+  ];
+  const out = { seeds, budgets, configs: configs.map((c) => c.key), fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS[fname].fn;
+    const gt = groundTruth(field);
+    const row = { field: fname, label: FIELDS[fname].label, configs: [] };
+    for (const cfg of configs) {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender(field, budget, 100 + s, cfg.opts);
+          errs.push(Math.sqrt(mseGT(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      row.configs.push({
+        key: cfg.key,
+        label: cfg.label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      });
+    }
+    out.fields.push(row);
+  }
+  return out;
+}
+
+// Budget-adaptive base level: use the finest base grid whose sample count
+// stays within a fraction of the budget, then single-sample leaves with
+// neighbor-difference variance. This tests the B2b hypothesis at the full
+// budget range, including base levels 6/7 that only become affordable at
+// high budgets. q25/q50 vary how much of the budget may go to the base grid.
+export function runExpBFinestBase({ seeds = 10, budgets = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536], fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const configs = [
+    { key: "pilot-b3", label: "pilot (base 3)", opts: {} },
+    {
+      key: "one2-q25",
+      label: "1 base / 2 split / neighbor (base <= 25% budget)",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: PIXEL_LEVEL, baseBudgetFrac: 0.25 },
+    },
+    {
+      key: "one2-q50",
+      label: "1 base / 2 split / neighbor (base <= 50% budget)",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: PIXEL_LEVEL, baseBudgetFrac: 0.5 },
+    },
+    {
+      key: "one2-q50-s4",
+      label: "same, split 4",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 4, allowSingleSample: true, baseLevel: PIXEL_LEVEL, baseBudgetFrac: 0.5 },
     },
   ];
   const out = { seeds, budgets, configs: configs.map((c) => c.key), fields: [] };
