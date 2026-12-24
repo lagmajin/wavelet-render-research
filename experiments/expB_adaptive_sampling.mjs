@@ -28,6 +28,7 @@ class Block {
     this.oy = oy;
     this.samples = []; // [x, y, value]
     this.children = null;
+    this.predVar = null; // variance estimate for a leaf with a single sample
   }
   get size() {
     return 1 << (PIXEL_LEVEL - this.level);
@@ -50,6 +51,9 @@ class Block {
     let s = 0;
     for (const p of this.samples) s += (p[2] - m) ** 2;
     return s / (n - 1);
+  }
+  get variance() {
+    return this.n >= 2 ? this.sampleVar : (this.predVar ?? 0);
   }
 }
 
@@ -100,6 +104,8 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     merge = false,
     prior = false,
     shrink = 0,
+    varianceMode = undefined,
+    allowSingleSample = false,
   } = opts;
   const rng = mulberry32(seed);
   let spent = 0;
@@ -117,12 +123,40 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
   const leaves = [];
   const B0 = 1 << baseLevel;
   const rootSize = GRID >> baseLevel;
-  const initN = Math.max(2, Math.min(initSamples, Math.floor(budget / (B0 * B0))));
+  const initN = allowSingleSample
+    ? Math.max(1, Math.min(initSamples, Math.floor(budget / (B0 * B0))))
+    : Math.max(2, Math.min(initSamples, Math.floor(budget / (B0 * B0))));
+  const baseGrid = [];
   for (let r = 0; r < B0; r++) {
+    const row = [];
     for (let c = 0; c < B0; c++) {
       const b = new Block(baseLevel, c * rootSize, r * rootSize);
       sampleBlock(b, initN);
+      row.push(b);
       leaves.push(b);
+    }
+    baseGrid.push(row);
+  }
+  // Neighbor-difference variance: with one sample per base block the local
+  // variance is unknown, but the squared difference between adjacent block
+  // means is a local proxy. Used only when the leaf itself has a single sample.
+  // "neighbor-robust" takes the median of the four squared differences so one
+  // edge cannot set the variance of a whole block.
+  const neighborPredVar = (b, r, c, robust) => {
+    const ds = [];
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nb = baseGrid[(r + dr + B0) % B0][(c + dc + B0) % B0];
+      ds.push((nb.mean - b.mean) ** 2);
+    }
+    ds.sort((a, b) => a - b);
+    return robust ? (ds[1] + ds[2]) / 2 : ds.reduce((a, b) => a + b, 0) / ds.length;
+  };
+  if (varianceMode === "neighbor" || varianceMode === "neighbor-robust") {
+    const robust = varianceMode === "neighbor-robust";
+    for (let r = 0; r < B0; r++) {
+      for (let c = 0; c < B0; c++) {
+        baseGrid[r][c].predVar = neighborPredVar(baseGrid[r][c], r, c, robust);
+      }
     }
   }
 
@@ -135,30 +169,45 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
       }
     }
     // Reuse every sample: assign it to the child that contains it.
+    const parentVar = b.variance;
     for (const p of b.samples) {
       const ci = (p[1] >= b.oy + half ? 2 : 0) + (p[0] >= b.ox + half ? 1 : 0);
       children[ci].samples.push(p);
     }
     b.samples = [];
     b.children = children;
-    for (const ch of children) sampleBlock(ch, splitSamples);
+    for (const ch of children) {
+      ch.predVar = parentVar;
+      sampleBlock(ch, splitSamples);
+    }
     const i = leaves.indexOf(b);
     leaves.splice(i, 1, ...children);
   };
 
   // Greedy refinement. "variance" splits the leaf with the largest
   // area * sample variance. "rate-distortion" compares the bias reduction per
+  // Greedy refinement. "variance" splits the leaf with the largest
+  // area * sample variance. "rate-distortion" compares the bias reduction per
   // sample of a split, A_b D_b^2 / (4 K), against the best variance reduction
   // per sample of simply drawing one more sample, max_b A_b D_b^2 / n_b^2,
   // and stops refining when sampling wins.
+  // varianceOf lets a single-sample leaf use a predicted variance instead of 0.
+  let levelVar = null;
+  const varianceOf = (b) => {
+    if (b.n >= 2) return b.sampleVar;
+    if (varianceMode === "neighbor" || varianceMode === "neighbor-robust") return b.predVar ?? 0;
+    if (varianceMode === "level") return levelVar?.get(b.level) ?? 0;
+    return 0;
+  };
+
   for (;;) {
     let best = null;
     let bestSplitScore = 0;
     let bestSampleScore = 0;
     // Pooled within-level variance prior, used for leaves with a single sample
     // (their own variance estimate is undefined).
-    let levelVar = null;
-    if (prior) {
+    levelVar = null;
+    if (varianceMode === undefined ? prior : varianceMode === "level") {
       const sums = new Map();
       const counts = new Map();
       for (const b of leaves) {
@@ -171,7 +220,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
     }
     for (const b of leaves) {
       if (b.n < 1) continue;
-      const variance = b.n >= 2 ? b.sampleVar : levelVar?.get(b.level) ?? 0;
+      const variance = varianceOf(b);
       const v = priority === "area" ? b.area : b.area * variance;
       if (b.level < PIXEL_LEVEL && b.n >= (prior ? 1 : minSamplesToSplit)) {
         const score = v / (4 * splitSamples);
@@ -192,7 +241,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
   // partition: n_b proportional to sqrt(area_b * var_b).
   const remaining = budget - spent;
   if (remaining > 0) {
-    const weights = leaves.map((b) => Math.sqrt(b.area * Math.max(b.sampleVar, 1e-12)));
+    const weights = leaves.map((b) => Math.sqrt(b.area * Math.max(varianceOf(b), 1e-12)));
     const total = weights.reduce((a, b) => a + b, 0);
     let assigned = 0;
     const counts = weights.map((w) => Math.floor((remaining * w) / total));
@@ -533,6 +582,70 @@ export function runExpB({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene
       uniformBest,
       uniformBestLevel,
     });
+  }
+  return out;
+}
+
+// Compare the usual n>=2 pilot against single-sample leaves whose variance
+// is predicted (pooled per level, or from neighbour block means). All modes
+// spend the same budget; the question is whether the pilot is needed at all.
+export function runExpBNeighbor({ seeds = 5, budgets = [256, 512, 1024, 2048, 4096, 8192, 16384], fieldNames = ["scene", "smooth"] } = {}) {
+  const modes = [
+    { key: "pilot", label: "8-sample pilot (n>=2)", opts: {} },
+    {
+      key: "one8-level",
+      label: "1 base sample, 8 on split, pooled level variance",
+      opts: { varianceMode: "level", initSamples: 1, minSamplesToSplit: 1, splitSamples: 8, allowSingleSample: true },
+    },
+    {
+      key: "one8-neighbor",
+      label: "1 base sample, 8 on split, neighbor-difference variance",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 8, allowSingleSample: true },
+    },
+    {
+      key: "one1-neighbor",
+      label: "1 sample everywhere, neighbor-difference variance",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 1, allowSingleSample: true },
+    },
+    {
+      key: "one1-neighbor-robust",
+      label: "1 sample everywhere, robust (median) neighbor variance",
+      opts: { varianceMode: "neighbor-robust", initSamples: 1, minSamplesToSplit: 1, splitSamples: 1, allowSingleSample: true },
+    },
+    {
+      key: "one2-neighbor",
+      label: "1 base sample, 2 on split, neighbor-difference variance",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true },
+    },
+    {
+      key: "one2-neighbor-robust",
+      label: "1 base sample, 2 on split, robust neighbor variance",
+      opts: { varianceMode: "neighbor-robust", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true },
+    },
+  ];
+  const out = { seeds, budgets, modes: modes.map((m) => m.key), fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS[fname].fn;
+    const gt = groundTruth(field);
+    const row = { field: fname, label: FIELDS[fname].label, modes: [] };
+    for (const mode of modes) {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender(field, budget, 100 + s, mode.opts);
+          errs.push(Math.sqrt(mseGT(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      row.modes.push({
+        key: mode.key,
+        label: mode.label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      });
+    }
+    out.fields.push(row);
   }
   return out;
 }

@@ -1,0 +1,71 @@
+import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor } from "../experiments/expB_adaptive_sampling.mjs";
+import { FIELDS } from "../src/fields.mjs";
+
+let failed = 0;
+function check(name, ok, detail = "") {
+  if (!ok) {
+    failed++;
+    console.error(`FAIL ${name} ${detail}`);
+  } else {
+    console.log(`ok   ${name}`);
+  }
+}
+
+const finite = (a) => a.every(Number.isFinite);
+
+// Regression: the default pilot path must be unchanged.
+{
+  const field = FIELDS.scene.fn;
+  const gt = groundTruth(field);
+  const { img, spent } = adaptiveRender(field, 256, 100);
+  const err = Math.sqrt(mseGT(img, gt));
+  check("pilot regression (scene N=256 seed 100)", Math.abs(err - 0.10458) < 1e-4, err.toFixed(6));
+  check("pilot respects the budget", spent <= 256, `spent ${spent}`);
+}
+
+// Single-sample leaves: the estimator has to be finite and positive on a
+// smooth field, and the budget must still be respected.
+{
+  const field = FIELDS.smooth.fn;
+  const opts = { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 1, allowSingleSample: true };
+  const { img, leafList, leaves, spent } = adaptiveRender(field, 64, 7, opts);
+  check("single-sample base leaves (N=64)", leaves === 64 && leafList.every((b) => b.n === 1));
+  check("neighbor variance is finite and positive", leafList.every((b) => Number.isFinite(b.predVar) && b.predVar > 0));
+  check("single-sample render is finite", finite(img));
+  check("single-sample respects the budget", spent <= 64, `spent ${spent}`);
+}
+
+// A constant field must not produce NaN through the zero-variance path.
+{
+  const field = () => 0.5;
+  const gt = groundTruth(field);
+  const { img, spent } = adaptiveRender(field, 256, 3, {
+    varianceMode: "neighbor",
+    initSamples: 1,
+    minSamplesToSplit: 1,
+    splitSamples: 1,
+    allowSingleSample: true,
+  });
+  const err = Math.sqrt(mseGT(img, gt));
+  check("constant field: finite error", Number.isFinite(err) && err === 0, err.toFixed(6));
+  check("constant field: budget respected", spent <= 256, `spent ${spent}`);
+}
+
+// The comparison table is finite and every mode covers every budget.
+{
+  const out = runExpBNeighbor({ seeds: 2, budgets: [256, 1024], fieldNames: ["scene", "smooth"] });
+  check("runExpBNeighbor: two fields", out.fields.length === 2);
+  check("runExpBNeighbor: seven modes", out.modes.length === 7);
+  let ok = true;
+  for (const f of out.fields) {
+    for (const m of f.modes) {
+      if (m.budgets.length !== 2 || !finite(m.rmse) || !finite(m.std)) ok = false;
+    }
+  }
+  check("runExpBNeighbor: finite RMSE curves", ok);
+}
+
+if (failed > 0) {
+  console.error(`${failed} check(s) failed`);
+  process.exit(1);
+}

@@ -2,7 +2,7 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
-import { runExpB, runExpBDP, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
+import { runExpB, runExpBDP, runExpBNeighbor, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
@@ -36,6 +36,8 @@ console.log("exp B: adaptive sampling ...");
 const B = runExpB();
 console.log("exp B: exact DP partition ...");
 const BDP = runExpBDP();
+console.log("exp B: one-sample variance prediction ...");
+const BN = runExpBNeighbor({ budgets: [256, 512, 1024, 2048, 4096, 8192], fieldNames: ["scene", "smooth", "checker"] });
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -185,6 +187,30 @@ const O = runExpO();
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
 writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
 writeFileSync(`${OUT}/expB_dp.json`, JSON.stringify(BDP, null, 2));
+writeFileSync(`${OUT}/expB_neighbor.json`, JSON.stringify(BN, null, 2));
+for (const f of BN.fields) {
+  writeFileSync(
+    `${OUT}/figB_neighbor_${f.field}.svg`,
+    lineChart({
+      title: `B: one-sample quadtree with predicted variance -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: BN.modes.map((key, mi) => {
+        const m = f.modes.find((x) => x.key === key);
+        return {
+          name: m.label,
+          points: m.budgets.map((b, i) => [b, m.rmse[i]]),
+          err: m.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][mi % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
@@ -1399,6 +1425,38 @@ const bdpTable = table(
       }),
   ),
 );
+const b2Mode = (field, key) => BN.fields.find((f) => f.field === field).modes.find((m) => m.key === key);
+const b2Table = (field) => {
+  const f = BN.fields.find((x) => x.field === field);
+  const cols = BN.modes;
+  const rows = f.modes[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b2Mode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b2Section = [
+  "### B2. 単一サンプル四分木と分散予測 (pilot の代替)",
+  "",
+  "8 サンプルのパイロットを廃し、葉が 1 サンプルでも使える分散推定で分割・配分する。`varianceMode` (level / neighbor / neighbor-robust) と `initSamples` / `minSamplesToSplit` / `splitSamples` / `allowSingleSample` を変えた 7 モード。`neighbor` はベースブロックの隣接ブロック平均の二乗差の平均、`neighbor-robust` はその中央値。`one1` は分割時 1 点 (全葉 1 サンプル)、`one2` は 2 点、`one8` は 8 点。5 シード、予算 256–8192。",
+  "",
+  "**scene**",
+  "",
+  b2Table("scene"),
+  "",
+  "**smooth**",
+  "",
+  b2Table("smooth"),
+  "",
+  "**checker**",
+  "",
+  b2Table("checker"),
+  "",
+  "**読み取り**:",
+  "- smooth では one2-neighbor が全予算でパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。one1-neighbor は 256 で最良 (0.0315) だが高予算では one2 が勝つ。分割時 2 点で子に n≥2 と局所分散を与えるのが効く。",
+  "- scene ではパイロットが全予算で勝つ (8192: 0.0603 vs 0.0743、1.23 倍)。one2-neighbor は 256 で最も近い (0.1092 vs 0.1039) が、予算が増えると差が開く。",
+  "- checker は混在で、pilot が 256/8192、one1-neighbor が 4096 (0.3167 vs 0.3268)、one8-neighbor が 2048 (0.3539) で最良。",
+  "- 中央値ロバスト化は gap を縮めない (smooth 8192: 0.0100 vs 0.0102、scene 8192: 0.0700 vs 0.0710 程度で、他予算では悪化)。scene の差は外れ値ではなく、粗いベース分散マップと splitSamples=1 での局所サンプル不足に由来する。",
+  "- プール分散 (one8-level) は代替にならない (smooth 8192: 0.0407)。n≥2 は原理的制約ではなく、局所分散推定の質と細かさの問題。",
+].join("\n");
+
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
@@ -1434,6 +1492,8 @@ ${bSections}
 - オラクル分散での厳密 DP 剪定と同じリーフ数の貪欲分割はほぼ一致する (比 1.000、scene の 304 リーフで DP が 10% 良いのみ)。貪欲分割則はオラクル設定でほぼ最適で、smooth 場のギャップは分割則ではなく推定側の問題だと再確認できる。
 
 ${bdpTable}可視化: \`scene_adaptive_N4096.pgm\` (適応, 400 リーフ) と \`scene_ground_truth.pgm\`。
+
+${b2Section}
 
 ## C. 多重解像度制御変量
 
@@ -2060,11 +2120,12 @@ ${w4Table}
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で約 ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)。float4 入出力・共有メモリ・複数行タイルはいずれも融合と同等で、帯域律速が確認された。マルチレベルは ping-pong 化で ${f4(gpu(4096, "multipp"))} ms (コピー版 ${f4(gpu(4096, "multi"))})、float4 化は ${f4(gpu(4096, "multippv"))} ms で頭打ち。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
+20. 単一サンプル四分木: 分割時 2 点 + 隣接差分散なら smooth は全予算で 8 サンプルパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。エッジ主体 (scene) ではパイロットが勝つ (8192: 0.0603 vs 0.0743)。中央値ロバスト化は効かず、プール分散は代替にならない (0.0407)。パイロットは低予算の局所分散を得る手段で、予測器の良し悪しは場の正則性と分散推定の細かさに依存する。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D や実シーンの遮蔽・非線形視差、ベースレベルを細かくした場合のコストは未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。
