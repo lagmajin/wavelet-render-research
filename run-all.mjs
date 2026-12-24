@@ -2,7 +2,7 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
-import { runExpB, runExpBDP, runExpBNeighbor, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
+import { runExpB, runExpBDP, runExpBNeighbor, runExpBBaseLevel, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
@@ -38,6 +38,8 @@ console.log("exp B: exact DP partition ...");
 const BDP = runExpBDP();
 console.log("exp B: one-sample variance prediction ...");
 const BN = runExpBNeighbor({ budgets: [256, 512, 1024, 2048, 4096, 8192], fieldNames: ["scene", "smooth", "checker"] });
+console.log("exp B: base level ...");
+const BL = runExpBBaseLevel();
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -204,6 +206,31 @@ for (const f of BN.fields) {
           points: m.budgets.map((b, i) => [b, m.rmse[i]]),
           err: m.std,
           color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][mi % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB_baselevel.json`, JSON.stringify(BL, null, 2));
+for (const f of BL.fields) {
+  writeFileSync(
+    `${OUT}/figB_baselevel_${f.field}.svg`,
+    lineChart({
+      title: `B: base level of the one-sample quadtree -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: BL.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
         };
       }),
       width: 760,
@@ -1457,6 +1484,38 @@ const b2Section = [
   "- プール分散 (one8-level) は代替にならない (smooth 8192: 0.0407)。n≥2 は原理的制約ではなく、局所分散推定の質と細かさの問題。",
 ].join("\n");
 
+const b2bMode = (field, key) => BL.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b2bTable = (field) => {
+  const f = BL.fields.find((x) => x.field === field);
+  const cols = BL.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b2bMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b2bSection = [
+  "### B2b. ベースレベルの細かさ (分散マップの局所性)",
+  "",
+  "B2 の単一サンプル開始で、ベースブロックを 3 (16×16) / 4 (8×8) / 5 (4×4) に変えた。ベース 1 点・分割 2 点・隣接差分散で、予算 4096–16384 (b5 はベース 1024 点が予算の 1/4 以下になる 4096 以降)。5 シード。",
+  "",
+  "**scene**",
+  "",
+  b2bTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b2bTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b2bTable("checker"),
+  "",
+  "**読み取り**:",
+  "- b5 (4×4 ベース) は smooth と checker でパイロットを全予算で上回る (smooth 4096: 0.0079 vs 0.0155、16384: 0.0050 vs 0.0083; checker 4096: 0.2705 vs 0.3268、16384: 0.1917 vs 0.2450)。scene も 4096/8192 でパイロット以上 (0.0631/0.0603 vs 0.0704/0.0603) で、16384 だけ 0.0559 vs 0.0506 とわずかに負ける。",
+  "- b3 (B2 の最良構成) は scene/checker でパイロットに負ける (checker 8192: 0.3600 vs 0.2823)。gap の原因はロバスト化や分割数ではなく、ベース分散マップの粗さだった。",
+  "- b3→b4→b5 の改善は smooth/checker で単調、scene の 4096 で大きい。ベースを細かくするほど分散推定が局所的になり、エッジ近傍の過大評価が局所化される。",
+  "- 注意: b5 は 4096 で予算の 25% (1024 点) をベースに使い、16384 では 6%。高予算で scene がわずかに戻るのは、細かいベースの推定ノイズか、パイロットの 8 点ローカル推定が高予算で有利になるためで、単一の原因ではない。",
+  "- 含意: 単一サンプル適応ではベースレベルを予算で選ぶ (予算が許す限り細かく) ことが、ロバスト化や分割数より効く。固定の粗いベースはエッジ主体で不利。",
+].join("\n");
+
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
@@ -1494,6 +1553,8 @@ ${bSections}
 ${bdpTable}可視化: \`scene_adaptive_N4096.pgm\` (適応, 400 リーフ) と \`scene_ground_truth.pgm\`。
 
 ${b2Section}
+
+${b2bSection}
 
 ## C. 多重解像度制御変量
 
@@ -2121,11 +2182,12 @@ ${w4Table}
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
 20. 単一サンプル四分木: 分割時 2 点 + 隣接差分散なら smooth は全予算で 8 サンプルパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。エッジ主体 (scene) ではパイロットが勝つ (8192: 0.0603 vs 0.0743)。中央値ロバスト化は効かず、プール分散は代替にならない (0.0407)。パイロットは低予算の局所分散を得る手段で、予測器の良し悪しは場の正則性と分散推定の細かさに依存する。
+21. ベースレベル: 単一サンプル開始ではベースの細かさが効く。b5 (4×4) は smooth/checker でパイロットを全予算で上回る (smooth 4096: 0.0079 vs 0.0155、checker 4096: 0.2705 vs 0.3268)、scene も 4096/8192 で同等以上 (16384 のみ 0.0559 vs 0.0506 とわずかに負ける)。b3 の gap はロバスト化ではなくマップの粗さ。予算が許す限りベースを細かくする。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D や実シーンの遮蔽・非線形視差、ベースレベルを細かくした場合のコストは未検証。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D や実シーンの遮蔽・非線形視差、ベースレベル 5 (4×4) や 3D での局所分散推定の妥当性は未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。

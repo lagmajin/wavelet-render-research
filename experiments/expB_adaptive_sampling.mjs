@@ -121,8 +121,12 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
   };
 
   const leaves = [];
-  const B0 = 1 << baseLevel;
-  const rootSize = GRID >> baseLevel;
+  // Keep at least a quarter of the budget for refinement: if the requested
+  // base level would need more samples than that, use a coarser base level.
+  let bLevel = baseLevel;
+  while (bLevel > 0 && (1 << bLevel) ** 2 > (budget >> 2)) bLevel--;
+  const B0 = 1 << bLevel;
+  const rootSize = GRID >> bLevel;
   const initN = allowSingleSample
     ? Math.max(1, Math.min(initSamples, Math.floor(budget / (B0 * B0))))
     : Math.max(2, Math.min(initSamples, Math.floor(budget / (B0 * B0))));
@@ -130,7 +134,7 @@ export function adaptiveRender(field, budget, seed, opts = {}) {
   for (let r = 0; r < B0; r++) {
     const row = [];
     for (let c = 0; c < B0; c++) {
-      const b = new Block(baseLevel, c * rootSize, r * rootSize);
+      const b = new Block(bLevel, c * rootSize, r * rootSize);
       sampleBlock(b, initN);
       row.push(b);
       leaves.push(b);
@@ -640,6 +644,55 @@ export function runExpBNeighbor({ seeds = 5, budgets = [256, 512, 1024, 2048, 40
       row.modes.push({
         key: mode.key,
         label: mode.label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      });
+    }
+    out.fields.push(row);
+  }
+  return out;
+}
+
+// Base-level study: with one sample per base leaf, does a finer base grid give
+// a more local variance map (and help edge-dominant content)? baseLevel 4/5
+// need enough budget for their base samples, so this runs at high budgets.
+export function runExpBBaseLevel({ seeds = 5, budgets = [4096, 8192, 16384], fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const configs = [
+    { key: "pilot-b3", label: "pilot (base 3)", opts: {} },
+    {
+      key: "one2-b3",
+      label: "1 base / 2 split / neighbor (base 3)",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true },
+    },
+    {
+      key: "one2-b4",
+      label: "1 base / 2 split / neighbor (base 4)",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: 4 },
+    },
+    {
+      key: "one2-b5",
+      label: "1 base / 2 split / neighbor (base 5)",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: 5 },
+    },
+  ];
+  const out = { seeds, budgets, configs: configs.map((c) => c.key), fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS[fname].fn;
+    const gt = groundTruth(field);
+    const row = { field: fname, label: FIELDS[fname].label, configs: [] };
+    for (const cfg of configs) {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender(field, budget, 100 + s, cfg.opts);
+          errs.push(Math.sqrt(mseGT(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      row.configs.push({
+        key: cfg.key,
+        label: cfg.label,
         budgets: perBudget.map((p) => p.budget),
         rmse: perBudget.map((p) => p.mean),
         std: perBudget.map((p) => p.std),

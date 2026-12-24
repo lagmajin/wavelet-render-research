@@ -1,4 +1,4 @@
-import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor } from "../experiments/expB_adaptive_sampling.mjs";
+import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor, runExpBBaseLevel } from "../experiments/expB_adaptive_sampling.mjs";
 import { FIELDS } from "../src/fields.mjs";
 
 let failed = 0;
@@ -29,8 +29,11 @@ const finite = (a) => a.every(Number.isFinite);
   const field = FIELDS.smooth.fn;
   const opts = { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 1, allowSingleSample: true };
   const { img, leafList, leaves, spent } = adaptiveRender(field, 64, 7, opts);
-  check("single-sample base leaves (N=64)", leaves === 64 && leafList.every((b) => b.n === 1));
-  check("neighbor variance is finite and positive", leafList.every((b) => Number.isFinite(b.predVar) && b.predVar > 0));
+  check("single-sample render: every leaf has >=1 sample", leafList.every((b) => b.n >= 1));
+  check(
+    "single-sample render: predicted variance finite/positive where n=1",
+    leafList.filter((b) => b.n === 1).every((b) => Number.isFinite(b.predVar) && b.predVar > 0),
+  );
   check("single-sample render is finite", finite(img));
   check("single-sample respects the budget", spent <= 64, `spent ${spent}`);
 }
@@ -63,6 +66,32 @@ const finite = (a) => a.every(Number.isFinite);
     }
   }
   check("runExpBNeighbor: finite RMSE curves", ok);
+}
+
+// The base level is reduced when it would consume more than a quarter of the
+// budget, so a fine base request still respects the budget and stays finite.
+{
+  const field = FIELDS.scene.fn;
+  const gt = groundTruth(field);
+  const { img, spent } = adaptiveRender(field, 1024, 11, {
+    varianceMode: "neighbor",
+    initSamples: 1,
+    minSamplesToSplit: 1,
+    splitSamples: 2,
+    allowSingleSample: true,
+    baseLevel: 5,
+  });
+  const err = Math.sqrt(mseGT(img, gt));
+  check("base-level guard: budget respected", spent <= 1024, `spent ${spent}`);
+  check("base-level guard: finite error", Number.isFinite(err));
+}
+
+// The base-level study exposes the expected configs and finite curves.
+{
+  const out = runExpBBaseLevel({ seeds: 2, budgets: [4096], fieldNames: ["scene"] });
+  check("runExpBBaseLevel: four configs", out.configs.length === 4);
+  let ok = out.fields[0].configs.every((c) => c.budgets.length === 1 && finite(c.rmse) && finite(c.std));
+  check("runExpBBaseLevel: finite curves", ok);
 }
 
 if (failed > 0) {

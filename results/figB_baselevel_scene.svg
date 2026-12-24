@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">B: base level of the one-sample quadtree -- scene (edges + texture)</text>
+<line x1="78" y1="46" x2="78" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="432" text-anchor="middle" font-size="11" fill="#4b5563">4096</text>
+<line x1="324" y1="46" x2="324" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="324" y="432" text-anchor="middle" font-size="11" fill="#4b5563">8192</text>
+<line x1="570" y1="46" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="570" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1.64e4</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.05</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.067</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.09</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<line x1="78" y1="204.96510612972847" x2="78" y2="193.50657794812605" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="204.96510612972847" x2="81" y2="204.96510612972847" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="193.50657794812605" x2="81" y2="193.50657794812605" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="324" y1="300.1106226759282" x2="324" y2="294.02265002575115" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="300.1106226759282" x2="327" y2="300.1106226759282" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="294.02265002575115" x2="327" y2="294.02265002575115" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="570" y1="412" x2="570" y2="402.01239722739416" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="412" x2="573" y2="412" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="402.01239722739416" x2="573" y2="402.01239722739416" stroke="#2563eb" stroke-width="1.2" opacity="0.55"/>
+<path d="M78.00,199.21 L324.00,297.06 L570.00,406.99" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="199.20981389049007" r="2.8" fill="#2563eb"/>
+<circle cx="324" cy="297.05928892392694" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="406.98642392940525" r="2.8" fill="#2563eb"/>
+<line x1="78" y1="92.06712140715598" x2="78" y2="46" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="92.06712140715598" x2="81" y2="92.06712140715598" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="46" x2="81" y2="46" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="324" y1="205.05725585388012" x2="324" y2="127.41501857239444" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="205.05725585388012" x2="327" y2="205.05725585388012" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="127.41501857239444" x2="327" y2="127.41501857239444" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="570" y1="300.57796639116384" x2="570" y2="217.08209861217452" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="300.57796639116384" x2="573" y2="300.57796639116384" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="217.08209861217452" x2="573" y2="217.08209861217452" stroke="#16a34a" stroke-width="1.2" opacity="0.55"/>
+<path d="M78.00,68.61 L324.00,165.04 L570.00,257.45" fill="none" stroke="#16a34a" stroke-width="2"/>
+<circle cx="78" cy="68.61295305727987" r="2.8" fill="#16a34a"/>
+<circle cx="324" cy="165.04183707719335" r="2.8" fill="#16a34a"/>
+<circle cx="570" cy="257.4489980933017" r="2.8" fill="#16a34a"/>
+<line x1="78" y1="167.0784658733797" x2="78" y2="139.56678611235066" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="167.0784658733797" x2="81" y2="167.0784658733797" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="139.56678611235066" x2="81" y2="139.56678611235066" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="324" y1="209.73112352020442" x2="324" y2="191.22282974509054" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="209.73112352020442" x2="327" y2="209.73112352020442" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="191.22282974509054" x2="327" y2="191.22282974509054" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="570" y1="294.9845752355152" x2="570" y2="278.52964595245675" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="294.9845752355152" x2="573" y2="294.9845752355152" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="278.52964595245675" x2="573" y2="278.52964595245675" stroke="#d97706" stroke-width="1.2" opacity="0.55"/>
+<path d="M78.00,153.17 L324.00,200.41 L570.00,286.70" fill="none" stroke="#d97706" stroke-width="2"/>
+<circle cx="78" cy="153.1725914201416" r="2.8" fill="#d97706"/>
+<circle cx="324" cy="200.40907053800055" r="2.8" fill="#d97706"/>
+<circle cx="570" cy="286.7034356878604" r="2.8" fill="#d97706"/>
+<line x1="78" y1="279.91331862298375" x2="78" y2="256.44673487102943" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="279.91331862298375" x2="81" y2="279.91331862298375" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="75" y1="256.44673487102943" x2="81" y2="256.44673487102943" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="324" y1="309.34234205369063" x2="324" y2="285.01993140686125" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="309.34234205369063" x2="327" y2="309.34234205369063" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="321" y1="285.01993140686125" x2="327" y2="285.01993140686125" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="570" y1="355.88897485066235" x2="570" y2="332.3633621368142" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="355.88897485066235" x2="573" y2="355.88897485066235" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<line x1="567" y1="332.3633621368142" x2="573" y2="332.3633621368142" stroke="#9333ea" stroke-width="1.2" opacity="0.55"/>
+<path d="M78.00,268.07 L324.00,297.06 L570.00,344.02" fill="none" stroke="#9333ea" stroke-width="2"/>
+<circle cx="78" cy="268.07086606147743" r="2.8" fill="#9333ea"/>
+<circle cx="324" cy="297.06386917089884" r="2.8" fill="#9333ea"/>
+<circle cx="570" cy="344.0164579734162" r="2.8" fill="#9333ea"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">sample budget N</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">RMSE</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">pilot-b3</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">one2-b3</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#d97706" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">one2-b4</text>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#9333ea" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">one2-b5</text>
+</svg>
