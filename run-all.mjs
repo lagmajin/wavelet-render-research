@@ -2,6 +2,7 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
+import { runExpB3D } from "./experiments/expB3d_adaptive_sampling.mjs";
 import { runExpB, runExpBDP, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
@@ -42,6 +43,8 @@ console.log("exp B: base level ...");
 const BL = runExpBBaseLevel();
 console.log("exp B: finest affordable base ...");
 const BF = runExpBFinestBase();
+console.log("exp B3D: octree adaptive sampling ...");
+const B3D = runExpB3D();
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -251,6 +254,31 @@ for (const f of BF.fields) {
       logX: true,
       logY: true,
       series: BF.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d.json`, JSON.stringify(B3D, null, 2));
+for (const f of B3D.fields) {
+  writeFileSync(
+    `${OUT}/figB3d_${f.field}.svg`,
+    lineChart({
+      title: `B3D: octree adaptive sampling -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: B3D.configs.map((key, ci) => {
         const c = f.configs.find((x) => x.key === key);
         return {
           name: key,
@@ -1576,10 +1604,43 @@ const b2cSection = [
   "再現: `node run-all.mjs` (results/expB_finestbase.json, results/figB_finestbase_*.svg)。",
 ].join("\n");
 
+const b3dMode = (field, key) => B3D.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b3dTable = (field) => {
+  const f = B3D.fields.find((x) => x.field === field);
+  const cols = B3D.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b3dMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b3dSection = [
+  "### B3D. 3D オクトリー適応サンプリング",
+  "",
+  "B2 の 2D 結果を 3D に拡張した。64^3 の真値に対し、smooth / scene / checker の合成 3D 場で予算 1024–65536、5 シード。pilot はベース 8 点・予算適応ベース、one-q50 はベース 1 点・分割 2 点・隣接差分散・ベース予算 50% 以下、one-q50-s4 は同じ分割 4 点、one-n8-q50-s2 はベース 8 点・分割 2 点。`adaptiveRender3D` のガードは `initSamples` を含めるため、全 config が同じベースサンプル数を使うようにしてある。",
+  "",
+  "**scene**",
+  "",
+  b3dTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dTable("checker"),
+  "",
+  "**読み取り**:",
+  `- smooth では one-q50 が全予算で最良 (65536: ${f4(b3dMode("smooth", "one-q50").rmse.at(-1))} vs pilot ${f4(b3dMode("smooth", "pilot").rmse.at(-1))})。2D の単一サンプル + 細かいベースは 3D 滑らかな場でも効く。`,
+  `- scene では one-q50-s4 が 4096–32768 で最良 (32768: ${f4(b3dMode("scene", "one-q50-s4").rmse[2])} vs pilot ${f4(b3dMode("scene", "pilot").rmse[2])})、65536 では one-q50 が最良 (${f4(b3dMode("scene", "one-q50").rmse.at(-1))} vs pilot ${f4(b3dMode("scene", "pilot").rmse.at(-1))})。分割 2/4 の使い分けは予算依存。`,
+  `- checker では pilot が 32768 まで最良 (32768: ${f4(b3dMode("checker", "pilot").rmse[2])} vs one-q50 ${f4(b3dMode("checker", "one-q50").rmse[2])}) で、one-n8-q50-s2 が 65536 でのみ逆転する (${f4(b3dMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))})。単一ベースの one-q50 は全予算で最も悪い。`,
+  "- 含意: 2D の「予算が許す限り細かいベース + 単一サンプル」は 3D の smooth/scene には転移するが、斜めの不連続面が多い checker では不十分。3D ではベース 8 点か pilot が必要で、単一ベースだけでは場に依存した性能になる。2D の finest-base 規則は必要条件だが 3D では十分条件ではない。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d.json, results/figB3d_*.svg)。",
+].join("\n");
+
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは results/expA.json ... results/expI.json、および results/expB_finestbase.json。
+詳細な生データは results/expA.json ... results/expI.json、results/expB_finestbase.json、および results/expB3d.json。
 
 ## A. 非線形ウェーブレット近似
 
@@ -1617,6 +1678,8 @@ ${b2Section}
 ${b2bSection}
 
 ${b2cSection}
+
+${b3dSection}
 
 ## C. 多重解像度制御変量
 
@@ -2246,11 +2309,12 @@ ${w4Table}
 20. 単一サンプル四分木: 分割時 2 点 + 隣接差分散なら smooth は全予算で 8 サンプルパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。エッジ主体 (scene) ではパイロットが勝つ (8192: 0.0603 vs 0.0743)。中央値ロバスト化は効かず、プール分散は代替にならない (0.0407)。パイロットは低予算の局所分散を得る手段で、予測器の良し悪しは場の正則性と分散推定の細かさに依存する。
 21. ベースレベル: 単一サンプル開始ではベースの細かさが効く。b5 (4×4) は smooth/checker でパイロットを全予算で上回る (smooth 4096: 0.0079 vs 0.0155、checker 4096: 0.2705 vs 0.3268)、scene も 4096/8192 で同等以上 (16384 のみ 0.0559 vs 0.0506 とわずかに負ける)。b3 の gap はロバスト化ではなくマップの粗さ。予算が許す限りベースを細かくする。
 22. 予算適応ベース: ベース点数を予算の 50% 以下に抑えた最も細かいベース (q50) は、2048 以降でパイロットを 3 場すべてで上回る (scene 16384: 0.0475 vs 0.0535、smooth: 0.0040 vs 0.0083、checker: 0.1641 vs 0.2438)。q25 より 512/2048/8192/32768 で良く、16384/65536 では同じベースになる。256/512/1024 の checker だけパイロットが良い。分割 4 点は scene の 16384 以外で不利。
+23. 3D オクトリー: 単一ベース + 2 分割は smooth を全予算で上回り、scene も 65536 で pilot を上回る (${f4(b3dMode("scene", "one-q50").rmse.at(-1))} vs ${f4(b3dMode("scene", "pilot").rmse.at(-1))}) が、checker では 32768 まで pilot が良い (${f4(b3dMode("checker", "pilot").rmse[2])} vs ${f4(b3dMode("checker", "one-q50").rmse[2])})。ベース 8 点版は checker の 65536 でのみ逆転 (${f4(b3dMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))}) し、scene/smooth では単一ベースに劣る。3D では 2D の finest-base 単一サンプル recipe は smooth/scene には転移するが、斜め不連続の checker には 8 ベース点か pilot が必要。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D や実シーンの遮蔽・非線形視差、ベースレベル 5/6/7 (4×4/2×2/1×1) や予算 50% キャップ下での局所分散推定の妥当性は未検証。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D の斜め不連続 (checker) では単一ベースが pilot に負け、8 ベース点でも 65536 のみ逆転する。3D/real scene の遮蔽・非線形視差、ベースレベル 5/6/7 や予算 50% キャップ下での局所分散推定の妥当性は未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。

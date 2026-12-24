@@ -1,4 +1,5 @@
 import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase } from "../experiments/expB_adaptive_sampling.mjs";
+import { adaptiveRender3D, groundTruth3D, mseGT3D, runExpB3D } from "../experiments/expB3d_adaptive_sampling.mjs";
 import { FIELDS } from "../src/fields.mjs";
 
 let failed = 0;
@@ -118,6 +119,31 @@ const finite = (a) => a.every(Number.isFinite);
   const err = Math.sqrt(mseGT(img, gt));
   check("base-budget cap: budget respected", spent <= 1024, `spent ${spent}`);
   check("base-budget cap: finite error", Number.isFinite(err));
+}
+
+// The 3D octree renderer is finite, respects the budget, and the study exposes four configs.
+{
+  const field = () => 0.5;
+  const gt = groundTruth3D(field);
+  const { img, spent } = adaptiveRender3D(field, 256, 5, {
+    varianceMode: "neighbor",
+    initSamples: 1,
+    minSamplesToSplit: 1,
+    splitSamples: 2,
+    allowSingleSample: true,
+    baseLevel: 6,
+    baseBudgetFrac: 0.5,
+  });
+  const err = Math.sqrt(mseGT3D(img, gt));
+  check("3D constant field: finite error", Number.isFinite(err) && err === 0, err.toFixed(6));
+  check("3D constant field: budget respected", spent <= 256, `spent ${spent}`);
+}
+
+{
+  const out = runExpB3D({ seeds: 2, budgets: [4096], fieldNames: ["scene"] });
+  check("runExpB3D: four configs", out.configs.length === 4);
+  let ok = out.fields[0].configs.every((c) => c.budgets.length === 1 && finite(c.rmse) && finite(c.std));
+  check("runExpB3D: finite curves", ok);
 }
 
 if (failed > 0) {

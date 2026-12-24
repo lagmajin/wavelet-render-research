@@ -1,0 +1,295 @@
+// Experiment B3D -- octree adaptive sampling of 3D radiance fields.
+//
+// Same estimator family as the 2D B2 experiments, but with an octree: one
+// sample per base voxel block, split into 8 children, and neighbor-difference
+// variance from the six face neighbours. The pilot baseline uses 8 samples per
+// base block and a coarser base grid chosen so both strategies spend the same
+// number of samples on the base grid. The comparison is therefore about base
+// resolution vs samples per block, not about total budget.
+
+import { mulberry32 } from "../src/rng.mjs";
+import { FIELDS3D } from "../src/fields3d.mjs";
+
+const GRID3 = 64; // finest voxel grid (level 6)
+const PIXEL_LEVEL3 = 6;
+const BUDGETS = [1024, 2048, 4096, 8192, 16384, 32768, 65536];
+const SEEDS = 5;
+
+class Block3 {
+  constructor(level, ox, oy, oz) {
+    this.level = level;
+    this.ox = ox;
+    this.oy = oy;
+    this.oz = oz;
+    this.size = 1 / (1 << level);
+    this.samples = []; // [x, y, z, value]
+    this.children = null;
+    this.predVar = null;
+  }
+  get n() {
+    return this.samples.length;
+  }
+  get mean() {
+    let s = 0;
+    for (const p of this.samples) s += p[3];
+    return this.n ? s / this.n : 0.5;
+  }
+  get sampleVar() {
+    const n = this.n;
+    if (n < 2) return 0;
+    const m = this.mean;
+    let s = 0;
+    for (const p of this.samples) s += (p[3] - m) ** 2;
+    return s / (n - 1);
+  }
+  get area() {
+    return this.size ** 3;
+  }
+}
+
+const mean = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+const std = (arr) => {
+  const m = mean(arr);
+  return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / arr.length);
+};
+
+export function groundTruth3D(field) {
+  const gt = new Float64Array(GRID3 * GRID3 * GRID3);
+  for (let r = 0; r < GRID3; r++) {
+    for (let q = 0; q < GRID3; q++) {
+      for (let p = 0; p < GRID3; p++) {
+        gt[(r * GRID3 + q) * GRID3 + p] = field((p + 0.5) / GRID3, (q + 0.5) / GRID3, (r + 0.5) / GRID3);
+      }
+    }
+  }
+  return gt;
+}
+
+export function mseGT3D(img, gt) {
+  let s = 0;
+  for (let i = 0; i < img.length; i++) {
+    const d = gt[i] - img[i];
+    s += d * d;
+  }
+  return s / img.length;
+}
+
+function fillLeaves3D(leaves) {
+  const img = new Float64Array(GRID3 * GRID3 * GRID3);
+  for (const b of leaves) {
+    const x0 = Math.round(b.ox * GRID3);
+    const y0 = Math.round(b.oy * GRID3);
+    const z0 = Math.round(b.oz * GRID3);
+    const n = Math.round(b.size * GRID3);
+    const m = b.mean;
+    for (let r = z0; r < z0 + n; r++) {
+      const rowOff = (r * GRID3 + y0) * GRID3 + x0;
+      for (let q = 0; q < n; q++) {
+        for (let p = 0; p < n; p++) img[rowOff + q * GRID3 + p] = m;
+      }
+    }
+  }
+  return img;
+}
+
+// Adaptive octree renderer. Returns { img, leaves, spent }.
+export function adaptiveRender3D(field, budget, seed, opts = {}) {
+  const {
+    baseLevel = 3,
+    initSamples = 8,
+    splitSamples = 8,
+    minSamplesToSplit = 8,
+    varianceMode = undefined,
+    baseBudgetFrac = 0.5,
+    allowSingleSample = false,
+  } = opts;
+  const rng = mulberry32(seed);
+  let spent = 0;
+
+  const sampleBlock = (b, n) => {
+    for (let i = 0; i < n; i++) {
+      const x = b.ox + rng() * b.size;
+      const y = b.oy + rng() * b.size;
+      const z = b.oz + rng() * b.size;
+      b.samples.push([x, y, z, field(x, y, z)]);
+    }
+    spent += n;
+  };
+
+  const leaves = new Set();
+  // Keep a configurable fraction of the budget for refinement, accounting for
+  // the number of samples per base block.
+  let bLevel = baseLevel;
+  const baseBudget = Math.floor(budget * baseBudgetFrac);
+  const maxBaseBlocks = Math.floor(baseBudget / Math.max(1, initSamples));
+  while (bLevel > 0 && (1 << bLevel) ** 3 > maxBaseBlocks) bLevel--;
+  const B0 = 1 << bLevel;
+  const initN = allowSingleSample
+    ? Math.max(1, Math.min(initSamples, Math.floor(budget / (B0 ** 3))))
+    : Math.max(2, Math.min(initSamples, Math.floor(budget / (B0 ** 3))));
+  const baseGrid = [];
+  for (let r = 0; r < B0; r++) {
+    const row = [];
+    for (let q = 0; q < B0; q++) {
+      const col = [];
+      for (let p = 0; p < B0; p++) {
+        const b = new Block3(bLevel, p / B0, q / B0, r / B0);
+        sampleBlock(b, initN);
+        col.push(b);
+        leaves.add(b);
+      }
+      row.push(col);
+    }
+    baseGrid.push(row);
+  }
+
+  // Neighbor-difference variance from the six face neighbours. With one sample
+  // per base block the local variance is unknown; the squared difference to
+  // adjacent block means is a local proxy. "neighbor-robust" averages the two
+  // middle squared differences so one face cannot set the variance of a block.
+  const neighborPredVar = (b, r, q, p, robust) => {
+    const ds = [];
+    for (const [dr, dq, dp] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const nb = baseGrid[(r + dr + B0) % B0][(q + dq + B0) % B0][(p + dp + B0) % B0];
+      ds.push((nb.mean - b.mean) ** 2);
+    }
+    ds.sort((a, b) => a - b);
+    return robust ? (ds[2] + ds[3]) / 2 : ds.reduce((a, b) => a + b, 0) / ds.length;
+  };
+  if (varianceMode === "neighbor" || varianceMode === "neighbor-robust") {
+    const robust = varianceMode === "neighbor-robust";
+    for (let r = 0; r < B0; r++) {
+      for (let q = 0; q < B0; q++) {
+        for (let p = 0; p < B0; p++) {
+          baseGrid[r][q][p].predVar = neighborPredVar(baseGrid[r][q][p], r, q, p, robust);
+        }
+      }
+    }
+  }
+
+  const varianceOf = (b) => (b.n >= 2 ? b.sampleVar : b.predVar ?? 0);
+
+  const split = (b) => {
+    const half = b.size / 2;
+    const children = [];
+    for (let dr = 0; dr < 2; dr++) {
+      for (let dq = 0; dq < 2; dq++) {
+        for (let dp = 0; dp < 2; dp++) {
+          children.push(new Block3(b.level + 1, b.ox + dp * half, b.oy + dq * half, b.oz + dr * half));
+        }
+      }
+    }
+    const parentVar = b.predVar ?? b.sampleVar;
+    for (const p of b.samples) {
+      const ci =
+        (p[0] >= b.ox + half ? 4 : 0) +
+        (p[1] >= b.oy + half ? 2 : 0) +
+        (p[2] >= b.oz + half ? 1 : 0);
+      children[ci].samples.push(p);
+    }
+    b.samples = [];
+    b.children = children;
+    for (const ch of children) {
+      ch.predVar = parentVar;
+      sampleBlock(ch, splitSamples);
+    }
+    leaves.delete(b);
+    for (const ch of children) leaves.add(ch);
+  };
+
+  for (;;) {
+    let best = null;
+    let bestSplitScore = 0;
+    let bestSampleScore = 0;
+    for (const b of leaves) {
+      if (b.n < 1) continue;
+      const variance = varianceOf(b);
+      const v = b.area * variance;
+      if (b.level < PIXEL_LEVEL3 && b.n >= (allowSingleSample ? 1 : minSamplesToSplit)) {
+        const score = v / (8 * splitSamples);
+        if (score > bestSplitScore) {
+          bestSplitScore = score;
+          best = b;
+        }
+      }
+      const sampleScore = v / (Math.max(b.n, 1) ** 2);
+      if (sampleScore > bestSampleScore) bestSampleScore = sampleScore;
+    }
+    if (!best || spent + 8 * splitSamples > budget) break;
+    split(best);
+  }
+
+  const remaining = budget - spent;
+  if (remaining > 0) {
+    const weights = [...leaves].map((b) => Math.sqrt(b.area * Math.max(varianceOf(b), 1e-12)));
+    const total = weights.reduce((a, b) => a + b, 0);
+    const counts = weights.map((w) => Math.floor((remaining * w) / total));
+    let rem = remaining - counts.reduce((a, b) => a + b, 0);
+    const order = weights.map((w, i) => [w, i]).sort((p, q) => q[0] - p[0]);
+    for (let k = 0; rem > 0; k = (k + 1) % order.length) {
+      counts[order[k][1]]++;
+      rem--;
+    }
+    const leafArray = [...leaves];
+    leafArray.forEach((b, i) => {
+      if (counts[i] > 0) sampleBlock(b, counts[i]);
+    });
+  }
+
+  return { img: fillLeaves3D(leaves), leaves: leaves.size, leafList: [...leaves], spent };
+}
+
+// Compare the 8-sample pilot against single-base-sample octrees whose base
+// grid is chosen from the budget, plus an 8-base-sample variant. Both the
+// single-base and 8-base variants use the same base-sample count as the pilot
+// at each budget; the single-base version buys 8x finer base blocks with one
+// sample each and predicts variance from face neighbours.
+export function runExpB3D({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const configs = [
+    {
+      key: "pilot",
+      label: "8-sample pilot (budget-adaptive base)",
+      opts: { initSamples: 8, minSamplesToSplit: 8, splitSamples: 8, allowSingleSample: false, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 },
+    },
+    {
+      key: "one-q50",
+      label: "1 base / 2 split / neighbor (base <= 50% budget)",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 },
+    },
+    {
+      key: "one-q50-s4",
+      label: "same, split 4",
+      opts: { varianceMode: "neighbor", initSamples: 1, minSamplesToSplit: 1, splitSamples: 4, allowSingleSample: true, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 },
+    },
+    {
+      key: "one-n8-q50-s2",
+      label: "8 base / 2 split / neighbor (base <= 50% budget)",
+      opts: { varianceMode: "neighbor", initSamples: 8, minSamplesToSplit: 1, splitSamples: 2, allowSingleSample: true, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 },
+    },
+  ];
+  const out = { seeds, budgets, configs: configs.map((c) => c.key), fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS3D[fname].fn;
+    const gt = groundTruth3D(field);
+    const row = { field: fname, label: FIELDS3D[fname].label, configs: [] };
+    for (const cfg of configs) {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender3D(field, budget, 100 + s, cfg.opts);
+          errs.push(Math.sqrt(mseGT3D(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      row.configs.push({
+        key: cfg.key,
+        label: cfg.label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      });
+    }
+    out.fields.push(row);
+  }
+  return out;
+}
