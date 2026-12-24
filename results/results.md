@@ -1,7 +1,7 @@
 # 実験結果
 
 `node run-all.mjs` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは results/expA.json ... results/expI.json、results/expB_finestbase.json、results/expB3d.json、results/expB3d_base_sweep.json、および results/expB3d_split_sweep.json。
+詳細な生データは results/expA.json ... results/expI.json、results/expB_finestbase.json、results/expB3d.json、results/expB3d_base_sweep.json、results/expB3d_split_sweep.json、および results/expB3d_selector.json。
 
 ## A. 非線形ウェーブレット近似
 
@@ -357,6 +357,54 @@ B3D-2 の split 2 固定を緩め、ベース 4/8 に対して分割 2/4 を比�
 - 含意: ベース 8 / 分割 4 は checker の中予算 (32768 まで) で最良の組み合わせ、65536 ではベース 8 / 分割 2 が勝つ。scene は split 4 が有利、smooth は split 2 が有利で、場と予算で分割数も変える必要がある。n1/s2 の smooth/scene 優位は残るため、次に必要なのは n1 vs n8 と split 2 vs 4 を安い統計で選ぶ選択器か、予算別の固定規則。
 
 再現: `node run-all.mjs` (results/expB3d_split_sweep.json, results/figB3d_split_*.svg)。
+
+### B3D-4. 64 サンプルプローブによる選択
+
+B3D-3 の固定 config から選ぶため、4×4×4 = 64 点のプローブで 0.25 超の隣接差の割合 (bigFraction) を測る。smooth/scene は 0、checker は 0.41–0.69 で、閾値 0.1 で完全に分かれる。low-frequency は n1/s2 (55% base cap)、high-frequency は pilot (<=16384)、n8/s4 (32768)、n8/s2 (51% cap, 65536) を使う。64 点を予算から引くため、65536 では 50% cap のままだとベース格が 16^3→8^3 (n1 は 32^3→16^3) に落ちるので、51%/55% の probe-safe cap を使う。
+
+**scene**
+
+| N | choice | selector | oracle | gap |
+| --- | --- | --- | --- | --- |
+| 1024 | one-n1-q50-s2-55 | 0.0693 | 0.0688 | 0.00043 |
+| 2048 | one-n1-q50-s2-55 | 0.0650 | 0.0644 | 0.00061 |
+| 4096 | one-n1-q50-s2-55 | 0.0624 | 0.0600 | 0.00237 |
+| 8192 | one-n1-q50-s2-55 | 0.0565 | 0.0564 | 0.00008 |
+| 16384 | one-n1-q50-s2-55 | 0.0515 | 0.0515 | 0.00004 |
+| 32768 | one-n1-q50-s2-55 | 0.0488 | 0.0471 | 0.00166 |
+| 65536 | one-n1-q50-s2-55 | 0.0373 | 0.0373 | 0.00001 |
+
+**smooth**
+
+| N | choice | selector | oracle | gap |
+| --- | --- | --- | --- | --- |
+| 1024 | one-n1-q50-s2-55 | 0.0192 | 0.0189 | 0.00032 |
+| 2048 | one-n1-q50-s2-55 | 0.0169 | 0.0169 | 0.00008 |
+| 4096 | one-n1-q50-s2-55 | 0.0146 | 0.0146 | 0.00006 |
+| 8192 | one-n1-q50-s2-55 | 0.0093 | 0.0093 | 0.00001 |
+| 16384 | one-n1-q50-s2-55 | 0.0083 | 0.0083 | 0.00001 |
+| 32768 | one-n1-q50-s2-55 | 0.0070 | 0.0070 | 0.00000 |
+| 65536 | one-n1-q50-s2-55 | 0.0041 | 0.0041 | 0.00000 |
+
+**checker**
+
+| N | choice | selector | oracle | gap |
+| --- | --- | --- | --- | --- |
+| 1024 | pilot | 0.3973 | 0.3985 | 0.00119 |
+| 2048 | pilot | 0.4032 | 0.4033 | 0.00010 |
+| 4096 | pilot | 0.4029 | 0.4025 | 0.00042 |
+| 8192 | pilot | 0.3952 | 0.3962 | 0.00102 |
+| 16384 | pilot | 0.3916 | 0.3915 | 0.00007 |
+| 32768 | one-n8-q50-s4 | 0.3715 | 0.3714 | 0.00003 |
+| 65536 | one-n8-q50-s2-51 | 0.3421 | 0.3420 | 0.00003 |
+
+**読み取り**:
+- プローブ値は scene 0.0417、smooth 0.0000、checker 0.5417 で、閾値 0.1 は smooth/scene と checker を完全に分ける。
+- selector は全予算・全場で oracle との差が最大 0.0024 (scene 4096: 0.0624 vs 0.0600) で、3e-3 以内の near-oracle。smooth はほぼ oracle、checker は 1024–65536 で 0.0000–0.0012 の差。
+- low-frequency の 4096/32768 は n1/s2 を使うため、oracle の pilot/n8-s4 より 0.0017–0.0024 高いが、smooth は oracle と同等。high-frequency は 32768 で n8-s4 (0.3715 vs 0.3714)、65536 で n8/s2 51% cap (0.3421 vs 0.3420) とほぼ oracle。
+- 含意: 64 点のプローブで場の regime を選ぶだけなら安く、budget rule と probe-safe base cap を組み合わせれば near-oracle に到達する。51/55% cap は 65536 のベース格低下を避ける実装上の必須条件。残るのは low-frequency の 4096/32768 scene ギャップと、real/volumetric 3D 場への汎化。
+
+再現: `node run-all.mjs` (results/expB3d_selector.json, results/figB3d_selector_*.svg)。
 
 ## C. 多重解像度制御変量
 
@@ -1405,11 +1453,12 @@ provable-skips の実験 20 (周期 64²、A = −(1/h²)(δxx + 4δyy)、Galerk
 23. 3D オクトリー: 単一ベース + 2 分割は smooth を全予算で上回り、scene も 65536 で pilot を上回る (0.0373 vs 0.0447) が、checker では 32768 まで pilot が良い (0.3729 vs 0.4328)。ベース 8 点版は checker の 65536 でのみ逆転 (0.3420 vs 0.3519) し、scene/smooth では単一ベースに劣る。3D では 2D の finest-base 単一サンプル recipe は smooth/scene には転移するが、斜め不連続の checker には 8 ベース点か pilot が必要。
 24. 3D ベースサンプル数 (1/2/4/8, split 2): smooth/scene は one-n1 が全予算で最良 (scene 65536: 0.0373 vs one-n8 0.0444、smooth: 0.0041 vs one-n4 0.0057)。checker は one-n1 が全予算で最悪、one-n8 が 1024/2048/8192/16384/65536 で最良、one-n4 が 4096/32768 で最良 (32768: 0.3723 vs one-n8 0.3898)、one-n2 は最良にならない。pilot は 32768 まで checker で最良 (32768: 0.3729 vs one-n4 0.3723 僅差) で、one-n8 は 65536 でのみ逆転 (0.3420 vs 0.3519)。checker の最適ベース数は予算依存で、4 と 8 の選択が残る。
 25. 3D ベース 4/8 × 分割 2/4: scene は split 4 が split 2 より全予算で良い (n8-s4 65536: 0.0416 vs n8-s2 0.0444) だが n1/s2 の one-q50 は 0.0373 で最良。smooth は n4-s2 が全予算で最良 (65536: 0.0057 vs n4-s4 0.0063) で split 4 は基本的に不利。checker は n8-s4 が 1024–32768 で最良 (32768: 0.3714 vs n8-s2 0.3898 / n4-s2 0.3723)、65536 では n8-s2 が最良 (0.3420 vs n8-s4 0.3457)。split 4 は checker の中予算と scene を改善し、smooth と 65536 checker では split 2 が勝つ。n1 vs n8 と split 2 vs 4 の選択器/予算規則が残る。
+26. 3D 64 サンプルプローブ選択: 4^3=64 の bigFraction (0.25 超の隣接差) は scene 0.0417 / smooth 0.0000 / checker 0.5417 で、閾値 0.1 が完全分離。low-frequency は n1/s2 55% cap、high-frequency は pilot (<=16384)、n8/s4 (32768)、n8/s2 51% cap (65536) を選ぶ。selector は全予算・全場で oracle との差が最大 0.0024 (scene 4096: 0.0624 vs 0.0600) で 3e-3 内の near-oracle、smooth はほぼ oracle、checker は 0.0000–0.0012。64 点控除時に 50% cap のままだと 65536 のベース格が落ちるため 51/55% cap が必須。残るのは low-frequency 4096/32768 scene の 0.0017–0.0024 ギャップと real/volumetric 3D への汎化。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D の斜め不連続 (checker) では単一ベースが pilot に負け、8 ベース点でも 65536 のみ逆転する。1/2/4/8 のスイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良になり、4/8 × 2/4 では n8/split4 が checker の 32768 まで、n8/split2 が 65536 で最良。n1/s2 は smooth/scene で最良のまま。n1 vs n8 と split 2 vs 4 の選択器/予算規則、pilot との低予算使い分けは未解決。3D/real scene の遮蔽・非線形視差、ベースレベル 5/6/7 や予算 50% キャップ下での局所分散推定の妥当性は未検証。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D の斜め不連続 (checker) では単一ベースが pilot に負け、8 ベース点でも 65536 のみ逆転する。1/2/4/8 のスイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良になり、4/8 × 2/4 では n8/split4 が checker の 32768 まで、n8/split2 が 65536 で最良。n1/s2 は smooth/scene で最良のまま。64 点プローブ選択は near-oracle (最大 gap 0.0024) だが、low-frequency 4096/32768 scene は n1/s2 のため oracle より 0.0017–0.0024 高い。n1 vs n8 と split 2 vs 4 の選択器/予算規則、pilot との低予算使い分け、real/volumetric 3D への汎化は未解決。3D/real scene の遮蔽・非線形視差、ベースレベル 5/6/7 や予算 50% キャップ下での局所分散推定の妥当性は未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。

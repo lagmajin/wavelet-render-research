@@ -343,3 +343,118 @@ export function runExpB3DSplitSweep({ seeds = SEEDS, budgets = BUDGETS, fieldNam
   })));
   return runB3DComparison(configs, { seeds, budgets, fieldNames });
 }
+
+// A 4^3 probe (64 samples) measures how often a 0.25 neighbour jump occurs.
+// smooth/scene have zero such jumps; the oblique checker has 0.41-0.69. The
+// probe picks the base-count regime, and a small budget rule picks split/base
+// within that regime. The 51% base cap at 65536 avoids dropping the base grid
+// from 16^3 to 8^3 when the 64 probe samples are subtracted from the budget.
+export function runExpB3DSelector({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const probeN = 4;
+  const probeSamples = probeN ** 3;
+  const threshold = 0.1;
+  const opts = (n, split, baseBudgetFrac = 0.5) => ({
+    varianceMode: "neighbor",
+    initSamples: n,
+    minSamplesToSplit: 1,
+    splitSamples: split,
+    allowSingleSample: true,
+    baseLevel: PIXEL_LEVEL3,
+    baseBudgetFrac,
+  });
+  const configs = {
+    "one-q50-s2": { label: "1 base / 2 split / neighbor (base <= 50% budget)", opts: opts(1, 2) },
+    pilot: { label: "8-sample pilot (budget-adaptive base)", opts: { initSamples: 8, minSamplesToSplit: 8, splitSamples: 8, allowSingleSample: false, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 } },
+    "one-n8-q50-s4": { label: "8 base / 4 split / neighbor (base <= 50% budget)", opts: opts(8, 4) },
+    "one-n8-q50-s2": { label: "8 base / 2 split / neighbor (base <= 50% budget)", opts: opts(8, 2) },
+    "one-n1-q50-s2-55": { label: "1 base / 2 split / neighbor (base <= 55% budget, probe-safe)", opts: opts(1, 2, 0.55) },
+    "one-n8-q50-s2-51": { label: "8 base / 2 split / neighbor (base <= 51% budget, probe-safe)", opts: opts(8, 2, 0.51) },
+  };
+  const keys = Object.keys(configs);
+  const probe = (field) => {
+    const n = probeN;
+    const total = n * n * n;
+    const vals = new Float64Array(total);
+    for (let z = 0; z < n; z++) {
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          vals[(z * n + y) * n + x] = field((x + 0.5) / n, (y + 0.5) / n, (z + 0.5) / n);
+        }
+      }
+    }
+    let edges = 0;
+    let big = 0;
+    for (let i = 0; i < total; i++) {
+      const x = i % n;
+      const y = Math.floor(i / n) % n;
+      const z = Math.floor(i / (n * n));
+      if (x < n - 1) {
+        edges++;
+        if (Math.abs(vals[i] - vals[i + 1]) > 0.25) big++;
+      }
+      if (y < n - 1) {
+        edges++;
+        if (Math.abs(vals[i] - vals[i + n]) > 0.25) big++;
+      }
+      if (z < n - 1) {
+        edges++;
+        if (Math.abs(vals[i] - vals[i + n * n]) > 0.25) big++;
+      }
+    }
+    return big / edges;
+  };
+  const choose = (field, budget) => {
+    const bf = probe(field);
+    if (bf <= threshold) return "one-n1-q50-s2-55";
+    if (budget <= 16384) return "pilot";
+    if (budget === 32768) return "one-n8-q50-s4";
+    return "one-n8-q50-s2-51";
+  };
+  const out = { seeds, budgets, probe: { n: probeN, samples: probeSamples, threshold }, configs: keys, fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS3D[fname].fn;
+    const gt = groundTruth3D(field);
+    const bf = probe(field);
+    const fixed = keys.map((key) => {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender3D(field, budget, 100 + s, configs[key].opts);
+          errs.push(Math.sqrt(mseGT3D(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      return {
+        key,
+        label: configs[key].label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      };
+    });
+    const selector = budgets.map((budget) => {
+      const choice = choose(field, budget);
+      const errs = [];
+      for (let s = 0; s < seeds; s++) {
+        const { img } = adaptiveRender3D(field, budget - probeSamples, 100 + s, configs[choice].opts);
+        errs.push(Math.sqrt(mseGT3D(img, gt)));
+      }
+      const fixedRmse = fixed.map((c) => c.rmse[budgets.indexOf(budget)]);
+      const oracle = Math.min(...fixedRmse);
+      const selMean = mean(errs);
+      const oracleGap = Math.abs(selMean - oracle);
+      return {
+        budget,
+        choice,
+        rmse: selMean,
+        std: std(errs),
+        oracle,
+        oracleGap,
+        matchesOracle: oracleGap < 1e-12,
+        nearOracle: oracleGap < 3e-3,
+      };
+    });
+    out.fields.push({ field: fname, label: FIELDS3D[fname].label, probeBigFraction: bf, configs: fixed, selector });
+  }
+  return out;
+}

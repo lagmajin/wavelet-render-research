@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="470" fill="#ffffff"/>
+<text x="324" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">B3D probe selector: 3D checkerboard</text>
+<line x1="78" y1="46" x2="78" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="78" y="432" text-anchor="middle" font-size="11" fill="#4b5563">1024</text>
+<line x1="323.99999999999994" y1="46" x2="323.99999999999994" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="323.99999999999994" y="432" text-anchor="middle" font-size="11" fill="#4b5563">8192</text>
+<line x1="570" y1="46" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="570" y="432" text-anchor="middle" font-size="11" fill="#4b5563">6.55e4</text>
+<line x1="78" y1="412" x2="570" y2="412" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="416" text-anchor="end" font-size="11" fill="#4b5563">0.342</text>
+<line x1="78" y1="229" x2="570" y2="229" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="233" text-anchor="end" font-size="11" fill="#4b5563">0.423</text>
+<line x1="78" y1="46" x2="570" y2="46" stroke="#e5e7eb" stroke-width="1"/>
+<text x="68" y="50" text-anchor="end" font-size="11" fill="#4b5563">0.524</text>
+<rect x="78" y="46" width="492" height="366" fill="none" stroke="#9ca3af" stroke-width="1"/>
+<path d="M78.00,283.12 L160.00,270.56 L242.00,271.20 L324.00,287.79 L406.00,295.73 L488.00,341.00 L570.00,411.92" fill="none" stroke="#dc2626" stroke-width="2"/>
+<circle cx="78" cy="283.11970790576345" r="2.8" fill="#dc2626"/>
+<circle cx="160.00000000000003" cy="270.5644819231878" r="2.8" fill="#dc2626"/>
+<circle cx="241.99999999999991" cy="271.2027874459841" r="2.8" fill="#dc2626"/>
+<circle cx="323.99999999999994" cy="287.78942381096397" r="2.8" fill="#dc2626"/>
+<circle cx="406" cy="295.73101940478" r="2.8" fill="#dc2626"/>
+<circle cx="487.99999999999994" cy="341.00489537446765" r="2.8" fill="#dc2626"/>
+<circle cx="570" cy="411.91600329593456" r="2.8" fill="#dc2626"/>
+<path d="M78.00,280.54 L160.00,270.34 L242.00,272.09 L324.00,285.57 L406.00,295.88 L488.00,341.07 L570.00,412.00" fill="none" stroke="#111827" stroke-width="2"/>
+<circle cx="78" cy="280.54471278695496" r="2.8" fill="#111827"/>
+<circle cx="160.00000000000003" cy="270.34465478878735" r="2.8" fill="#111827"/>
+<circle cx="241.99999999999991" cy="272.089601758978" r="2.8" fill="#111827"/>
+<circle cx="323.99999999999994" cy="285.56654477410905" r="2.8" fill="#111827"/>
+<circle cx="406" cy="295.8788125914937" r="2.8" fill="#111827"/>
+<circle cx="487.99999999999994" cy="341.0670272047319" r="2.8" fill="#111827"/>
+<circle cx="570" cy="412" r="2.8" fill="#111827"/>
+<path d="M78.00,46.00 L160.00,68.12 L242.00,116.36 L324.00,124.06 L406.00,147.81 L488.00,209.67 L570.00,365.05" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="78" cy="46" r="2.8" fill="#2563eb"/>
+<circle cx="160.00000000000003" cy="68.12136827713971" r="2.8" fill="#2563eb"/>
+<circle cx="241.99999999999991" cy="116.36316466443571" r="2.8" fill="#2563eb"/>
+<circle cx="323.99999999999994" cy="124.06277146847412" r="2.8" fill="#2563eb"/>
+<circle cx="406" cy="147.81125314116446" r="2.8" fill="#2563eb"/>
+<circle cx="487.99999999999994" cy="209.67459283787315" r="2.8" fill="#2563eb"/>
+<circle cx="570" cy="365.0506295333299" r="2.8" fill="#2563eb"/>
+<path d="M78.00,224.04 L160.00,190.72 L242.00,180.41 L324.00,262.91 L406.00,277.61 L488.00,299.67 L570.00,412.00" fill="none" stroke="#16a34a" stroke-width="2"/>
+<circle cx="78" cy="224.03506515022812" r="2.8" fill="#16a34a"/>
+<circle cx="160.00000000000003" cy="190.71802146915755" r="2.8" fill="#16a34a"/>
+<circle cx="241.99999999999991" cy="180.4078210196123" r="2.8" fill="#16a34a"/>
+<circle cx="323.99999999999994" cy="262.9096851529582" r="2.8" fill="#16a34a"/>
+<circle cx="406" cy="277.6055670275397" r="2.8" fill="#16a34a"/>
+<circle cx="487.99999999999994" cy="299.67011143479556" r="2.8" fill="#16a34a"/>
+<circle cx="570" cy="412" r="2.8" fill="#16a34a"/>
+<text x="324" y="456" text-anchor="middle" font-size="12" fill="#374151">sample budget N</text>
+<text transform="translate(20 229) rotate(-90)" text-anchor="middle" font-size="12" fill="#374151">RMSE</text>
+<line x1="588" y1="60" x2="612" y2="60" stroke="#dc2626" stroke-width="2.5"/>
+<text x="618" y="64" font-size="11" fill="#374151">selector</text>
+<line x1="588" y1="80" x2="612" y2="80" stroke="#111827" stroke-width="2.5"/>
+<text x="618" y="84" font-size="11" fill="#374151">oracle</text>
+<line x1="588" y1="100" x2="612" y2="100" stroke="#2563eb" stroke-width="2.5"/>
+<text x="618" y="104" font-size="11" fill="#374151">one-q50-s2</text>
+<line x1="588" y1="120" x2="612" y2="120" stroke="#16a34a" stroke-width="2.5"/>
+<text x="618" y="124" font-size="11" fill="#374151">one-n8-q50-s2</text>
+</svg>

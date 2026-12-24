@@ -56,7 +56,7 @@
 
 | テーマ | 既存の成果 | 次の一手 |
 | --- | --- | --- |
-| Wavelet × Monte Carlo | 実験 B (適応 Haar), 実験 C (制御変量), 実験 O (係数ごとの IS), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー), 実験 B2 (単一サンプル + 予測分散), B2b (ベースレベルの細かさ), B2c (予算で決めるベース), B3D (3D オクトリー) | 係数 IS は劣ると確認; 2D の q50 ベースは 2048 以降で 3 場すべて pilot 超過、256/512/1024 の checker だけ pilot が良い。3D は smooth/scene で単一ベースが勝つが checker は 32768 まで pilot、8 ベース版も 65536 のみ逆転。3D/real scene の局所更新と低予算の使い分けは未解決。3D の 1/2/4/8 ベーススイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良; 4 vs 8 の選択と pilot との低予算使い分けが未解決。4/8 × 2/4 では n8/split4 が checker の 32768 まで、n8/split2 が 65536 で最良; n1/s2 は smooth/scene で最良のまま。選択器/予算規則が未解決 |
+| Wavelet × Monte Carlo | 実験 B (適応 Haar), 実験 C (制御変量), 実験 O (係数ごとの IS), 診断 (バイアス/分散分解, レート歪み基準, 2 段階サンプラー), 実験 B2 (単一サンプル + 予測分散), B2b (ベースレベルの細かさ), B2c (予算で決めるベース), B3D (3D オクトリー) | 係数 IS は劣ると確認; 2D の q50 ベースは 2048 以降で 3 場すべて pilot 超過、256/512/1024 の checker だけ pilot が良い。3D は smooth/scene で単一ベースが勝つが checker は 32768 まで pilot、8 ベース版も 65536 のみ逆転。3D/real scene の局所更新と低予算の使い分けは未解決。3D の 1/2/4/8 ベーススイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良; 4 vs 8 の選択と pilot との低予算使い分けが未解決。4/8 × 2/4 では n8/split4 が checker の 32768 まで、n8/split2 が 65536 で最良; n1/s2 は smooth/scene で最良のまま。64 点プローブ選択は near-oracle (最大 gap 0.0024) だが、low-frequency 4096/32768 scene の 0.0017–0.0024 ギャップと real/volumetric 3D への汎化が未解決 |
 | Wavelet × Low Rank | 実験 A, F (4D・せん断・遮蔽), N (部分帯域 SVD・ハイブリッド) | 視差推定の自動化、層分解 |
 | Wavelet Integral Skipping | 実験 G (消滅恒等式), 実験 J (重み付き積分・SNR 剪定), 実験 Q (時間重み・推定器比較) | 適応しきい値、時間方向の構造 |
 | Wavelet Residual Rendering | 実験 H (残差の有意係数のみ再計算, キーフレーム再初期化, 適応間隔) | 動き補償との組合せ |
