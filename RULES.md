@@ -66,7 +66,7 @@
 | Wavelet Visibility | 実験 K (マスク, ソフトシャドウ, 3D, 時間発展), 実験 U (ボリューム透過率) | 煙などの多散乱ボリューム、境界の適応化 |
 | Wavelet × Temporal Coherence | 実験 M (支持集合の再利用), 実験 S (時空間 3D 変換, 動き補償) | 遮蔽を伴う動き補償、適応せん断推定 |
 | Wavelet GPU Kernel | 実験 P (融合 1 パス・float4・共有メモリ・マルチレベル) | 非分離カーネル、マルチレベル融合、帯域の追跡 |
-| Wavelet × Spectral/Perceptual | 実験 X (白色 LED SPD 128 点の Haar 圧縮; 大きさ順 vs Lab 寄与重み [白点 contribW / 訓練パッチ平均 contribP] vs 等間隔標本+線形補間; 未知テストパッチの最大 ΔE00・色度 xy・青ピーク・負値) | L2 では magnitude が全 SPD・K で最適。最大 ΔE00 は violet で全 K≥4 と安定改善するが、neutral/cool/warm は K 依存で勝敗が割れ SPD 種だけの分類は不可 (neutral は K=4/8/32/64 で勝ち K=2/16 で負ける)。K=16 青ピーク比 0.92–0.98、滑らかな SPD で負値なし。次: 線スペクトル/レーザー光源の負値検証、lagmajin/led-research#1 の共通データによる実測 SPD/反射率チャート検証、CCT/色度報告、寄与スコアの汎化 |
+| Wavelet × Spectral/Perceptual | 実験 X (白色 LED SPD 128 点の Haar 圧縮; 大きさ順 vs Lab 寄与重み [白点 contribW / 訓練パッチ平均 contribP] vs 等間隔標本+線形補間; 未知テストパッチの最大 ΔE00・色度 xy・青ピーク・負値) | L2 では magnitude が全 SPD・K で最適。最大 ΔE00 は violet で全 K≥4 と安定改善するが、neutral/cool/warm は K 依存で勝敗が割れ SPD 種だけの分類は不可 (neutral は K=4/8/32/64 で勝ち K=2/16 で負ける)。K=16 青ピーク比 0.92–0.98、滑らかな LED で負値なし。線スペクトル/レーザー光源の負値は検証済みで、3 輝線 SPD では K≤16 で Haar の負のリンギング (magnitude 最大 -0.27、寄与選別で絶対値 0.021 以下に緩和、K=16 で neg=0)、K≥32 でほぼ消滅、uniform は輝線を取りこぼし線スペクトルに不適。次の未解決は lagmajin/led-research#1 の共通データによる実測 SPD/反射率チャート検証、CCT/色度報告、寄与スコアの汎化 |
 
 ## 現行のパイプライン
 

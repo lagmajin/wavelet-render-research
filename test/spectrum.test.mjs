@@ -41,9 +41,15 @@ check("dE00 identical = 0", deltaE00([50, 2.5, 0], [50, 2.5, 0]) === 0);
   const r = runExpX({ reps: 3 });
   const data = r.rows.filter((x) => x.method !== "original");
   check("expX: all rows finite", data.every((x) => Number.isFinite(x.dEmax) && Number.isFinite(x.relL2)));
-  const k64 = data.filter((x) => x.K === 64);
-  check("expX: K=64 dEmax < 5 for all methods", k64.every((x) => x.dEmax < 5), k64.map((x) => x.dEmax).join(","));
+  const k64 = data.filter((x) => x.K === 64 && x.spd !== "laser");
+  check("expX: smooth SPD K=64 dEmax < 5", k64.every((x) => x.dEmax < 5), k64.map((x) => x.dEmax).join(","));
   check("expX: methods present", ["magnitude", "contribW", "contribP", "uniform"].every((m) => data.some((x) => x.method === m)));
+  const laser = data.filter((x) => x.spd === "laser");
+  check("expX: laser rows present", laser.length === 24);
+  check("expX: laser low-K magnitude rings negative", laser.some((x) => x.method === "magnitude" && x.K === 8 && x.negCount > 0 && x.negMinRel < -0.05));
+  check("expX: laser contribution mitigates negatives", laser.filter((x) => x.method === "contribW" && [2, 4, 8].includes(x.K)).every((x) => x.negMinRel > -0.05));
+  check("expX: laser wavelet converges by K=32", [32, 64].every((K) => laser.filter((x) => x.K === K && x.method !== "uniform").every((x) => x.negCount === 0 && x.dEmax < 1)));
+  check("expX: laser uniform misses narrow lines", laser.some((x) => x.method === "uniform" && x.K === 8 && x.bluePeakRatio < 0.01 && x.dEmax > 50));
 }
 
 if (failed > 0) { console.error(`\n${failed} check(s) failed`); process.exit(1); }

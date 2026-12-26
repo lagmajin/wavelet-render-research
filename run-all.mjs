@@ -1562,7 +1562,7 @@ const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget
 const xRow = (spd, method, K) => X.rows.find((r) => r.spd === spd && r.method === method && r.K === K);
 const xTable = table(
   ["SPD", "K", "magnitude dEmax", "contribW dEmax", "contribP dEmax", "uniform dEmax"],
-  ["cool", "neutral", "warm", "violet"].flatMap((s) => [8, 16, 32].map((K) => [s, K, f2(xRow(s, "magnitude", K).dEmax), f2(xRow(s, "contribW", K).dEmax), f2(xRow(s, "contribP", K).dEmax), f2(xRow(s, "uniform", K).dEmax)])),
+  ["cool", "neutral", "warm", "violet", "laser"].flatMap((s) => [8, 16, 32].map((K) => [s, K, f2(xRow(s, "magnitude", K).dEmax), f2(xRow(s, "contribW", K).dEmax), f2(xRow(s, "contribP", K).dEmax), f2(xRow(s, "uniform", K).dEmax)])),
 );
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
 const wTable = table(
@@ -2609,7 +2609,8 @@ ${xTable}
 **読み取り**:
 - 寄与選別は相対 L2 では magnitude が全 SPD・K で最適で、寄与法がそれを上回ることはない (同値はある)。未知パッチの最大 ΔE00 では、wavelet 3 手法のうち最小値を記録した回数 (同点は重複計上) が contribP 16 / contribW 12 / magnitude 8 と寄与法が多く、特に violet は K≥4 の全予算で contribP が magnitude を下回る (K=8: 3.45 vs 8.48、K=16: 0.79 vs 2.44)。ただし SPD 種だけでなく K にも依存し、neutral は K=4/8/32/64 で勝ち K=2/16 で負け、cool は K=8/32 で負けるなど「cool/violet で勝ち neutral で負ける」と単純には分類できない。「大きい係数」と「色に効く係数」は一致せず、寄与選別のゲインは SPD・K に依存して限定的で、常に勝つわけではない (下表と JSON 参照)。
 - 青ピーク比 (430–475nm 最大値/元): K=16 で magnitude は概ね 0.92–0.98 と保たれる。ピークそのものは粗いレベルに乗りやすいため、問題はピーク高さよりもピーク周辺の肩と蛍光体側のバランス。
-- 負値: 本実験の SPD・K 範囲では Haar 復元に負値は出なかった (negCount=0 が全行)。これは滑らかな SPD に限る結果で、線スペクトル光源では別途検証が要る。
+- 負値: 滑らかな蛍光体 SPD (cool/neutral/warm/violet) では Haar 復元に負値は出なかった (negCount=0 が 96/96 行)。一方、3 本の輝線からなる line-spectrum の laser ストレス SPD (450/532/638nm, sigma ~2nm で 2.76nm 格子の約 1 ビン) では低・中 K で負のリンギングが出た。magnitude の negMinRel は K=2/4/8/16 で -0.23/-0.27/-0.27/-0.14、negCount は K=16 で 79。寄与選別 (contribW/contribP) は負の裾を絶対値 0.021 以下に抑え、K=16 では negCount=0 になる (同 K の magnitude は 79)。uniform は輝線をサンプルしなければ負値を出さないが、それは輝線を取りこぼしているだけである。
+- 輝線の圧縮は二極的: 狭い輝線は局在化に必要な係数数が多く、K≤16 ではリンギングと色誤差 (wavelet dEmax 11–54) が残るが、K=32 で wavelet 3 法ともほぼ正確になり (dEmax 0.11, relL2 0.002–0.004, 青ピーク 1.0, 負値 0)、K=64 では dEmax 0.00 になる。等間隔標本の uniform は輝線が標本間隔より狭いとピークを取りこぼし (低 K で bluePeakRatio=0, K≤32 の dEmax 83–112)、K=64 でも dEmax 16.5 と線スペクトルには本質的に不適。contribW と contribP は多くの K で同じ係数を選ぶが K=16 では差が出た (11.73 vs 15.92)。青ピーク比だけでは線スペクトルの圧縮品質を保てず、K=8 で magnitude が peak 0.855・dEmax 46.0・negMin -0.273、contribW が peak 0.130・dEmax 23.75・negMin -0.002 と、ピーク高と色誤差・リンギングがトレードオフになる。
 - 復元時間 (1 回あたり平均、reps=${X.reps}): K=32 で wavelet 系 ~0.006ms、uniform は ~0.003ms と uniform の方が速いが、いずれも微小で 128 点では変換コストが誤差を支配しない。
 
 ## まとめ

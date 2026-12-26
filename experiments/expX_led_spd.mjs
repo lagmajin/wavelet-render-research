@@ -8,8 +8,11 @@
 // linear interpolation, same storage count.
 //
 // Setup
-//   SPD on 128 wavelengths, 380..730 nm. Four synthetic LED SPDs
-//   (cool / neutral / warm / violet-pump), each normalised to Y = 100.
+//   SPD on 128 wavelengths, 380..730 nm. Five synthetic sources: four smooth
+//   phosphor LEDs (cool / neutral / warm / violet-pump) plus a resolution-
+//   limited three-line "laser" stress SPD (450/532/638 nm, sigma ~2 nm, about
+//   one 2.76 nm grid bin per line) to probe ringing/negatives the smooth LEDs
+//   cannot; each normalised to Y = 100. The laser SPD is not a calibrated device.
 //   Reflectances: smooth pigment-like and narrowband dye-like spectra.
 //   A *training* patch set (seed A) defines the contribution score; all
 //   reported colour errors are on a disjoint *test* set (seed B), which
@@ -42,6 +45,7 @@ function makeSPD(waves, kind) {
     else if (kind === "neutral") S[i] = gauss(w, 450, 13, 0.82) + gauss(w, 555, 58, 0.60) + gauss(w, 625, 30, 0.34) + gauss(w, 490, 30, 0.10);
     else if (kind === "warm") S[i] = gauss(w, 452, 14, 0.62) + gauss(w, 560, 55, 0.58) + gauss(w, 625, 34, 0.52) + gauss(w, 660, 30, 0.22);
     else if (kind === "violet") S[i] = gauss(w, 405, 9, 0.85) + gauss(w, 455, 14, 0.42) + gauss(w, 535, 30, 0.30) + gauss(w, 575, 55, 0.55) + gauss(w, 635, 32, 0.38);
+    else if (kind === "laser") S[i] = gauss(w, 450, 2.0, 1.0) + gauss(w, 532, 2.2, 0.85) + gauss(w, 638, 2.4, 0.9);
     else throw new Error(`unknown SPD ${kind}`);
   }
   return S;
@@ -156,7 +160,7 @@ export function runExpX({ N = 128, Ks = [2, 4, 8, 16, 32, 64], trainSeed = 20261
   const testPatches = makePatches(waves, testSeed, 48);
 
   const rows = [];
-  for (const kind of ["cool", "neutral", "warm", "violet"]) {
+  for (const kind of ["cool", "neutral", "warm", "violet", "laser"]) {
     const S = normalizeY(makeSPD(waves, kind), cmf, step);
     const white0 = xyzOf(S, cmf, step, new Float64Array(N).fill(1)); // perfect diffuser
     const [x0, y0] = xyYOf(white0);
