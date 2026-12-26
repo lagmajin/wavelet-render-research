@@ -1378,33 +1378,33 @@
       {
         "case": "strong y,z (1e-3:1:1)",
         "omega": 0.6666666666666666,
-        "iterations": 60,
-        "converged": false,
-        "finalResidual": null,
+        "iterations": 36,
+        "converged": true,
+        "finalResidual": 7.933033966030662e-9,
         "debugLog": []
       },
       {
         "case": "strong y,z (1e-3:1:1)",
         "omega": 0.3333333333333333,
-        "iterations": 60,
-        "converged": false,
-        "finalResidual": null,
+        "iterations": 36,
+        "converged": true,
+        "finalResidual": 7.933033966030662e-9,
         "debugLog": []
       },
       {
         "case": "isotropic",
         "omega": 0.6666666666666666,
-        "iterations": 60,
-        "converged": false,
-        "finalResidual": null,
+        "iterations": 45,
+        "converged": true,
+        "finalResidual": 7.026165485438906e-9,
         "debugLog": []
       },
       {
         "case": "isotropic",
         "omega": 0.3333333333333333,
-        "iterations": 60,
-        "converged": false,
-        "finalResidual": null,
+        "iterations": 45,
+        "converged": true,
+        "finalResidual": 7.026165485438906e-9,
         "debugLog": []
       }
     ]
