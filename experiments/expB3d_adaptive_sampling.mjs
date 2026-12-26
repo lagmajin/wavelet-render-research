@@ -344,6 +344,42 @@ export function runExpB3DSplitSweep({ seeds = SEEDS, budgets = BUDGETS, fieldNam
   return runB3DComparison(configs, { seeds, budgets, fieldNames });
 }
 
+// Probe features for a scale-invariant two-regime selector. The 4^3 probe
+// (64 samples) reports the fraction of adjacent differences above 0.25 and the
+// median adjacent difference relative to the probe range. The latter is stable
+// under radiance scaling: scene ~0.04, smooth ~0.28, checker ~1.0.
+function probe3D(field, n = 4) {
+  const total = n * n * n;
+  const vals = new Float64Array(total);
+  let min = Infinity;
+  let max = -Infinity;
+  for (let z = 0; z < n; z++) {
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const v = field((x + 0.5) / n, (y + 0.5) / n, (z + 0.5) / n);
+        vals[(z * n + y) * n + x] = v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+    }
+  }
+  const edges = [];
+  for (let i = 0; i < total; i++) {
+    const x = i % n;
+    const y = Math.floor(i / n) % n;
+    const z = Math.floor(i / (n * n));
+    if (x < n - 1) edges.push(Math.abs(vals[i] - vals[i + 1]));
+    if (y < n - 1) edges.push(Math.abs(vals[i] - vals[i + n]));
+    if (z < n - 1) edges.push(Math.abs(vals[i] - vals[i + n * n]));
+  }
+  edges.sort((a, b) => a - b);
+  const range = max - min;
+  return {
+    bigFraction: edges.filter((d) => d > 0.25).length / edges.length,
+    edgeMedianRatio: range > 0 ? edges[Math.floor(edges.length / 2)] / range : 0,
+  };
+}
+
 // A 4^3 probe (64 samples) measures how often a 0.25 neighbour jump occurs.
 // smooth/scene have zero such jumps; the oblique checker has 0.41-0.69. The
 // probe picks the base-count regime, and a small budget rule picks split/base
@@ -455,6 +491,111 @@ export function runExpB3DSelector({ seeds = SEEDS, budgets = BUDGETS, fieldNames
       };
     });
     out.fields.push({ field: fname, label: FIELDS3D[fname].label, probeBigFraction: bf, configs: fixed, selector });
+  }
+  return out;
+}
+
+// B3D-5: replace the absolute big-threshold probe with a scale-invariant
+// median-edge ratio. The 4^3 probe gives scene ~0.04, smooth ~0.28, checker
+// ~1.0, so thresholds 0.15/0.5 separate piecewise-smooth, smooth, and
+// high-frequency fields without depending on radiance scale. Piecewise-smooth
+// uses n1/s4-55 below 65536 and n1/s2-55 at 65536 (split 4 is better in the
+// mid budgets, split 2 wins at the maximum budget); smooth uses n1/s2-55;
+// high-frequency keeps the pilot/n8-s4/n8-s2-51 budget rule.
+export function runExpB3DProbeSelector({ seeds = SEEDS, budgets = BUDGETS, fieldNames = ["scene", "smooth", "checker"] } = {}) {
+  const probeN = 4;
+  const probeSamples = probeN ** 3;
+  const medianLow = 0.15;
+  const medianHigh = 0.5;
+  const opts = (n, split, baseBudgetFrac = 0.5) => ({
+    varianceMode: "neighbor",
+    initSamples: n,
+    minSamplesToSplit: 1,
+    splitSamples: split,
+    allowSingleSample: true,
+    baseLevel: PIXEL_LEVEL3,
+    baseBudgetFrac,
+  });
+  const configs = {
+    "one-q50-s2": { label: "1 base / 2 split / neighbor (base <= 50% budget)", opts: opts(1, 2) },
+    pilot: { label: "8-sample pilot (budget-adaptive base)", opts: { initSamples: 8, minSamplesToSplit: 8, splitSamples: 8, allowSingleSample: false, baseLevel: PIXEL_LEVEL3, baseBudgetFrac: 0.5 } },
+    "one-n8-q50-s4": { label: "8 base / 4 split / neighbor (base <= 50% budget)", opts: opts(8, 4) },
+    "one-n8-q50-s2": { label: "8 base / 2 split / neighbor (base <= 50% budget)", opts: opts(8, 2) },
+    "one-n1-q50-s2-55": { label: "1 base / 2 split / neighbor (base <= 55% budget, probe-safe)", opts: opts(1, 2, 0.55) },
+    "one-n8-q50-s2-51": { label: "8 base / 2 split / neighbor (base <= 51% budget, probe-safe)", opts: opts(8, 2, 0.51) },
+    "one-n1-q50-s4-55": { label: "1 base / 4 split / neighbor (base <= 55% budget, probe-safe)", opts: opts(1, 4, 0.55) },
+  };
+  const keys = Object.keys(configs);
+  const classify = ({ edgeMedianRatio }) => {
+    if (edgeMedianRatio > medianHigh) return "high-frequency";
+    if (edgeMedianRatio < medianLow) return "piecewise-smooth";
+    return "smooth";
+  };
+  const choose = (field, budget) => {
+    const probe = probe3D(field, probeN);
+    const regime = classify(probe);
+    if (regime === "high-frequency") {
+      if (budget <= 16384) return "pilot";
+      if (budget === 32768) return "one-n8-q50-s4";
+      return "one-n8-q50-s2-51";
+    }
+    if (regime === "piecewise-smooth") {
+      return budget < 65536 ? "one-n1-q50-s4-55" : "one-n1-q50-s2-55";
+    }
+    return "one-n1-q50-s2-55";
+  };
+  const probeScaleSweep = (field) => [0.25, 0.5, 1, 2].map((scale) => {
+    const scaled = (x, y, z) => Math.max(0, Math.min(1, field(x, y, z) * scale));
+    const probe = probe3D(scaled, probeN);
+    return { scale, ...probe, regime: classify(probe) };
+  });
+  const out = { seeds, budgets, probe: { n: probeN, samples: probeSamples, bigFractionThreshold: 0.25, medianLow, medianHigh }, configs: keys, fields: [] };
+  for (const fname of fieldNames) {
+    const field = FIELDS3D[fname].fn;
+    const gt = groundTruth3D(field);
+    const bf = probe3D(field, probeN);
+    const regime = classify(bf);
+    const fixed = keys.map((key) => {
+      const perBudget = budgets.map((budget) => {
+        const errs = [];
+        for (let s = 0; s < seeds; s++) {
+          const { img } = adaptiveRender3D(field, budget, 100 + s, configs[key].opts);
+          errs.push(Math.sqrt(mseGT3D(img, gt)));
+        }
+        return { budget, mean: mean(errs), std: std(errs) };
+      });
+      return {
+        key,
+        label: configs[key].label,
+        budgets: perBudget.map((p) => p.budget),
+        rmse: perBudget.map((p) => p.mean),
+        std: perBudget.map((p) => p.std),
+      };
+    });
+    const selector = budgets.map((budget) => {
+      const choice = choose(field, budget);
+      const errs = [];
+      for (let s = 0; s < seeds; s++) {
+        const { img } = adaptiveRender3D(field, budget - probeSamples, 100 + s, configs[choice].opts);
+        errs.push(Math.sqrt(mseGT3D(img, gt)));
+      }
+      const fixedRmse = fixed.map((c) => c.rmse[budgets.indexOf(budget)]);
+      const oracle = Math.min(...fixedRmse);
+      const selMean = mean(errs);
+      const oracleGap = Math.abs(selMean - oracle);
+      return {
+        budget,
+        choice,
+        regime,
+        rmse: selMean,
+        std: std(errs),
+        oracle,
+        oracleGap,
+        matchesOracle: oracleGap < 1e-12,
+        nearOracle: oracleGap < 3e-3,
+      };
+    });
+    out.fields.push({ field: fname, label: FIELDS3D[fname].label, probeBigFraction: bf.bigFraction, probeEdgeMedianRatio: bf.edgeMedianRatio, regime, probeScaleSweep: probeScaleSweep(field), configs: fixed, selector });
   }
   return out;
 }

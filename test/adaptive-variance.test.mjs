@@ -1,5 +1,5 @@
 import { adaptiveRender, groundTruth, mseGT, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase } from "../experiments/expB_adaptive_sampling.mjs";
-import { adaptiveRender3D, groundTruth3D, mseGT3D, runExpB3D, runExpB3DBaseSweep, runExpB3DSplitSweep, runExpB3DSelector } from "../experiments/expB3d_adaptive_sampling.mjs";
+import { adaptiveRender3D, groundTruth3D, mseGT3D, runExpB3D, runExpB3DBaseSweep, runExpB3DSplitSweep, runExpB3DSelector, runExpB3DProbeSelector } from "../experiments/expB3d_adaptive_sampling.mjs";
 import { FIELDS } from "../src/fields.mjs";
 
 let failed = 0;
@@ -171,6 +171,19 @@ const finite = (a) => a.every(Number.isFinite);
   check("runExpB3DSelector: near-oracle within 3e-3", out.fields.every((f) => f.selector.every((s) => s.nearOracle)));
   let ok = out.fields.every((f) => f.selector.every((s) => Number.isFinite(s.rmse) && Number.isFinite(s.oracle) && Number.isFinite(s.std) && Number.isFinite(s.oracleGap)));
   check("runExpB3DSelector: finite curves", ok);
+}
+
+{
+  const out = runExpB3DProbeSelector({ seeds: 2, budgets: [4096, 65536], fieldNames: ["scene", "smooth", "checker"] });
+  check("runExpB3DProbeSelector: three fields", out.fields.length === 3);
+  check("runExpB3DProbeSelector: regimes separate scene/smooth/checker", out.fields[0].regime === "piecewise-smooth" && out.fields[1].regime === "smooth" && out.fields[2].regime === "high-frequency");
+  check("runExpB3DProbeSelector: scene 4096 uses split 4 and 65536 uses split 2", out.fields[0].selector[0].choice === "one-n1-q50-s4-55" && out.fields[0].selector[1].choice === "one-n1-q50-s2-55");
+  check("runExpB3DProbeSelector: smooth uses n1/s2-55", out.fields[1].selector.every((s) => s.choice === "one-n1-q50-s2-55"));
+  check("runExpB3DProbeSelector: checker low budget uses pilot", out.fields[2].selector[0].choice === "pilot");
+  check("runExpB3DProbeSelector: scale sweep keeps regimes", out.fields.every((f) => f.probeScaleSweep.every((p) => p.regime === f.regime)));
+  check("runExpB3DProbeSelector: near-oracle within 3e-3", out.fields.every((f) => f.selector.every((s) => s.nearOracle)));
+  let ok = out.fields.every((f) => f.selector.every((s) => Number.isFinite(s.rmse) && Number.isFinite(s.oracle) && Number.isFinite(s.std) && Number.isFinite(s.oracleGap)) && f.probeScaleSweep.every((p) => Number.isFinite(p.bigFraction) && Number.isFinite(p.edgeMedianRatio)));
+  check("runExpB3DProbeSelector: finite curves", ok);
 }
 
 if (failed > 0) {
