@@ -1,0 +1,13 @@
+$ node experiments/expR_omega_probe.mjs   (read-only diagnostic; no solver/result writes)
+probe: galerkin-y-omega-forwarding | N = 8 | omegas = 0.667, 0.333
+case=strong y,z (1e-3:1:1)
+  omega 0.667: iter=6 conv=true res=8.897e-9
+  omega 0.333: iter=6 conv=true res=8.897e-9
+  identical=true
+case=isotropic
+  omega 0.667: iter=8 conv=true res=1.244e-9
+  omega 0.333: iter=8 conv=true res=1.244e-9
+  identical=true
+distinctOmegaRowsIdentical: true | omegaForwarded: false
+rootCause: vcycleGalerkin (expR_poisson3d.mjs) smooths with smoothGalerkin(u,f,level,chain,nu,2/3,smoother) at both pre- and post-smoothing and does not forward opts.omega; the coarsest Jacobi solve also uses fixed damping 2/3. runExpRSemiGalerkinY passes omega in opts, so the [2/3,1/3] sweep re-runs the same 2/3-damped deterministic solve.
+recommendedFix: In vcycleGalerkin derive omega = opts.omega ?? 2/3 and forward it to smoothGalerkin (and decide coarsest-solve damping), then re-run GalerkinY. NOT applied here: Galerkin/WMG PCG iteration counts are SPD-boundary fragile and the stability thread is parked (results/wmg_pcg_3d.txt 追記21-28); changing damping changes reference R results and needs owner validation.
