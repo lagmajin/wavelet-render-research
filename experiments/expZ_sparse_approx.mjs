@@ -25,7 +25,7 @@ export function runExpZ({ N = 256, levels = 6, fractions = [0.01, 0.05, 0.1, 0.2
   return { N, levels, fractions, rows };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/"))) {
   const r = runExpZ();
   for (const row of r.rows) console.log(row.field, row.bank, row.frac, row.psnr.toFixed(2));
 }
