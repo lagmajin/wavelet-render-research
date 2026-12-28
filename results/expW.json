@@ -5,113 +5,127 @@
       "field": "scene",
       "tau": 0.01,
       "kept": 911,
-      "bestBasisError2": 12.376315681249071,
+      "bestBasisCost": 12.376315681249071,
+      "bestBasisError2": 3.266315681249066,
       "standardError2": 3.3035928073337493,
-      "gain": 0.26692861530179846
+      "gain": 1.0114125913483134
     },
     {
       "field": "scene",
       "tau": 0.003,
       "kept": 1241,
-      "bestBasisError2": 5.140752150692985,
+      "bestBasisCost": 5.140752150692985,
+      "bestBasisError2": 1.4177521506929862,
       "standardError2": 1.4863820983136902,
-      "gain": 0.2891370863139789
+      "gain": 1.0484075778598947
     },
     {
       "field": "scene",
       "tau": 0.001,
       "kept": 1691,
-      "bestBasisError2": 2.2855947969764023,
+      "bestBasisCost": 2.2855947969764023,
+      "bestBasisError2": 0.5945947969764002,
       "standardError2": 0.6250208389198378,
-      "gain": 0.2734609125583737
+      "gain": 1.0511710531241754
     },
     {
       "field": "scene",
       "tau": 0.0003,
       "kept": 2408,
-      "bestBasisError2": 0.879610474188926,
+      "bestBasisCost": 0.879610474188926,
+      "bestBasisError2": 0.15721047418892775,
       "standardError2": 0.18953138339649142,
-      "gain": 0.2154719491843877
+      "gain": 1.2055900497362664
     },
     {
       "field": "scene",
       "tau": 0.0001,
       "kept": 3135,
-      "bestBasisError2": 0.35591310391168324,
+      "bestBasisCost": 0.35591310391168324,
+      "bestBasisError2": 0.04241310391168364,
       "standardError2": 0.07809153708154729,
-      "gain": 0.2194118064866896
+      "gain": 1.8412124998952322
     },
     {
       "field": "scene",
       "tau": 0.00003,
       "kept": 3608,
-      "bestBasisError2": 0.12294003482143417,
+      "bestBasisCost": 0.12294003482143417,
+      "bestBasisError2": 0.014700034821434158,
       "standardError2": 0.05155132665830334,
-      "gain": 0.41932090496948143
+      "gain": 3.5068846628265273
     },
     {
       "field": "scene",
       "tau": 0.00001,
       "kept": 4149,
-      "bestBasisError2": 0.04664759700591863,
+      "bestBasisCost": 0.04664759700591863,
+      "bestBasisError2": 0.0051575970059186006,
       "standardError2": 0.03137008269548787,
-      "gain": 0.6724908614586865
+      "gain": 6.082305899334347
     },
     {
       "field": "smooth",
       "tau": 0.01,
       "kept": 241,
-      "bestBasisError2": 3.750175127437828,
+      "bestBasisCost": 3.750175127437828,
+      "bestBasisError2": 1.340175127437828,
       "standardError2": 2.864570163985811,
-      "gain": 0.7638497047851004
+      "gain": 2.1374595792285374
     },
     {
       "field": "smooth",
       "tau": 0.003,
       "kept": 366,
-      "bestBasisError2": 1.7088333389846089,
+      "bestBasisCost": 1.7088333389846089,
+      "bestBasisError2": 0.610833338984609,
       "standardError2": 1.7775276982409256,
-      "gain": 1.0401995663878696
+      "gain": 2.910004390388576
     },
     {
       "field": "smooth",
       "tau": 0.001,
       "kept": 581,
-      "bestBasisError2": 0.809649466850905,
+      "bestBasisCost": 0.809649466850905,
+      "bestBasisError2": 0.22864946685090493,
       "standardError2": 1.02003044750777,
-      "gain": 1.2598420542103637
+      "gain": 4.461110106908316
     },
     {
       "field": "smooth",
       "tau": 0.0003,
       "kept": 848,
-      "bestBasisError2": 0.3441853928726487,
+      "bestBasisCost": 0.3441853928726487,
+      "bestBasisError2": 0.08978539287264871,
       "standardError2": 0.6487205177302102,
-      "gain": 1.8847996782078487
+      "gain": 7.225234494995786
     },
     {
       "field": "smooth",
       "tau": 0.0001,
       "kept": 1132,
-      "bestBasisError2": 0.15407186000942702,
+      "bestBasisCost": 0.15407186000942702,
+      "bestBasisError2": 0.04087186000942704,
       "standardError2": 0.4396386099660683,
-      "gain": 2.8534646751143824
+      "gain": 10.756510955573498
     },
     {
       "field": "smooth",
       "tau": 0.00003,
       "kept": 1585,
-      "bestBasisError2": 0.06218958478902377,
+      "bestBasisCost": 0.06218958478902377,
+      "bestBasisError2": 0.014639584789023769,
       "standardError2": 0.2709841381167879,
-      "gain": 4.357387801126075
+      "gain": 18.510370479903365
     },
     {
       "field": "smooth",
       "tau": 0.00001,
       "kept": 2087,
-      "bestBasisError2": 0.026536383715188253,
+      "bestBasisCost": 0.026536383715188253,
+      "bestBasisError2": 0.005666383715188252,
       "standardError2": 0.16847310615382582,
-      "gain": 6.348759045770026
+      "gain": 29.73203274290236
     }
   ]
 }

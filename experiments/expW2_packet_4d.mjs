@@ -72,19 +72,23 @@ function extractChild(coef, dims, offs, childDims) {
 }
 
 function bestBasis(d, dm, tau) {
+  // Keep distortion separate to avoid cancellation in cost - tau * kept.
+  let stopError2 = 0;
   let stopCost = 0;
   let stopKept = 0;
   for (const v of d) {
     const c2 = v * v;
     stopCost += Math.min(c2, tau);
     if (c2 > tau) stopKept++;
+    else stopError2 += c2;
   }
   const splitAxes = dm.map((x) => x >= 2);
-  if (!splitAxes.some(Boolean)) return { cost: stopCost, kept: stopKept };
+  if (!splitAxes.some(Boolean)) return { cost: stopCost, kept: stopKept, error2: stopError2 };
   const coef = packetLevel(d, dm);
   const childDims = dm.map((x) => (x >= 2 ? x / 2 : 1));
   const bits = dm.map((x) => (x >= 2 ? 2 : 1));
   const total = bits.reduce((a, b) => a * b, 1);
+  let childError2 = 0;
   let childCost = 0;
   let childKept = 0;
   for (let idx = 0; idx < total; idx++) {
@@ -96,9 +100,10 @@ function bestBasis(d, dm, tau) {
     }
     const res = bestBasis(extractChild(coef, dm, offs, childDims), childDims, tau);
     childCost += res.cost;
+    childError2 += res.error2;
     childKept += res.kept;
   }
-  return childCost <= stopCost ? { cost: childCost, kept: childKept } : { cost: stopCost, kept: stopKept };
+  return childCost <= stopCost ? { cost: childCost, kept: childKept, error2: childError2 } : { cost: stopCost, kept: stopKept, error2: stopError2 };
 }
 
 export function runExpW4D({ dims = [32, 32, 16, 16], taus = [1e-2, 1e-3, 1e-4] } = {}) {
@@ -125,7 +130,7 @@ export function runExpW4D({ dims = [32, 32, 16, 16], taus = [1e-2, 1e-3, 1e-4] }
   const rows = [];
   for (const tau of taus) {
     const bb = bestBasis(data, dims, tau);
-    rows.push({ tau, kept: bb.kept, bestBasisError2: bb.cost, standardError2: suffix[Math.min(bb.kept, sorted.length)], gain: suffix[Math.min(bb.kept, sorted.length)] / Math.max(bb.cost, 1e-30) });
+    rows.push({ tau, kept: bb.kept, bestBasisCost: bb.cost, bestBasisError2: bb.error2, standardError2: suffix[Math.min(bb.kept, sorted.length)], gain: suffix[Math.min(bb.kept, sorted.length)] / Math.max(bb.error2, 1e-30) });
   }
   return { dims, rows };
 }
