@@ -867,6 +867,10 @@ function smoothGalerkinRow(u, f, level, chain, nu) {
 function vcycleGalerkin(u, f, level, chain, opts) {
   const [nk, nr, nc] = chain.dims[level];
   const ck = opts.coarsenK ?? true;
+  // Smoother (damped-Jacobi) damping; defaults to the historical fixed 2/3
+  // used by the Galerkin/GalerkinExact callers, which pass no omega. Only the
+  // GalerkinY omega sweep varies it; the coarsest approximate solve keeps 2/3.
+  const omega = opts.omega ?? 2 / 3;
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
   const logIt = (tag) => {
     if (!opts.debugLog) return;
@@ -904,7 +908,7 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     }
     return;
   }
-  smoothGalerkin(u, f, level, chain, opts.nu1, 2 / 3, opts.smoother);
+  smoothGalerkin(u, f, level, chain, opts.nu1, omega, opts.smoother);
   logIt("after-presmooth");
   const Au = chain.apply(level, u);
   const r = new Float64Array(u.length);
@@ -926,7 +930,7 @@ function vcycleGalerkin(u, f, level, chain, opts) {
   logIt("after-coarse-solve");
   for (let i = 0; i < u.length; i++) u[i] += e[i];
   logIt("after-corrected");
-  smoothGalerkin(u, f, level, chain, opts.nu2, 2 / 3, opts.smoother);
+  smoothGalerkin(u, f, level, chain, opts.nu2, omega, opts.smoother);
   logIt("after-postsmooth");
 }
 

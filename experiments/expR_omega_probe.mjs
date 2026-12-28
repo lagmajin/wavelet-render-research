@@ -1,22 +1,23 @@
-// Read-only diagnostic probe for the GalerkinY omega sweep (follow-up to the
-// expR.json semicoarseningGalerkinY rows committed in d91cbaf).
+// Post-fix verification probe for the GalerkinY omega sweep (expR.json
+// semicoarseningGalerkinY; follow-up to d91cbaf / 074e0da).
 //
-// runExpRSemiGalerkinY({ omegas: [2/3, 1/3] }) passes `omega` inside the
-// vcycleGalerkin opts, but vcycleGalerkin never reads opts.omega: it calls
-// smoothGalerkin(..., 2/3, smoother) with a hardcoded damping at both
-// pre-smoothing (line ~907) and post-smoothing (line ~929), and the coarsest
-// Jacobi solve is also fixed at 2/3. smoothGalerkin itself DOES use its omega
-// argument for the point smoother. The sweep is therefore inert: distinct
-// omega values re-run the same damped solve, which is why the two omega rows
-// in results/expR.json are byte-identical (both the stale 60/false artifact
-// and the regenerated 36/45 output).
+// History: runExpRSemiGalerkinY passes omegas [2/3, 1/3] into vcycleGalerkin
+// opts, but vcycleGalerkin originally smoothed pre/post with a hardcoded
+// damping 2/3 and ignored opts.omega (the coarsest Jacobi solve was also fixed
+// at 2/3). smoothGalerkin itself DOES use its omega argument for the point
+// smoother, so the sweep was inert: distinct omega values re-ran the same
+// 2/3-damped solve and the two omega rows in results/expR.json were
+// byte-identical (both the stale 60/false artifact and the regenerated 36/45).
 //
-// This module characterizes that behavior additively. It does NOT modify the
-// solver, change defaults, or regenerate expR reference results. The actual
-// forwarding fix (use opts.omega ?? 2/3 in vcycleGalerkin) plus a GalerkinY
-// re-run are left to the owner: Galerkin/WMG PCG iteration counts are
-// SPD-boundary fragile and the stability thread is parked
-// (results/wmg_pcg_3d.txt, 追記 21-28).
+// Fix (this line of work): vcycleGalerkin now derives
+// `const omega = opts.omega ?? 2/3` and forwards it to smoothGalerkin at both
+// V-cycle smoothing sites. Default callers (runExpRSemiGalerkin /
+// GalerkinExact pass no omega) and the coarsest approximate Jacobi solve keep
+// 2/3, so their behavior is unchanged. This probe verifies the sweep is now
+// effective. The broader all-direction WMG-PCG SPD/iteration-fragility thread
+// remains separately parked (results/wmg_pcg_3d.txt notes 21-28); this only
+// wires the already-plumbed smoother omega for the Galerkin semicoarsening
+// family. Read-only: runs the existing variant, writes no solver/result files.
 
 import { runExpRSemiGalerkinY } from "./expR_poisson3d.mjs";
 
@@ -60,27 +61,29 @@ export function runExpROmegaProbe({ N = 8, omegas = [2 / 3, 1 / 3] } = {}) {
     probe: "galerkin-y-omega-forwarding",
     N,
     omegas,
-    // Behavioral proxy: if distinct requested omegas yield identical rows,
-    // the parameter is not observably forwarded/effective.
+    // Post-fix: distinct requested omegas should no longer collapse to the
+    // same solve, so omegaForwarded = !allIdentical is expected to be true.
     omegaForwarded: !allIdentical,
     distinctOmegaRowsIdentical: allIdentical,
     cases,
-    rootCause:
-      "vcycleGalerkin (expR_poisson3d.mjs) smooths with smoothGalerkin(u,f,level,chain,nu,2/3,smoother) " +
-      "at both pre- and post-smoothing and does not forward opts.omega; the coarsest Jacobi solve also " +
-      "uses fixed damping 2/3. runExpRSemiGalerkinY passes omega in opts, so the [2/3,1/3] sweep re-runs " +
-      "the same 2/3-damped deterministic solve.",
-    recommendedFix:
-      "In vcycleGalerkin derive omega = opts.omega ?? 2/3 and forward it to smoothGalerkin (and decide " +
-      "coarsest-solve damping), then re-run GalerkinY. NOT applied here: Galerkin/WMG PCG iteration counts " +
-      "are SPD-boundary fragile and the stability thread is parked (results/wmg_pcg_3d.txt 追記21-28); " +
-      "changing damping changes reference R results and needs owner validation.",
+    finding:
+      "FIXED: vcycleGalerkin now derives omega = opts.omega ?? 2/3 and forwards it to " +
+      "smoothGalerkin at both pre- and post-smoothing (the coarsest approximate Jacobi " +
+      "solve keeps its own fixed 2/3). runExpRSemiGalerkinY's [2/3,1/3] sweep is effective; " +
+      "default Galerkin/GalerkinExact callers pass no omega and stay on 2/3.",
+    note:
+      "N=8: 2/3 unchanged vs the inert build (strong y,z 6 iters / 8.897e-9, isotropic 8 / " +
+      "1.244e-9); 1/3 is now truly damped, slower but converged (13 / 16 iters). N=32 " +
+      "expR.json: 2/3 = 36 / 45 converged unchanged; 1/3 reaches the 60-iter cap unconverged " +
+      "(4.85e-8 / 1.75e-6), so 2/3 is the effective point-smoother damping for the " +
+      "YZ-semicoarsened V-cycle at scale. The all-direction WMG-PCG SPD/iteration-fragility " +
+      "thread stays parked (results/wmg_pcg_3d.txt notes 21-28).",
   };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/"))) {
   const r = runExpROmegaProbe();
-  console.log("$ node experiments/expR_omega_probe.mjs   (read-only diagnostic; no solver/result writes)");
+  console.log("$ node experiments/expR_omega_probe.mjs   (read-only post-fix verification; no solver/result writes)");
   console.log("probe:", r.probe, "| N =", r.N, "| omegas =", r.omegas.map((x) => x.toFixed(3)).join(", "));
   for (const c of r.cases) {
     console.log(`case=${c.case}`);
@@ -89,6 +92,6 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "
     console.log(`  identical=${c.identical}`);
   }
   console.log("distinctOmegaRowsIdentical:", r.distinctOmegaRowsIdentical, "| omegaForwarded:", r.omegaForwarded);
-  console.log("rootCause:", r.rootCause);
-  console.log("recommendedFix:", r.recommendedFix);
+  console.log("finding:", r.finding);
+  console.log("note:", r.note);
 }

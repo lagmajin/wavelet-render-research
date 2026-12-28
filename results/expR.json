@@ -1386,9 +1386,9 @@
       {
         "case": "strong y,z (1e-3:1:1)",
         "omega": 0.3333333333333333,
-        "iterations": 36,
-        "converged": true,
-        "finalResidual": 7.933033966030662e-9,
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 4.846493693069801e-8,
         "debugLog": []
       },
       {
@@ -1402,9 +1402,9 @@
       {
         "case": "isotropic",
         "omega": 0.3333333333333333,
-        "iterations": 45,
-        "converged": true,
-        "finalResidual": 7.026165485438906e-9,
+        "iterations": 60,
+        "converged": false,
+        "finalResidual": 0.0000017515286659833152,
         "debugLog": []
       }
     ]
