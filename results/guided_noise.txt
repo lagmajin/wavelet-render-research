@@ -1,0 +1,16 @@
+$ node experiments/expAJ_guided_noise.mjs   (read-only; deterministic; no file writes)
+# MC-noise amplitude sweep for expAI guided reconstruction; fixed LCG seed -> paired noise shape across sigma.
+# G-buffer/albedo guide is noise-free (available regardless of MC samples); wrong = N/4 shifted misaligned guide ablation.
+# N=256 levels=6 banks=haar/d4. PSNR dB vs clean R. dGRad=guided-radianceOnly, dGWrong=guided-wrongGuide.
+sigma bank noisy radOnly guided wrong dGRad dGWrong prot
+sig=0.020 haar noisy=29.47 rad=28.79 guide=30.13 wrong=29.14 dGRad=1.34 dGWrong=0.99 prot=305
+sig=0.020 d4 noisy=29.47 rad=27.71 guide=28.95 wrong=27.99 dGRad=1.25 dGWrong=0.96 prot=370
+sig=0.040 haar noisy=23.45 rad=24.45 guide=26.59 wrong=24.83 dGRad=2.14 dGWrong=1.76 prot=305
+sig=0.040 d4 noisy=23.45 rad=23.94 guide=26.28 wrong=24.34 dGRad=2.34 dGWrong=1.94 prot=370
+sig=0.080 haar noisy=17.43 rad=20.68 guide=25.00 wrong=21.16 dGRad=4.32 dGWrong=3.84 prot=305
+sig=0.080 d4 noisy=17.43 rad=20.76 guide=25.52 wrong=21.36 dGRad=4.76 dGWrong=4.15 prot=370
+sig=0.120 haar noisy=13.91 rad=18.61 guide=24.33 wrong=19.18 dGRad=5.72 dGWrong=5.16 prot=305
+sig=0.120 d4 noisy=13.91 rad=19.15 guide=25.18 wrong=19.92 dGRad=6.03 dGWrong=5.27 prot=370
+sig=0.160 haar noisy=11.41 rad=17.40 guide=23.80 wrong=18.01 dGRad=6.40 dGWrong=5.79 prot=305
+sig=0.160 d4 noisy=11.41 rad=18.22 guide=24.89 wrong=19.17 dGRad=6.67 dGWrong=5.73 prot=370
+# expAJ done. Correct-guide edge protection vs VisuShrink across MC noise levels; misaligned guide shows alignment value.
