@@ -1,0 +1,13 @@
+$ node experiments/expR_omega_probe.mjs   (read-only post-fix verification; no solver/result writes)
+probe: galerkin-y-omega-forwarding | N = 8 | omegas = 0.667, 0.333
+case=strong y,z (1e-3:1:1)
+  omega 0.667: iter=6 conv=true res=8.897e-9
+  omega 0.333: iter=13 conv=true res=4.087e-9
+  identical=false
+case=isotropic
+  omega 0.667: iter=8 conv=true res=1.244e-9
+  omega 0.333: iter=16 conv=true res=8.362e-9
+  identical=false
+distinctOmegaRowsIdentical: false | omegaForwarded: true
+finding: FIXED: vcycleGalerkin now derives omega = opts.omega ?? 2/3 and forwards it to smoothGalerkin at both pre- and post-smoothing (the coarsest approximate Jacobi solve keeps its own fixed 2/3). runExpRSemiGalerkinY's [2/3,1/3] sweep is effective; default Galerkin/GalerkinExact callers pass no omega and stay on 2/3.
+note: N=8: 2/3 unchanged vs the inert build (strong y,z 6 iters / 8.897e-9, isotropic 8 / 1.244e-9); 1/3 is now truly damped, slower but converged (13 / 16 iters). N=32 expR.json: 2/3 = 36 / 45 converged unchanged; 1/3 reaches the 60-iter cap unconverged (4.85e-8 / 1.75e-6), so 2/3 is the effective point-smoother damping for the YZ-semicoarsened V-cycle at scale. The all-direction WMG-PCG SPD/iteration-fragility thread stays parked (results/wmg_pcg_3d.txt notes 21-28).

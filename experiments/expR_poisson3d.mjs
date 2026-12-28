@@ -866,6 +866,11 @@ function smoothGalerkinRow(u, f, level, chain, nu) {
 
 function vcycleGalerkin(u, f, level, chain, opts) {
   const [nk, nr, nc] = chain.dims[level];
+  const ck = opts.coarsenK ?? true;
+  // Smoother (damped-Jacobi) damping; defaults to the historical fixed 2/3
+  // used by the Galerkin/GalerkinExact callers, which pass no omega. Only the
+  // GalerkinY omega sweep varies it; the coarsest approximate solve keeps 2/3.
+  const omega = opts.omega ?? 2 / 3;
   const diag = 2 * chain.ax + 2 * chain.ay + 2 * chain.az;
   const logIt = (tag) => {
     if (!opts.debugLog) return;
@@ -894,6 +899,7 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     }
     opts.debugLog.push({ level, tag, un: Math.sqrt(un), rn: Math.sqrt(rn), dmax });
   };
+  if (opts.debugLog) opts.debugLog.push({ level, tag: `frame dims=${chain.dims[level].join("x")} u=${u.length} f=${f.length}`, un: 0, rn: 0, dmax: 0 });
   logIt("enter");
   if (nr <= 4) {
     for (let it = 0; it < 60; it++) {
@@ -902,12 +908,12 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     }
     return;
   }
-  smoothGalerkin(u, f, level, chain, opts.nu1, 2 / 3, opts.smoother);
+  smoothGalerkin(u, f, level, chain, opts.nu1, omega, opts.smoother);
   logIt("after-presmooth");
   const Au = chain.apply(level, u);
   const r = new Float64Array(u.length);
   for (let i = 0; i < r.length; i++) r[i] = f[i] - Au[i];
-  const rc = restrictYZ(r, nk, nr, nc);
+  const rc = restrictYZ(r, nk, nr, nc, ck);
   if (opts.debugLog) {
     let rcn = 0;
     let nan = 0;
@@ -918,12 +924,13 @@ function vcycleGalerkin(u, f, level, chain, opts) {
     opts.debugLog.push({ level, tag: `rc nan=${nan}`, un: 0, rn: Math.sqrt(rcn), dmax: 0 });
   }
   const ec = new Float64Array(rc.length);
+  if (opts.debugLog) opts.debugLog.push({ level, tag: `recurse ec=${ec.length} rc=${rc.length}`, un: 0, rn: 0, dmax: 0 });
   vcycleGalerkin(ec, rc, level + 1, chain, opts);
-  const e = prolongYZ(ec, nk, nr, nc);
+  const e = prolongYZ(ec, nk, nr, nc, ck);
   logIt("after-coarse-solve");
   for (let i = 0; i < u.length; i++) u[i] += e[i];
   logIt("after-corrected");
-  smoothGalerkin(u, f, level, chain, opts.nu2, 2 / 3, opts.smoother);
+  smoothGalerkin(u, f, level, chain, opts.nu2, omega, opts.smoother);
   logIt("after-postsmooth");
 }
 
@@ -1038,7 +1045,7 @@ export function runExpRSemiGalerkinY({ N = 32, tol = 1e-8, maxIter = 60, omegas 
       const u = new Float64Array(N * N * N);
       const debugLog = [];
       for (let it = 1; it <= maxIter; it++) {
-        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega, debugLog: exactDiag ? debugLog : undefined });
+        vcycleGalerkin(u, f, 0, chain, { nu1: 2, nu2: 2, smoother: "point", omega, coarsenK: false, debugLog: exactDiag ? debugLog : undefined });
         const res = relResidual3A(u, f, N, kase.ax, kase.ay, kase.az);
         if (res < tol) {
           rows.push({ case: kase.name, omega, iterations: it, converged: true, finalResidual: res, debugLog });
@@ -1684,6 +1691,25 @@ export function runExpRWMGPCG({ N = 16, tol = 1e-8, maxIter = 200, nu = 2, omega
       const beta = rzNew / rz;
       rz = rzNew;
       for (let i = 0; i < n; i++) p[i] = zNew[i] + beta * p[i];
+      // Periodic true-residual restart: the recursive residual can drift when
+      // the preconditioner is ill conditioned.
+      if (usePrecond && it % 25 === 0) {
+        const xtrue = Ahat(x);
+        let drift = 0;
+        let trueNorm = 0;
+        const rTrue = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+          rTrue[i] = fHat[i] - xtrue[i];
+          drift += (rTrue[i] - r[i]) ** 2;
+          trueNorm += rTrue[i] * rTrue[i];
+        }
+        if (Math.sqrt(drift) > 0.5 * Math.sqrt(trueNorm)) {
+          r.set(rTrue);
+          const zr = precond(r);
+          rz = dot(r, zr);
+          p.set(zr);
+        }
+      }
     }
     return { iterations: maxIter, converged: false, finalResidual: norm(r) / nf };
   };
@@ -2402,6 +2428,15 @@ export function runExpRSemiVCX({ N = 16, tol = 1e-8, maxIter = 60, nu = 2, stron
     };
     const uu = Float64Array.from({ length: N * N * N }, rand);
     const vv = Float64Array.from({ length: N * N * N }, rand);
+    // Compare on the range of A (mean-zero) since A is singular.
+    const projMean = (a) => {
+      let m = 0;
+      for (const v of a) m += v;
+      m /= a.length;
+      for (let i = 0; i < a.length; i++) a[i] -= m;
+    };
+    projMean(uu);
+    projMean(vv);
     const Vu = new Float64Array(N * N * N);
     vc(Vu, uu, 0);
     const Vv = new Float64Array(N * N * N);

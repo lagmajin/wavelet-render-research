@@ -1,0 +1,11 @@
+$ node experiments/expAG_compute_cost.mjs   (read-only compute-cost micro-benchmark; no file writes)
+# Downstream 2D wavelet pipeline compute cost (issue #20 compute leg; N=256 levels=6, mean ms over 30 calls after 3 warmup).
+# Indicative only: JS JIT/GC/load add noise (like expX reconMs / expP). Stages: fwd DWT, inv IDWT, select=sort+topK mask, quant=representative scalar quant/dequant pass.
+field bank fwd_ms inv_ms select_ms quant_ms sparse_e2e_ms quant_e2e_ms
+scene haar fwd=1.50 inv=1.54 sel=18.62 quant=0.28 sparseE2E=21.66 quantE2E=21.94
+scene d4 fwd=1.62 inv=1.72 sel=16.21 quant=0.21 sparseE2E=19.55 quantE2E=19.77
+smooth haar fwd=1.24 inv=1.30 sel=14.78 quant=0.24 sparseE2E=17.31 quantE2E=17.55
+smooth d4 fwd=1.31 inv=2.21 sel=17.80 quant=0.33 sparseE2E=21.31 quantE2E=21.64
+checker haar fwd=1.32 inv=1.44 sel=7.76 quant=0.44 sparseE2E=10.51 quantE2E=10.96
+checker d4 fwd=1.51 inv=1.70 sel=13.90 quant=0.29 sparseE2E=17.11 quantE2E=17.40
+# expAG done. sparse_e2e ~= fwd+select+inv; quant_e2e adds the quant/dequant pass. D4 uses a longer filter than Haar.

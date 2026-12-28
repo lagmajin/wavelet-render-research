@@ -2,7 +2,8 @@
 import { lineChart } from "./src/svgplot.mjs";
 import { writePGM } from "./src/io.mjs";
 import { runExpA } from "./experiments/expA_nonlinear_approximation.mjs";
-import { runExpB, runExpBDP, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
+import { runExpB3D, runExpB3DBaseSweep, runExpB3DSplitSweep, runExpB3DSelector, runExpB3DProbeSelector } from "./experiments/expB3d_adaptive_sampling.mjs";
+import { runExpB, runExpBDP, runExpBNeighbor, runExpBBaseLevel, runExpBFinestBase, adaptiveSampleImage, groundTruthImage } from "./experiments/expB_adaptive_sampling.mjs";
 import { runExpC } from "./experiments/expC_control_variate.mjs";
 import { runExpD } from "./experiments/expD_shrinkage.mjs";
 import { runExpE } from "./experiments/expE_scale_decay.mjs";
@@ -25,6 +26,7 @@ import { runExpT, runExpTExact } from "./experiments/expT_semicoarsening_2d.mjs"
 import { runExpU } from "./experiments/expU_volumetric_visibility.mjs";
 import { runExpW } from "./experiments/expW_packet_best_basis.mjs";
 import { runExpW4D } from "./experiments/expW2_packet_4d.mjs";
+import { runExpX } from "./experiments/expX_led_spd.mjs";
 
 const OUT = "results";
 mkdirSync(OUT, { recursive: true });
@@ -36,6 +38,22 @@ console.log("exp B: adaptive sampling ...");
 const B = runExpB();
 console.log("exp B: exact DP partition ...");
 const BDP = runExpBDP();
+console.log("exp B: one-sample variance prediction ...");
+const BN = runExpBNeighbor({ budgets: [256, 512, 1024, 2048, 4096, 8192], fieldNames: ["scene", "smooth", "checker"] });
+console.log("exp B: base level ...");
+const BL = runExpBBaseLevel();
+console.log("exp B: finest affordable base ...");
+const BF = runExpBFinestBase();
+console.log("exp B3D: octree adaptive sampling ...");
+const B3D = runExpB3D();
+console.log("exp B3D: base sample sweep ...");
+const B3DS = runExpB3DBaseSweep();
+console.log("exp B3D: base/split sweep ...");
+const B3DSS = runExpB3DSplitSweep();
+console.log("exp B3D: probe selector ...");
+const B3DSelector = runExpB3DSelector();
+console.log("exp B3D: scale-invariant probe selector ...");
+const B3DProbe = runExpB3DProbeSelector();
 console.log("exp C: control variates ...");
 const C = runExpC();
 console.log("exp D: wavelet shrinkage ...");
@@ -180,11 +198,240 @@ console.log("exp N: low rank subbands ...");
 const Nres = runExpN();
 console.log("exp O: coefficient importance sampling ...");
 const O = runExpO();
+console.log("exp X: LED SPD wavelet compression ...");
+const X = runExpX();
 
 // ---------------------------------------------------------------- raw data
 writeFileSync(`${OUT}/expA.json`, JSON.stringify(A, null, 2));
 writeFileSync(`${OUT}/expB.json`, JSON.stringify(B, null, 2));
 writeFileSync(`${OUT}/expB_dp.json`, JSON.stringify(BDP, null, 2));
+writeFileSync(`${OUT}/expB_neighbor.json`, JSON.stringify(BN, null, 2));
+for (const f of BN.fields) {
+  writeFileSync(
+    `${OUT}/figB_neighbor_${f.field}.svg`,
+    lineChart({
+      title: `B: one-sample quadtree with predicted variance -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: BN.modes.map((key, mi) => {
+        const m = f.modes.find((x) => x.key === key);
+        return {
+          name: m.label,
+          points: m.budgets.map((b, i) => [b, m.rmse[i]]),
+          err: m.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][mi % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB_baselevel.json`, JSON.stringify(BL, null, 2));
+for (const f of BL.fields) {
+  writeFileSync(
+    `${OUT}/figB_baselevel_${f.field}.svg`,
+    lineChart({
+      title: `B: base level of the one-sample quadtree -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: BL.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+writeFileSync(`${OUT}/expB_finestbase.json`, JSON.stringify(BF, null, 2));
+for (const f of BF.fields) {
+  writeFileSync(
+    `${OUT}/figB_finestbase_${f.field}.svg`,
+    lineChart({
+      title: `B: finest affordable base level -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: BF.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d.json`, JSON.stringify(B3D, null, 2));
+for (const f of B3D.fields) {
+  writeFileSync(
+    `${OUT}/figB3d_${f.field}.svg`,
+    lineChart({
+      title: `B3D: octree adaptive sampling -- ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: B3D.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d_base_sweep.json`, JSON.stringify(B3DS, null, 2));
+for (const f of B3DS.fields) {
+  writeFileSync(
+    `${OUT}/figB3d_base_${f.field}.svg`,
+    lineChart({
+      title: `B3D base sweep: ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: B3DS.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d_split_sweep.json`, JSON.stringify(B3DSS, null, 2));
+for (const f of B3DSS.fields) {
+  writeFileSync(
+    `${OUT}/figB3d_split_${f.field}.svg`,
+    lineChart({
+      title: `B3D split sweep: ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: B3DSS.configs.map((key, ci) => {
+        const c = f.configs.find((x) => x.key === key);
+        return {
+          name: key,
+          points: c.budgets.map((b, i) => [b, c.rmse[i]]),
+          err: c.std,
+          color: ["#2563eb", "#16a34a", "#d97706", "#9333ea"][ci % 4],
+        };
+      }),
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d_selector.json`, JSON.stringify(B3DSelector, null, 2));
+for (const f of B3DSelector.fields) {
+  const fixed = (key) => f.configs.find((c) => c.key === key);
+  writeFileSync(
+    `${OUT}/figB3d_selector_${f.field}.svg`,
+    lineChart({
+      title: `B3D probe selector: ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: [
+        {
+          name: "selector",
+          points: f.selector.map((s) => [s.budget, s.rmse]),
+          color: "#dc2626",
+        },
+        {
+          name: "oracle",
+          points: f.selector.map((s) => [s.budget, s.oracle]),
+          color: "#111827",
+        },
+        {
+          name: "one-q50-s2",
+          points: fixed("one-q50-s2").budgets.map((b, i) => [b, fixed("one-q50-s2").rmse[i]]),
+          color: "#2563eb",
+        },
+        {
+          name: "one-n8-q50-s2",
+          points: fixed("one-n8-q50-s2").budgets.map((b, i) => [b, fixed("one-n8-q50-s2").rmse[i]]),
+          color: "#16a34a",
+        },
+      ],
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
+writeFileSync(`${OUT}/expB3d_probe_selector.json`, JSON.stringify(B3DProbe, null, 2));
+for (const f of B3DProbe.fields) {
+  const fixed = (key) => f.configs.find((c) => c.key === key);
+  writeFileSync(
+    `${OUT}/figB3d_probe_${f.field}.svg`,
+    lineChart({
+      title: `B3D scale-invariant probe selector: ${f.label}`,
+      xLabel: "sample budget N",
+      yLabel: "RMSE",
+      logX: true,
+      logY: true,
+      series: [
+        {
+          name: "selector",
+          points: f.selector.map((s) => [s.budget, s.rmse]),
+          color: "#dc2626",
+        },
+        {
+          name: "oracle",
+          points: f.selector.map((s) => [s.budget, s.oracle]),
+          color: "#111827",
+        },
+        {
+          name: "one-n1-q50-s2-55",
+          points: fixed("one-n1-q50-s2-55").budgets.map((b, i) => [b, fixed("one-n1-q50-s2-55").rmse[i]]),
+          color: "#2563eb",
+        },
+        {
+          name: "one-n1-q50-s4-55",
+          points: fixed("one-n1-q50-s4-55").budgets.map((b, i) => [b, fixed("one-n1-q50-s4-55").rmse[i]]),
+          color: "#16a34a",
+        },
+      ],
+      width: 760,
+      height: 470,
+    }),
+  );
+}
+
 writeFileSync(`${OUT}/expC.json`, JSON.stringify(C, null, 2));
 writeFileSync(`${OUT}/expD.json`, JSON.stringify(D, null, 2));
 writeFileSync(`${OUT}/expE.json`, JSON.stringify(E, null, 2));
@@ -202,6 +449,7 @@ writeFileSync(`${OUT}/expP.json`, JSON.stringify(P, null, 2));
 writeFileSync(`${OUT}/expQ.json`, JSON.stringify(Q, null, 2));
 writeFileSync(`${OUT}/expW.json`, JSON.stringify(W, null, 2));
 writeFileSync(`${OUT}/expW4d.json`, JSON.stringify(W4, null, 2));
+writeFileSync(`${OUT}/expX.json`, JSON.stringify(X, null, 2));
 writeFileSync(`${OUT}/expU.json`, JSON.stringify({ fixed: U, adaptive: UA }, null, 2));
 writeFileSync(`${OUT}/expR.json`, JSON.stringify({ ...R, lineSmoother: RLine, semicoarsening: RSemi, semicoarseningGalerkin: RSemiG, semicoarseningGalerkinExact: RSemiE, semicoarseningGalerkinY: RSemiY, variableCoefficient: RVC, semicoarseningX: RVCX }, null, 2));
 writeFileSync(`${OUT}/expS.json`, JSON.stringify({ ...Sres, temporalRank: STR, temporalLowRankCoding: SLR }, null, 2));
@@ -677,6 +925,25 @@ for (const field of ["scene", "smooth"]) {
     }),
   );
 }
+
+// Experiment X: LED SPD compression -- worst-patch DeltaE00 vs storage.
+writeFileSync(
+  `${OUT}/figX_led_spd.svg`,
+  lineChart({
+    title: "X: LED SPD compression -- max DeltaE00 on unseen patches vs stored values K",
+    xLabel: "stored values K",
+    yLabel: "max DeltaE00 (test patches)",
+    logX: true,
+    logY: true,
+    series: ["magnitude", "contribW", "contribP", "uniform"].map((m, i) => ({
+      name: m,
+      points: X.rows.filter((r) => r.method === m && r.spd === "cool").map((r) => [r.K, Math.max(r.dEmax, 1e-9)]),
+      color: ["#2563eb", "#dc2626", "#9333ea", "#16a34a"][i],
+    })),
+    width: 760,
+    height: 470,
+  }),
+);
 
 // Experiment H: keyframe re-initialization for the recursive chain.
 for (const v of [0.005, 0.02]) {
@@ -1292,6 +1559,11 @@ const oTable = table(
   O.rows.map((r) => [r.field, r.budget, sci(r.isAll), sci(r.isThreshold), sci(r.isOracle), sci(r.adaptive), f2(r.adaptive / r.isThreshold)]),
 );
 const oRow = (field, budget) => O.rows.find((r) => r.field === field && r.budget === budget);
+const xRow = (spd, method, K) => X.rows.find((r) => r.spd === spd && r.method === method && r.K === K);
+const xTable = table(
+  ["SPD", "K", "magnitude dEmax", "contribW dEmax", "contribP dEmax", "uniform dEmax"],
+  ["cool", "neutral", "warm", "violet", "laser"].flatMap((s) => [8, 16, 32].map((K) => [s, K, f2(xRow(s, "magnitude", K).dEmax), f2(xRow(s, "contribW", K).dEmax), f2(xRow(s, "contribP", K).dEmax), f2(xRow(s, "uniform", K).dEmax)])),
+);
 const pRow = (N, bank, mode) => P.rows.find((r) => r.N === N && r.bank === bank && r.mode === mode);
 const wTable = table(
   ["場", "tau", "保持係数", "最良基底 誤差^2", "標準基底 誤差^2", "gain"],
@@ -1399,10 +1671,285 @@ const bdpTable = table(
       }),
   ),
 );
+const b2Mode = (field, key) => BN.fields.find((f) => f.field === field).modes.find((m) => m.key === key);
+const b2Table = (field) => {
+  const f = BN.fields.find((x) => x.field === field);
+  const cols = BN.modes;
+  const rows = f.modes[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b2Mode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b2Section = [
+  "### B2. 単一サンプル四分木と分散予測 (pilot の代替)",
+  "",
+  "8 サンプルのパイロットを廃し、葉が 1 サンプルでも使える分散推定で分割・配分する。`varianceMode` (level / neighbor / neighbor-robust) と `initSamples` / `minSamplesToSplit` / `splitSamples` / `allowSingleSample` を変えた 7 モード。`neighbor` はベースブロックの隣接ブロック平均の二乗差の平均、`neighbor-robust` はその中央値。`one1` は分割時 1 点 (全葉 1 サンプル)、`one2` は 2 点、`one8` は 8 点。5 シード、予算 256–8192。",
+  "",
+  "**scene**",
+  "",
+  b2Table("scene"),
+  "",
+  "**smooth**",
+  "",
+  b2Table("smooth"),
+  "",
+  "**checker**",
+  "",
+  b2Table("checker"),
+  "",
+  "**読み取り**:",
+  "- smooth では one2-neighbor が全予算でパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。one1-neighbor は 256 で最良 (0.0315) だが高予算では one2 が勝つ。分割時 2 点で子に n≥2 と局所分散を与えるのが効く。",
+  "- scene ではパイロットが全予算で勝つ (8192: 0.0603 vs 0.0743、1.23 倍)。one2-neighbor は 256 で最も近い (0.1092 vs 0.1039) が、予算が増えると差が開く。",
+  "- checker は混在で、pilot が 256/8192、one1-neighbor が 4096 (0.3167 vs 0.3268)、one8-neighbor が 2048 (0.3539) で最良。",
+  "- 中央値ロバスト化は gap を縮めない (smooth 8192: 0.0100 vs 0.0102、scene 8192: 0.0700 vs 0.0710 程度で、他予算では悪化)。scene の差は外れ値ではなく、粗いベース分散マップと splitSamples=1 での局所サンプル不足に由来する。",
+  "- プール分散 (one8-level) は代替にならない (smooth 8192: 0.0407)。n≥2 は原理的制約ではなく、局所分散推定の質と細かさの問題。",
+].join("\n");
+
+const b2bMode = (field, key) => BL.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b2bTable = (field) => {
+  const f = BL.fields.find((x) => x.field === field);
+  const cols = BL.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b2bMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b2bSection = [
+  "### B2b. ベースレベルの細かさ (分散マップの局所性)",
+  "",
+  "B2 の単一サンプル開始で、ベースブロックを 3 (16×16) / 4 (8×8) / 5 (4×4) に変えた。ベース 1 点・分割 2 点・隣接差分散で、予算 4096–16384 (b5 はベース 1024 点が予算の 1/4 以下になる 4096 以降)。5 シード。",
+  "",
+  "**scene**",
+  "",
+  b2bTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b2bTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b2bTable("checker"),
+  "",
+  "**読み取り**:",
+  "- b5 (4×4 ベース) は smooth と checker でパイロットを全予算で上回る (smooth 4096: 0.0079 vs 0.0155、16384: 0.0050 vs 0.0083; checker 4096: 0.2705 vs 0.3268、16384: 0.1917 vs 0.2450)。scene も 4096/8192 でパイロット以上 (0.0631/0.0603 vs 0.0704/0.0603) で、16384 だけ 0.0559 vs 0.0506 とわずかに負ける。",
+  "- b3 (B2 の最良構成) は scene/checker でパイロットに負ける (checker 8192: 0.3600 vs 0.2823)。gap の原因はロバスト化や分割数ではなく、ベース分散マップの粗さだった。",
+  "- b3→b4→b5 の改善は smooth/checker で単調、scene の 4096 で大きい。ベースを細かくするほど分散推定が局所的になり、エッジ近傍の過大評価が局所化される。",
+  "- 注意: b5 は 4096 で予算の 25% (1024 点) をベースに使い、16384 では 6%。高予算で scene がわずかに戻るのは、細かいベースの推定ノイズか、パイロットの 8 点ローカル推定が高予算で有利になるためで、単一の原因ではない。",
+  "- 含意: 単一サンプル適応ではベースレベルを予算で選ぶ (予算が許す限り細かく) ことが、ロバスト化や分割数より効く。固定の粗いベースはエッジ主体で不利。",
+].join("\n");
+
+const b2cMode = (field, key) => BF.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b2cTable = (field) => {
+  const f = BF.fields.find((x) => x.field === field);
+  const cols = BF.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b2cMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b2cSection = [
+  "### B2c. 予算で決めるベースレベル (finest affordable base)",
+  "",
+  "B2b は 4096–16384 で b3/b4/b5 を比較した。ここではベースレベルを予算から決める。`baseLevel=7` を指定し、ベース点数が予算の 25% または 50% 以下になる最も細かいレベルまで自動で下げる (q25/q50)。分割 2 点・隣接差分散・ベース 1 点。予算 256–65536、10 シード。q50-s4 は同じ 50% 条件で分割を 4 点にしたもの。",
+  "",
+  "**scene**",
+  "",
+  b2cTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b2cTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b2cTable("checker"),
+  "",
+  "**読み取り**:",
+  "- q50 は 2048 以降でパイロットを 3 場すべてで上回る (scene 16384: 0.0475 vs 0.0535、smooth: 0.0040 vs 0.0083、checker: 0.1641 vs 0.2438)。256/512/1024 では checker でパイロットに負ける (512: 0.4376 vs 0.3964) が、smooth では大差で勝つ (512: 0.0193 vs 0.0430)。",
+  "- q50 は q25 より 512/2048/8192/32768 で良い。これはベース予算の 50% まで許すことで、512 では b4 (256 点)、2048 では b5 (1024 点)、8192 では b6 (4096 点)、32768 では b7 (16384 点) が使えるため。16384/65536 では q25 と同じベース (b6/b7) になり、差がない。",
+  "- q50-s4 は scene の 16384 でわずかに良い (0.0449 vs 0.0475) が、smooth/checker の多くの予算で悪い。分割 2 点が総合で最良。",
+  "- 含意: 単一サンプル適応では、固定の b5 ではなく「予算の 50% までベースに使う最も細かいベースレベル」が実用的。低予算の checker だけはパイロットの方が良いので、2048 未満は用途に応じて使い分ける。",
+  "",
+  "再現: `node run-all.mjs` (results/expB_finestbase.json, results/figB_finestbase_*.svg)。",
+].join("\n");
+
+const b3dMode = (field, key) => B3D.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b3dAt = (field, key, budget) => {
+  const c = b3dMode(field, key);
+  return c.rmse[c.budgets.indexOf(budget)];
+};
+const b3dTable = (field) => {
+  const f = B3D.fields.find((x) => x.field === field);
+  const cols = B3D.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b3dMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b3dSection = [
+  "### B3D. 3D オクトリー適応サンプリング",
+  "",
+  "B2 の 2D 結果を 3D に拡張した。64^3 の真値に対し、smooth / scene / checker の合成 3D 場で予算 1024–65536、5 シード。pilot はベース 8 点・予算適応ベース、one-q50 はベース 1 点・分割 2 点・隣接差分散・ベース予算 50% 以下、one-q50-s4 は同じ分割 4 点、one-n8-q50-s2 はベース 8 点・分割 2 点。`adaptiveRender3D` のガードは `initSamples` を含めるため、全 config が同じベースサンプル数を使うようにしてある。",
+  "",
+  "**scene**",
+  "",
+  b3dTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dTable("checker"),
+  "",
+  "**読み取り**:",
+  `- smooth では one-q50 が全予算で最良 (65536: ${f4(b3dMode("smooth", "one-q50").rmse.at(-1))} vs pilot ${f4(b3dMode("smooth", "pilot").rmse.at(-1))})。2D の単一サンプル + 細かいベースは 3D 滑らかな場でも効く。`,
+  `- scene では one-q50-s4 が 4096–32768 で最良 (32768: ${f4(b3dAt("scene", "one-q50-s4", 32768))} vs pilot ${f4(b3dAt("scene", "pilot", 32768))})、65536 では one-q50 が最良 (${f4(b3dMode("scene", "one-q50").rmse.at(-1))} vs pilot ${f4(b3dMode("scene", "pilot").rmse.at(-1))})。分割 2/4 の使い分けは予算依存。`,
+  `- checker では pilot が 32768 まで最良 (32768: ${f4(b3dAt("checker", "pilot", 32768))} vs one-q50 ${f4(b3dAt("checker", "one-q50", 32768))}) で、one-n8-q50-s2 が 65536 でのみ逆転する (${f4(b3dMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))})。単一ベースの one-q50 は全予算で最も悪い。`,
+  "- 含意: 2D の「予算が許す限り細かいベース + 単一サンプル」は 3D の smooth/scene には転移するが、斜めの不連続面が多い checker では不十分。3D ではベース 8 点か pilot が必要で、単一ベースだけでは場に依存した性能になる。2D の finest-base 規則は必要条件だが 3D では十分条件ではない。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d.json, results/figB3d_*.svg)。",
+].join("\n");
+
+const b3dSweepMode = (field, key) => B3DS.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b3dSweepAt = (field, key, budget) => {
+  const c = b3dSweepMode(field, key);
+  return c.rmse[c.budgets.indexOf(budget)];
+};
+const b3dSweepTable = (field) => {
+  const f = B3DS.fields.find((x) => x.field === field);
+  const cols = B3DS.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b3dSweepMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b3dBaseSweepSection = [
+  "### B3D-2. ベースサンプル数のスイープ (1/2/4/8, split 2)",
+  "",
+  "B3D の 4 構成から pilot と one-q50-s4 を除き、分割 2 点を固定してベースサンプル数だけを 1/2/4/8 に変えた。全 config は `initSamples` を含むベース予算ガードで、ベース予算を 50% 以下に抑える。",
+  "",
+  "**scene**",
+  "",
+  b3dSweepTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dSweepTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dSweepTable("checker"),
+  "",
+  "**読み取り**:",
+  `- smooth では one-n1-q50-s2 が全予算で最良 (65536: ${f4(b3dSweepMode("smooth", "one-n1-q50-s2").rmse.at(-1))} vs one-n4 ${f4(b3dSweepMode("smooth", "one-n4-q50-s2").rmse.at(-1))})。scene でも one-n1 が全予算で最良 (65536: ${f4(b3dSweepMode("scene", "one-n1-q50-s2").rmse.at(-1))} vs one-n8 ${f4(b3dSweepMode("scene", "one-n8-q50-s2").rmse.at(-1))})。2D の単一ベース規則は smooth/scene では強い。`,
+  `- checker では one-n1 が全予算で最悪。one-n8 が 1024 / 2048 / 8192 / 16384 / 65536 で最良、one-n4 が 4096 / 32768 で最良 (65536: ${f4(b3dSweepMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs one-n4 ${f4(b3dSweepMode("checker", "one-n4-q50-s2").rmse.at(-1))}、32768: ${f4(b3dSweepAt("checker", "one-n4-q50-s2", 32768))} vs one-n8 ${f4(b3dSweepAt("checker", "one-n8-q50-s2", 32768))})。one-n2 は最良にならない。`,
+  `- pilot は 32768 まで checker で最良 (32768: ${f4(b3dAt("checker", "pilot", 32768))} vs one-n4 ${f4(b3dSweepAt("checker", "one-n4-q50-s2", 32768))} / one-n8 ${f4(b3dSweepAt("checker", "one-n8-q50-s2", 32768))}) で、one-n8 は 65536 でのみ逆転する (${f4(b3dSweepMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs pilot ${f4(b3dMode("checker", "pilot").rmse.at(-1))})。`,
+  "- 含意: checker の最適ベース数は予算依存で、4 と 8 の交互になる。n1 は smooth/scene には有効だが checker には不十分で、単一のベース数では 3 場すべてを支配できない。4 vs 8 の選択と、低予算で pilot を使うかどうかの判断が残る。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d_base_sweep.json, results/figB3d_base_*.svg)。",
+].join("\n");
+
+const b3dSplitMode = (field, key) => B3DSS.fields.find((f) => f.field === field).configs.find((c) => c.key === key);
+const b3dSplitAt = (field, key, budget) => {
+  const c = b3dSplitMode(field, key);
+  return c.rmse[c.budgets.indexOf(budget)];
+};
+const b3dSplitTable = (field) => {
+  const f = B3DSS.fields.find((x) => x.field === field);
+  const cols = B3DSS.configs;
+  const rows = f.configs[0].budgets.map((n, i) => `| ${n} | ${cols.map((k) => b3dSplitMode(field, k).rmse[i].toFixed(4)).join(" | ")} |`);
+  return `| N | ${cols.join(" | ")} |\n| --- | ${cols.map(() => "---").join(" | ")} |\n${rows.join("\n")}`;
+};
+const b3dSplitSweepSection = [
+  "### B3D-3. ベース 4/8 × 分割 2/4",
+  "",
+  "B3D-2 の split 2 固定を緩め、ベース 4/8 に対して分割 2/4 を比較した。ベース 1/2 は B3D-2 の結果を使い、ここでは checker の中予算と scene の分割コストに効く 4/8 だけを見る。",
+  "",
+  "**scene**",
+  "",
+  b3dSplitTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dSplitTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dSplitTable("checker"),
+  "",
+  "**読み取り**:",
+  `- scene では split 4 が split 2 より全予算で良い (n8-s4 65536: ${f4(b3dSplitMode("scene", "one-n8-q50-s4").rmse.at(-1))} vs n8-s2 ${f4(b3dSplitMode("scene", "one-n8-q50-s2").rmse.at(-1))})。ただし n1/s2 の one-q50 は 65536 で 0.0373 と、n4/n8 の split 4 より良い。`,
+  `- smooth では n4-s2 が全予算で最良 (65536: ${f4(b3dSplitMode("smooth", "one-n4-q50-s2").rmse.at(-1))} vs n4-s4 ${f4(b3dSplitMode("smooth", "one-n4-q50-s4").rmse.at(-1))})。split 4 は smooth では基本的に不利 (n8 32768 のみ n8-s4 が 0.0081 で n8-s2 0.0082 を僅差で上回る)。`,
+  `- checker では n8-s4 が 1024–32768 で最良 (32768: ${f4(b3dSplitAt("checker", "one-n8-q50-s4", 32768))} vs n8-s2 ${f4(b3dSplitAt("checker", "one-n8-q50-s2", 32768))} / n4-s2 ${f4(b3dSplitAt("checker", "one-n4-q50-s2", 32768))})。65536 では n8-s2 が最良 (0.3420 vs n8-s4 0.3457) で、split 4 の利得は予算とともに消える。`,
+  "- 含意: ベース 8 / 分割 4 は checker の中予算 (32768 まで) で最良の組み合わせ、65536 ではベース 8 / 分割 2 が勝つ。scene は split 4 が有利、smooth は split 2 が有利で、場と予算で分割数も変える必要がある。n1/s2 の smooth/scene 優位は残るため、次に必要なのは n1 vs n8 と split 2 vs 4 を安い統計で選ぶ選択器か、予算別の固定規則。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d_split_sweep.json, results/figB3d_split_*.svg)。",
+].join("\n");
+
+const b3dSelectorField = (field) => B3DSelector.fields.find((f) => f.field === field);
+const b3dSelectorTable = (field) => {
+  const f = b3dSelectorField(field);
+  const rows = f.selector.map((s) => `| ${s.budget} | ${s.choice} | ${f4(s.rmse)} | ${f4(s.oracle)} | ${s.oracleGap.toFixed(5)} |`);
+  return `| N | choice | selector | oracle | gap |\n| --- | --- | --- | --- | --- |\n${rows.join("\n")}`;
+};
+const b3dSelectorMaxGap = Math.max(...B3DSelector.fields.flatMap((f) => f.selector.map((s) => s.oracleGap)));
+const b3dSelectorSection = [
+  "### B3D-4. 64 サンプルプローブによる選択",
+  "",
+  "B3D-3 の固定 config から選ぶため、4×4×4 = 64 点のプローブで 0.25 超の隣接差の割合 (bigFraction) を測る。smooth/scene は 0、checker は 0.41–0.69 で、閾値 0.1 で完全に分かれる。low-frequency は n1/s2 (55% base cap)、high-frequency は pilot (<=16384)、n8/s4 (32768)、n8/s2 (51% cap, 65536) を使う。64 点を予算から引くため、65536 では 50% cap のままだとベース格が 16^3→8^3 (n1 は 32^3→16^3) に落ちるので、51%/55% の probe-safe cap を使う。",
+  "",
+  "**scene**",
+  "",
+  b3dSelectorTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dSelectorTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dSelectorTable("checker"),
+  "",
+  "**読み取り**:",
+  `- プローブ値は scene ${f4(b3dSelectorField("scene").probeBigFraction)}、smooth ${f4(b3dSelectorField("smooth").probeBigFraction)}、checker ${f4(b3dSelectorField("checker").probeBigFraction)} で、閾値 0.1 は smooth/scene と checker を完全に分ける。`,
+  `- selector は全予算・全場で oracle との差が最大 ${f4(b3dSelectorMaxGap)} (scene 4096: ${f4(b3dSelectorField("scene").selector.find((s) => s.budget === 4096).rmse)} vs ${f4(b3dSelectorField("scene").selector.find((s) => s.budget === 4096).oracle)}) で、3e-3 以内の near-oracle。smooth はほぼ oracle、checker は 1024–65536 で 0.0000–0.0012 の差。`,
+  `- low-frequency の 4096/32768 は n1/s2 を使うため、oracle の pilot/n8-s4 より 0.0017–0.0024 高いが、smooth は oracle と同等。high-frequency は 32768 で n8-s4 (0.3715 vs 0.3714)、65536 で n8/s2 51% cap (0.3421 vs 0.3420) とほぼ oracle。`,
+  "- 含意: 64 点のプローブで場の regime を選ぶだけなら安く、budget rule と probe-safe base cap を組み合わせれば near-oracle に到達する。51/55% cap は 65536 のベース格低下を避ける実装上の必須条件。残るのは low-frequency の 4096/32768 scene ギャップと、real/volumetric 3D 場への汎化。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d_selector.json, results/figB3d_selector_*.svg)。",
+].join("\n");
+
+const b3dProbeField = (field) => B3DProbe.fields.find((f) => f.field === field);
+const b3dProbeTable = (field) => {
+  const f = b3dProbeField(field);
+  const rows = f.selector.map((s) => `| ${s.budget} | ${s.choice} | ${f4(s.rmse)} | ${f4(s.oracle)} | ${s.oracleGap.toFixed(5)} |`);
+  return `| N | choice | selector | oracle | gap |\n| --- | --- | --- | --- | --- |\n${rows.join("\n")}`;
+};
+const b3dProbeMaxGap = Math.max(...B3DProbe.fields.flatMap((f) => f.selector.map((s) => s.oracleGap)));
+const b3dProbeScene1024 = b3dProbeField("scene").selector.find((s) => s.budget === 1024);
+const b3dProbeSection = [
+  "### B3D-5. スケール不変プローブによる 2 レジーム選択",
+  "",
+  "B3D-4 の bigFraction は絶対閾値なので radiance scale に弱い。4×4×4 = 64 点プローブで、隣接差の中央値をプローブの range で割った `edgeMedianRatio` を追加する。scene ~0.037 / smooth ~0.275 / checker ~1.000 で、閾値 0.15/0.5 が piecewise-smooth / smooth / high-frequency を分ける。piecewise-smooth は n1/s4-55 (65536 未満) と n1/s2-55 (65536)、smooth は n1/s2-55、high-frequency は pilot (<=16384)、n8/s4 (32768)、n8/s2-51 (65536) を選ぶ。64 点控除時の 51/55% cap は維持。",
+  "",
+  "**scene**",
+  "",
+  b3dProbeTable("scene"),
+  "",
+  "**smooth**",
+  "",
+  b3dProbeTable("smooth"),
+  "",
+  "**checker**",
+  "",
+  b3dProbeTable("checker"),
+  "",
+  "**読み取り**:",
+  `- プローブは scene bf ${f4(b3dProbeField("scene").probeBigFraction)} / med ${f4(b3dProbeField("scene").probeEdgeMedianRatio)}、smooth ${f4(b3dProbeField("smooth").probeBigFraction)} / ${f4(b3dProbeField("smooth").probeEdgeMedianRatio)}、checker ${f4(b3dProbeField("checker").probeBigFraction)} / ${f4(b3dProbeField("checker").probeEdgeMedianRatio)} で、median 0.15/0.5 が 3 レジームを分ける。0.25 超の bigFraction は scene ${f4(b3dProbeField("scene").probeBigFraction)} / smooth ${f4(b3dProbeField("smooth").probeBigFraction)} / checker ${f4(b3dProbeField("checker").probeBigFraction)} のまま。`,
+  `- selector は全予算・全場で oracle との差が最大 ${f4(b3dProbeMaxGap)} (scene 1024: ${f4(b3dProbeScene1024.rmse)} vs ${f4(b3dProbeScene1024.oracle)}) で near-oracle。scene は 1024–32768 で n1/s4-55、65536 で n1/s2-55 を選ぶ。smooth は n1/s2-55 でほぼ oracle、checker は pilot/n8-s4/n8-s2-51 で 0.0000–0.0012。`,
+  "- スケール 0.25/0.5/1/2 のプローブでも 3 場のレジームは不変 (scene piecewise-smooth、smooth smooth、checker high-frequency)。絶対 bigFraction ではなく median/range を使うことで、radiance scale に依存しない判定になる。",
+  "- 含意: B3D-4 の near-oracle 性を保ちつつ、scene の 4096/32768 ギャップを閉じ、scale 摂動に強い。残るのは real/volumetric 3D への汎化と、high-frequency での n1 vs n8 / split 2 vs 4 の選択。",
+  "",
+  "再現: `node run-all.mjs` (results/expB3d_probe_selector.json, results/figB3d_probe_*.svg)。",
+].join("\n");
+
 const report = `# 実験結果
 
 \`node run-all.mjs\` により自動生成。擬似乱数は mulberry32 で固定されているため、すべての数値は再現可能。
-詳細な生データは \`results/expA.json\` ... \`results/expI.json\`。
+詳細な生データは results/expA.json ... results/expI.json、results/expB_finestbase.json、results/expB3d.json、results/expB3d_base_sweep.json、results/expB3d_split_sweep.json、results/expB3d_selector.json、および results/expB3d_probe_selector.json。
 
 ## A. 非線形ウェーブレット近似
 
@@ -1434,6 +1981,20 @@ ${bSections}
 - オラクル分散での厳密 DP 剪定と同じリーフ数の貪欲分割はほぼ一致する (比 1.000、scene の 304 リーフで DP が 10% 良いのみ)。貪欲分割則はオラクル設定でほぼ最適で、smooth 場のギャップは分割則ではなく推定側の問題だと再確認できる。
 
 ${bdpTable}可視化: \`scene_adaptive_N4096.pgm\` (適応, 400 リーフ) と \`scene_ground_truth.pgm\`。
+
+${b2Section}
+
+${b2bSection}
+
+${b2cSection}
+
+${b3dSection}
+
+${b3dBaseSweepSection}
+
+${b3dSplitSweepSection}
+
+${b3dSelectorSection}
 
 ## C. 多重解像度制御変量
 
@@ -2038,6 +2599,19 @@ ${w4Table}
 
 - 4D の標準基底の二乗誤差を最良基底の二乗誤差で割ると、τ の大きい順に 2.25、4.69、28.23。
 
+## X. Wavelet × LED SPD 圧縮 (Issue #21)
+
+白色 LED の SPD (128 波長点, 380–730nm, CIE 1931 2° CMF、Y=100 正規化) を Haar 変換し、同じ保存量 K で係数選別を比較した。光源自体の白 (色度 xy と照度) と、照らされた物の色 (未知の反射率パッチ 48 枚に対する最大 ΔE00、基準白は元の SPD の完全拡散面で共通) を分けて報告する。寄与スコアは白点のみ (contribW) と訓練パッチ平均 (contribP) の 2 版で、報告は素性のテストパッチで測る。uniform は等間隔標本+線形補間。
+
+${xTable}
+
+**読み取り**:
+- 寄与選別は相対 L2 では magnitude が全 SPD・K で最適で、寄与法がそれを上回ることはない (同値はある)。未知パッチの最大 ΔE00 では、wavelet 3 手法のうち最小値を記録した回数 (同点は重複計上) が contribP 16 / contribW 12 / magnitude 8 と寄与法が多く、特に violet は K≥4 の全予算で contribP が magnitude を下回る (K=8: 3.45 vs 8.48、K=16: 0.79 vs 2.44)。ただし SPD 種だけでなく K にも依存し、neutral は K=4/8/32/64 で勝ち K=2/16 で負け、cool は K=8/32 で負けるなど「cool/violet で勝ち neutral で負ける」と単純には分類できない。「大きい係数」と「色に効く係数」は一致せず、寄与選別のゲインは SPD・K に依存して限定的で、常に勝つわけではない (下表と JSON 参照)。
+- 青ピーク比 (430–475nm 最大値/元): K=16 で magnitude は概ね 0.92–0.98 と保たれる。ピークそのものは粗いレベルに乗りやすいため、問題はピーク高さよりもピーク周辺の肩と蛍光体側のバランス。
+- 負値: 滑らかな蛍光体 SPD (cool/neutral/warm/violet) では Haar 復元に負値は出なかった (negCount=0 が 96/96 行)。一方、3 本の輝線からなる line-spectrum の laser ストレス SPD (450/532/638nm, sigma ~2nm で 2.76nm 格子の約 1 ビン) では低・中 K で負のリンギングが出た。magnitude の negMinRel は K=2/4/8/16 で -0.23/-0.27/-0.27/-0.14、negCount は K=16 で 79。寄与選別 (contribW/contribP) は負の裾を絶対値 0.021 以下に抑え、K=16 では negCount=0 になる (同 K の magnitude は 79)。uniform は輝線をサンプルしなければ負値を出さないが、それは輝線を取りこぼしているだけである。
+- 輝線の圧縮は二極的: 狭い輝線は局在化に必要な係数数が多く、K≤16 ではリンギングと色誤差 (wavelet dEmax 11–54) が残るが、K=32 で wavelet 3 法ともほぼ正確になり (dEmax 0.11, relL2 0.002–0.004, 青ピーク 1.0, 負値 0)、K=64 では dEmax 0.00 になる。等間隔標本の uniform は輝線が標本間隔より狭いとピークを取りこぼし (低 K で bluePeakRatio=0, K≤32 の dEmax 83–112)、K=64 でも dEmax 16.5 と線スペクトルには本質的に不適。contribW と contribP は多くの K で同じ係数を選ぶが K=16 では差が出た (11.73 vs 15.92)。青ピーク比だけでは線スペクトルの圧縮品質を保てず、K=8 で magnitude が peak 0.855・dEmax 46.0・negMin -0.273、contribW が peak 0.130・dEmax 23.75・negMin -0.002 と、ピーク高と色誤差・リンギングがトレードオフになる。
+- 復元時間 (1 回あたり平均、reps=${X.reps}): K=32 で wavelet 系 ~0.006ms、uniform は ~0.003ms と uniform の方が速いが、いずれも微小で 128 点では変換コストが誤差を支配しない。
+
 ## まとめ
 
 1. ウェーブレットのスパース性は放射輝度場でも本物で、M 項近似の誤差はべき乗則で減衰する。指数は場の正則性とウェーブレットの消滅モーメント数で決まる (smooth: D4 が Haar の約 2 倍の指数)。
@@ -2059,11 +2633,20 @@ ${w4Table}
 15. GPU カーネル: 融合 1 パス化で 2 パス版の ${f2(minNF)}–${f2(maxNF)} 倍。N=4096 で約 ${f4(gpu(4096, "fused"))} ms (実効 ${Math.round(gpu(4096, "gb"))} GB/s、理論の ${Math.round((100 * gpu(4096, "gb")) / 504)}%)。float4 入出力・共有メモリ・複数行タイルはいずれも融合と同等で、帯域律速が確認された。マルチレベルは ping-pong 化で ${f4(gpu(4096, "multipp"))} ms (コピー版 ${f4(gpu(4096, "multi"))})、float4 化は ${f4(gpu(4096, "multippv"))} ms で頭打ち。float4 化は N=512 で 1 割程度、帯域律速の N=4096 では効果なし。共有メモリ版も融合と同等 (差は計測揺らぎ)。\n14. 部分帯域の低ランク: エッジ主体の場では M 項近似が勝つ (K=2048 で ${sci(nRow("scene", "haar", 2048).mTerm)} vs ${sci(nRow("scene", "haar", 2048).lowRank)}) が、滑らかな場の高予算では低ランクが勝つ (K=2048 で ${sci(nRow("smooth", "haar", 2048).lowRank)} vs ${sci(nRow("smooth", "haar", 2048).mTerm)})。ハイブリッドは scene で回帰せず、smooth の K=2048 で両方を上回る (D4 で ${sci(nRow("smooth", "d4", 2048).hybrid)})。低ランクはスパース性と相補的である。
 16. 時間重み付き積分: 重みの非零ウェーブレット係数は ${Q.total - Q.zeroD}/${Q.total} (${f2((100 * (Q.total - Q.zeroD)) / Q.total)}%) だけ。寄与ベースの剪定は M=1024 で誤差 0、M=16 でも ${sci(qRow(16).weighted)} で、大きさによる M 項近似 (${sci(qRow(16).plain)}) より ${Math.round(qRow(16).plain / qRow(16).weighted)} 倍良い。同じサンプル数では w に沿った重点サンプリングが RMSE ${sci(Math.sqrt(Q.estimators.rows[1].importance.mse))} と圧勝し、粒子ベースの係数剪定 (${sci(Math.max(...Q.estimators.rows[1].pruned.map((p) => Math.sqrt(p.mse))))}) は使えない。
 15. 係数ごとの重点サンプリング (q_λ ∝ |ψ_λ|, n_λ ∝ σ_λ) は適応分割に大きく負ける (scene, N=65536: ${sci(oRow("scene", 65536).isThreshold)} vs ${sci(oRow("scene", 65536).adaptive)})。オラクル支持でも救えない。効果があるのは係数空間の IS ではなく階層分割 (B) と、積分サンプル分布に対する IS (J) である。
+20. 単一サンプル四分木: 分割時 2 点 + 隣接差分散なら smooth は全予算で 8 サンプルパイロットを上回る (256: 0.0327 vs 0.0460、8192: 0.0095 vs 0.0114)。エッジ主体 (scene) ではパイロットが勝つ (8192: 0.0603 vs 0.0743)。中央値ロバスト化は効かず、プール分散は代替にならない (0.0407)。パイロットは低予算の局所分散を得る手段で、予測器の良し悪しは場の正則性と分散推定の細かさに依存する。
+21. ベースレベル: 単一サンプル開始ではベースの細かさが効く。b5 (4×4) は smooth/checker でパイロットを全予算で上回る (smooth 4096: 0.0079 vs 0.0155、checker 4096: 0.2705 vs 0.3268)、scene も 4096/8192 で同等以上 (16384 のみ 0.0559 vs 0.0506 とわずかに負ける)。b3 の gap はロバスト化ではなくマップの粗さ。予算が許す限りベースを細かくする。
+22. 予算適応ベース: ベース点数を予算の 50% 以下に抑えた最も細かいベース (q50) は、2048 以降でパイロットを 3 場すべてで上回る (scene 16384: 0.0475 vs 0.0535、smooth: 0.0040 vs 0.0083、checker: 0.1641 vs 0.2438)。q25 より 512/2048/8192/32768 で良く、16384/65536 では同じベースになる。256/512/1024 の checker だけパイロットが良い。分割 4 点は scene の 16384 以外で不利。
+23. 3D オクトリー: 単一ベース + 2 分割は smooth を全予算で上回り、scene も 65536 で pilot を上回る (${f4(b3dMode("scene", "one-q50").rmse.at(-1))} vs ${f4(b3dMode("scene", "pilot").rmse.at(-1))}) が、checker では 32768 まで pilot が良い (${f4(b3dAt("checker", "pilot", 32768))} vs ${f4(b3dAt("checker", "one-q50", 32768))})。ベース 8 点版は checker の 65536 でのみ逆転 (${f4(b3dMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))}) し、scene/smooth では単一ベースに劣る。3D では 2D の finest-base 単一サンプル recipe は smooth/scene には転移するが、斜め不連続の checker には 8 ベース点か pilot が必要。
+24. 3D ベースサンプル数 (1/2/4/8, split 2): smooth/scene は one-n1 が全予算で最良 (scene 65536: ${f4(b3dSweepMode("scene", "one-n1-q50-s2").rmse.at(-1))} vs one-n8 ${f4(b3dSweepMode("scene", "one-n8-q50-s2").rmse.at(-1))}、smooth: ${f4(b3dSweepMode("smooth", "one-n1-q50-s2").rmse.at(-1))} vs one-n4 ${f4(b3dSweepMode("smooth", "one-n4-q50-s2").rmse.at(-1))})。checker は one-n1 が全予算で最悪、one-n8 が 1024/2048/8192/16384/65536 で最良、one-n4 が 4096/32768 で最良 (32768: ${f4(b3dSweepAt("checker", "one-n4-q50-s2", 32768))} vs one-n8 ${f4(b3dSweepAt("checker", "one-n8-q50-s2", 32768))})、one-n2 は最良にならない。pilot は 32768 まで checker で最良 (32768: ${f4(b3dAt("checker", "pilot", 32768))} vs one-n4 ${f4(b3dSweepAt("checker", "one-n4-q50-s2", 32768))} 僅差) で、one-n8 は 65536 でのみ逆転 (${f4(b3dSweepMode("checker", "one-n8-q50-s2").rmse.at(-1))} vs ${f4(b3dMode("checker", "pilot").rmse.at(-1))})。checker の最適ベース数は予算依存で、4 と 8 の選択が残る。
+25. 3D ベース 4/8 × 分割 2/4: scene は split 4 が split 2 より全予算で良い (n8-s4 65536: ${f4(b3dSplitMode("scene", "one-n8-q50-s4").rmse.at(-1))} vs n8-s2 ${f4(b3dSplitMode("scene", "one-n8-q50-s2").rmse.at(-1))}) だが n1/s2 の one-q50 は 0.0373 で最良。smooth は n4-s2 が全予算で最良 (65536: ${f4(b3dSplitMode("smooth", "one-n4-q50-s2").rmse.at(-1))} vs n4-s4 ${f4(b3dSplitMode("smooth", "one-n4-q50-s4").rmse.at(-1))}) で split 4 は基本的に不利。checker は n8-s4 が 1024–32768 で最良 (32768: ${f4(b3dSplitAt("checker", "one-n8-q50-s4", 32768))} vs n8-s2 ${f4(b3dSplitAt("checker", "one-n8-q50-s2", 32768))} / n4-s2 ${f4(b3dSplitAt("checker", "one-n4-q50-s2", 32768))})、65536 では n8-s2 が最良 (0.3420 vs n8-s4 0.3457)。split 4 は checker の中予算と scene を改善し、smooth と 65536 checker では split 2 が勝つ。n1 vs n8 と split 2 vs 4 の選択器/予算規則が残る。
+26. 3D 64 サンプルプローブ選択: 4^3=64 の bigFraction (0.25 超の隣接差) は scene ${f4(b3dSelectorField("scene").probeBigFraction)} / smooth ${f4(b3dSelectorField("smooth").probeBigFraction)} / checker ${f4(b3dSelectorField("checker").probeBigFraction)} で、閾値 0.1 が完全分離。low-frequency は n1/s2 55% cap、high-frequency は pilot (<=16384)、n8/s4 (32768)、n8/s2 51% cap (65536) を選ぶ。selector は全予算・全場で oracle との差が最大 ${f4(b3dSelectorMaxGap)} (scene 4096: ${f4(b3dSelectorField("scene").selector.find((s) => s.budget === 4096).rmse)} vs ${f4(b3dSelectorField("scene").selector.find((s) => s.budget === 4096).oracle)}) で 3e-3 内の near-oracle、smooth はほぼ oracle、checker は 0.0000–0.0012。64 点控除時に 50% cap のままだと 65536 のベース格が落ちるため 51/55% cap が必須。B3D-4 の near-oracle 性は最大 gap ${f4(b3dSelectorMaxGap)} (scene 4096: ${f4(b3dSelectorField("scene").selector.find((s) => s.budget === 4096).rmse)} vs ${f4(b3dSelectorField("scene").selector.find((s) => s.budget === 4096).oracle)}) だが、low-frequency 4096/32768 scene は n1/s2 のため oracle より 0.0017–0.0024 高い。B3D-5 が median/range のスケール不変プローブで scene を piecewise-smooth と判定し、65536 未満は n1/s4-55、65536 は n1/s2-55 を選ぶことでこのギャップを閉じ、スケール 0.25–2 でもレジームを保つ。
+
+27. 3D スケール不変 2 レジームプローブ: 4^3=64 の \`edgeMedianRatio\` (隣接差の中央値 / range) は scene ~0.037 / smooth ~0.275 / checker ~1.000 で、0.15/0.5 が piecewise-smooth / smooth / high-frequency を分ける。piecewise-smooth は n1/s4-55 (65536 未満) と n1/s2-55 (65536)、smooth は n1/s2-55、high-frequency は pilot/n8-s4/n8-s2-51 を選ぶ。selector は全予算・全場で oracle との差が最大 ${f4(b3dProbeMaxGap)} (scene 1024: ${f4(b3dProbeScene1024.rmse)} vs ${f4(b3dProbeScene1024.oracle)}) で near-oracle、スケール 0.25–2 でもレジームは不変。残るのは real/volumetric 3D への汎化と、high-frequency での n1 vs n8 / split 2 vs 4 の選択。
 
 ## 限界と今後
 
 - 対象は 2D の合成放射輝度場と小さな合成ライトフィールドで、実際のパストレーシングの高次元積分ではない。ウェーブレットは画像平面・半球・ライトフィールドなど、どの定義域に適用するかで意味が変わる。
-- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。
+- 適応サンプリングのリスク推定は経験的なヒューリスティックで、最適という保証はない。レート歪み最適化 (分割とサンプル配分の同時最適化) は今後の課題。単一サンプル予測の分散推定も 2D 128×128 の合成場のみで、3D の斜め不連続 (checker) では単一ベースが pilot に負け、8 ベース点でも 65536 のみ逆転する。1/2/4/8 のスイープでは n1 が smooth/scene、n8/n4 が checker の大半/中予算で最良になり、4/8 × 2/4 では n8/split4 が checker の 32768 まで、n8/split2 が 65536 で最良。n1/s2 は smooth/scene で最良のまま。64 点プローブ選択は B3D-4 で near-oracle (最大 gap ${f4(b3dSelectorMaxGap)}) だが low-frequency 4096/32768 scene の 0.0017–0.0024 ギャップが残り、B3D-5 の median/range スケール不変プローブで scene を piecewise-smooth と判定し 65536 未満 n1/s4-55 / 65536 n1/s2-55 を選ぶことで near-oracle (最大 gap ${f4(b3dProbeMaxGap)})。n1 vs n8 と split 2 vs 4 の選択器/予算規則、pilot との低予算使い分け、real/volumetric 3D への汎化は未解決。3D/real scene の遮蔽・非線形視差、ベースレベル 5/6/7 や予算 50% キャップ下での局所分散推定の妥当性は未検証。
 - 4D ライトフィールドは遮蔽なし・一定視差の合成で、実際の閉塞や非線形な視差は扱っていない。
 - 収縮実験は iid ガウス雑音を仮定しており、モンテカルロ雑音の分布・画素間相関は近似している。
 - 知覚的誤差・時間方向の再利用・デノイザとの組み合わせは評価していない。

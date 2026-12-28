@@ -1,0 +1,23 @@
+$ node experiments/expAF_subband_quant.mjs   (read-only; deterministic; no file writes)
+# Per-subband dead-zone uniform scalar quantization of top detail subbands; LL lossless.
+# Storage proxy = 1b significance mask + b-bit nonzero indices + float32 steps + float LL;
+# indicative raw sparse format, NOT an entropy/JPEG2000 codec. N=256 levels=6 fields=scene/smooth/checker banks=haar/d4.
+scene haar bits=8 psnr=48.83 nzQ=16598/65520 bpp=3.037 (map=65536 val=132784 side=192 ll=512; maxSubMax=5.863e+0)
+scene haar bits=4 psnr=28.20 nzQ=2675/65520 bpp=1.174 (map=65536 val=10700 side=192 ll=512; maxSubMax=5.863e+0)
+scene haar bits=2 psnr=17.68 nzQ=861/65520 bpp=1.037 (map=65536 val=1722 side=192 ll=512; maxSubMax=5.863e+0)
+scene d4 bits=8 psnr=49.35 nzQ=9846/65520 bpp=2.213 (map=65536 val=78768 side=192 ll=512; maxSubMax=4.150e+0)
+scene d4 bits=4 psnr=27.11 nzQ=3734/65520 bpp=1.239 (map=65536 val=14936 side=192 ll=512; maxSubMax=4.150e+0)
+scene d4 bits=2 psnr=17.25 nzQ=1284/65520 bpp=1.050 (map=65536 val=2568 side=192 ll=512; maxSubMax=4.150e+0)
+smooth haar bits=8 psnr=46.86 nzQ=45344/65520 bpp=6.546 (map=65536 val=362752 side=192 ll=512; maxSubMax=6.093e+0)
+smooth haar bits=4 psnr=23.13 nzQ=21175/65520 bpp=2.303 (map=65536 val=84700 side=192 ll=512; maxSubMax=6.093e+0)
+smooth haar bits=2 psnr=12.85 nzQ=3775/65520 bpp=1.126 (map=65536 val=7550 side=192 ll=512; maxSubMax=6.093e+0)
+smooth d4 bits=8 psnr=49.12 nzQ=15347/65520 bpp=2.884 (map=65536 val=122776 side=192 ll=512; maxSubMax=5.442e+0)
+smooth d4 bits=4 psnr=25.39 nzQ=1588/65520 bpp=1.108 (map=65536 val=6352 side=192 ll=512; maxSubMax=5.442e+0)
+smooth d4 bits=2 psnr=14.37 nzQ=314/65520 bpp=1.020 (map=65536 val=628 side=192 ll=512; maxSubMax=5.442e+0)
+checker haar bits=8 psnr=49.90 nzQ=10556/65520 bpp=2.299 (map=65536 val=84448 side=192 ll=512; maxSubMax=6.844e+0)
+checker haar bits=4 psnr=26.50 nzQ=10254/65520 bpp=1.637 (map=65536 val=41016 side=192 ll=512; maxSubMax=6.844e+0)
+checker haar bits=2 psnr=12.64 nzQ=7870/65520 bpp=1.251 (map=65536 val=15740 side=192 ll=512; maxSubMax=6.844e+0)
+checker d4 bits=8 psnr=48.55 nzQ=27713/65520 bpp=4.394 (map=65536 val=221704 side=192 ll=512; maxSubMax=7.026e+0)
+checker d4 bits=4 psnr=24.79 nzQ=18106/65520 bpp=2.116 (map=65536 val=72424 side=192 ll=512; maxSubMax=7.026e+0)
+checker d4 bits=2 psnr=12.92 nzQ=6809/65520 bpp=1.219 (map=65536 val=13618 side=192 ll=512; maxSubMax=7.026e+0)
+# expAF done. Higher bits -> finer per-subband steps -> higher PSNR and bpp; nzQ is the dead-zone survivor count.

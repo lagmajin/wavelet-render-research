@@ -1,0 +1,131 @@
+Downstream sparse-approximation / rate-distortion / denoise line (issue #20 / #15).
+Standalone committed modules; deterministic (expAE PRNG seed=1; the others have no RNG).
+Captured stdout from the commands below; each module also self-prints when run directly.
+Reproduce: run the listed node commands from the repository root.
+
+===== expZ_sparse_approx : nonlinear approximation PSNR vs keep fraction (Haar/D4, all fields) =====
+$ node experiments/expZ_sparse_approx.mjs
+scene haar 0.01 20.27
+scene haar 0.05 36.13
+scene haar 0.1 43.59
+scene haar 0.25 56.05
+scene d4 0.01 19.63
+scene d4 0.05 33.43
+scene d4 0.1 48.64
+scene d4 0.25 80.49
+smooth haar 0.01 26.46
+smooth haar 0.05 34.34
+smooth haar 0.1 38.63
+smooth haar 0.25 46.42
+smooth d4 0.01 42.15
+smooth d4 0.05 57.52
+smooth d4 0.1 64.44
+smooth d4 0.25 77.35
+checker haar 0.01 9.31
+checker haar 0.05 14.81
+checker haar 0.1 22.81
+checker haar 0.25 295.93
+checker d4 0.01 9.75
+checker d4 0.05 14.73
+checker d4 0.1 18.48
+checker d4 0.25 30.35
+
+===== expAA_thresholding : hard vs soft thresholding PSNR at 10% keep =====
+$ node experiments/expAA_thresholding.mjs
+scene haar hard 43.59
+scene haar soft 37.69
+scene d4 hard 48.64
+scene d4 soft 40.13
+smooth haar hard 38.63
+smooth haar soft 34.30
+smooth d4 hard 64.44
+smooth d4 soft 59.05
+checker haar hard 22.81
+checker haar soft 13.26
+checker d4 hard 18.48
+checker d4 soft 14.18
+
+===== expAB_global_topk : global top-K sparse approximation baseline =====
+$ node experiments/expAB_global_topk.mjs
+scene haar globalTopK 43.59
+scene d4 globalTopK 48.64
+smooth haar globalTopK 38.63
+smooth d4 globalTopK 64.44
+checker haar globalTopK 22.81
+checker d4 globalTopK 18.48
+
+===== expAC_level_alloc : global top-K vs per-level equal budget allocation =====
+$ node experiments/expAC_level_alloc.mjs
+scene haar globalTopK 43.59
+scene haar perLevelEqual 37.43
+scene d4 globalTopK 48.64
+scene d4 perLevelEqual 34.54
+smooth haar globalTopK 38.63
+smooth haar perLevelEqual 35.43
+smooth d4 globalTopK 64.44
+smooth d4 perLevelEqual 58.44
+checker haar globalTopK 22.81
+checker haar perLevelEqual 15.69
+checker d4 globalTopK 18.48
+checker d4 perLevelEqual 15.75
+
+===== expAD_ratedistortion : rate-distortion PSNR over keep fractions =====
+$ node experiments/expAD_ratedistortion.mjs
+scene haar 0.001 12.99
+scene haar 0.005 17.07
+scene haar 0.01 20.27
+scene haar 0.02 27.12
+scene haar 0.05 36.13
+scene haar 0.1 43.59
+scene haar 0.2 52.66
+scene haar 0.5 80.83
+scene d4 0.001 13.64
+scene d4 0.005 17.33
+scene d4 0.01 19.63
+scene d4 0.02 23.23
+scene d4 0.05 33.43
+scene d4 0.1 48.64
+scene d4 0.2 71.85
+scene d4 0.5 105.02
+smooth haar 0.001 15.18
+smooth haar 0.005 23.14
+smooth haar 0.01 26.46
+smooth haar 0.02 29.80
+smooth haar 0.05 34.34
+smooth haar 0.1 38.63
+smooth haar 0.2 44.51
+smooth haar 0.5 58.57
+smooth d4 0.001 22.17
+smooth d4 0.005 36.30
+smooth d4 0.01 42.15
+smooth d4 0.02 48.79
+smooth d4 0.05 57.52
+smooth d4 0.1 64.44
+smooth d4 0.2 73.50
+smooth d4 0.5 92.11
+checker haar 0.001 5.46
+checker haar 0.005 7.81
+checker haar 0.01 9.31
+checker haar 0.02 11.41
+checker haar 0.05 14.81
+checker haar 0.1 22.81
+checker haar 0.2 295.93
+checker haar 0.5 295.93
+checker d4 0.001 5.75
+checker d4 0.005 8.19
+checker d4 0.01 9.75
+checker d4 0.02 11.65
+checker d4 0.05 14.73
+checker d4 0.1 18.48
+checker d4 0.2 26.00
+checker d4 0.5 290.60
+
+===== expAE_denoise : VisuShrink wavelet denoising PSNR (noisy vs denoised, fixed seed) =====
+$ node experiments/expAE_denoise.mjs
+scene haar noisy 22.25 denoised 20.23
+scene d4 noisy 22.25 denoised 19.04
+smooth haar noisy 15.06 denoised 18.58
+smooth d4 noisy 15.06 denoised 22.81
+checker haar noisy 26.97 denoised 16.96
+checker d4 noisy 26.97 denoised 15.86
+

@@ -1,0 +1,30 @@
+import { HAAR, D4, dwt2, idwt2 } from "../src/wavelets.mjs";
+import { FIELDS } from "../src/fields.mjs";
+
+export function runExpAD({ N = 256, levels = 6, fracs = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5] } = {}) {
+  const rows = [];
+  for (const [fname, f] of Object.entries(FIELDS)) {
+    const img = new Float64Array(N * N);
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) img[r * N + c] = f.fn((c + 0.5) / N, (r + 0.5) / N);
+    for (const [bname, bank] of [["haar", HAAR], ["d4", D4]]) {
+      const coefs = dwt2(img, N, levels, bank.h);
+      const sorted = [...coefs].sort((a, b) => Math.abs(b) - Math.abs(a));
+      for (const frac of fracs) {
+        const K = Math.max(1, Math.floor(coefs.length * frac));
+        const thr = Math.abs(sorted[K - 1]);
+        const s = new Float64Array(coefs.length);
+        for (let i = 0; i < coefs.length; i++) if (Math.abs(coefs[i]) >= thr) s[i] = coefs[i];
+        const recon = idwt2(s, N, levels, bank.h);
+        let err = 0, en = 0;
+        for (let i = 0; i < img.length; i++) { err += (recon[i] - img[i]) ** 2; en += img[i] ** 2; }
+        rows.push({ field: fname, bank: bname, frac, k: K, psnr: 10 * Math.log10(en / err) });
+      }
+    }
+  }
+  return { N, levels, fracs, rows };
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/"))) {
+  const r = runExpAD();
+  for (const x of r.rows) console.log(x.field, x.bank, x.frac, x.psnr.toFixed(2));
+}
