@@ -1,0 +1,8 @@
+$ node experiments/expAI_guided_recon.mjs   (read-only synthetic G-buffer proxy; no external ray tracer)
+# G-buffer/albedo-guided vs radiance-only wavelet MC denoising (issue ray-tracing reconstruction).
+# R=albedo*smoothLighting, Rn=R+uniform MC noise, G=noise-free albedo; guided protects guide-edge detail, VisuShrink elsewhere; guidedWrong shifts G by N/4.
+# N=256 levels=6 sigma=0.08 banks=haar/d4. PSNR dB vs clean R; higher is better.
+bank noisy radianceOnly guided guidedWrong protectedCoefs wrongProtected
+haar noisy=17.43 radOnly=20.68 guided=25.00 wrongGuide=21.16 prot=305 wrongProt=305
+d4 noisy=17.43 radOnly=20.76 guided=25.52 wrongGuide=21.36 prot=370 wrongProt=370
+# expAI done. Expect guided(correct edges) > radiance-only; misaligned wrong guide should not help (ablation). Proxy only, not a production denoiser.
