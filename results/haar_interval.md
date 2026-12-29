@@ -63,3 +63,22 @@ N start length shift separate grouped
 65536 32764 6 3 35 32
 65536 32764 6 9 49 33
 ~~~
+
+## 巡回原点を二つ持つ単位移動
+`node diagnostics/haar_origins.mjs`。32点と256点は全点対、65536点は表の距離の全開始点で直接差と照合。列は点数、距離、単一原点の最大読出し数、二原点選択の最大、理論上界。距離が半周以下では上界達成も検証。
+
+~~~
+N distance baseline_max two_max bound
+32 1 9 1 1
+32 6 9 9 9
+32 21 9 9 9
+N distance baseline_max two_max bound
+256 1 15 1 1
+256 6 15 9 9
+256 21 15 11 11
+N distance baseline_max two_max bound
+65536 1 31 1 1
+65536 6 31 9 9
+65536 21 31 11 11
+65536 1000 31 23 23
+~~~
