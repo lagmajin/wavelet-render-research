@@ -33,3 +33,14 @@ frames separate_us joint_us compile_apply_us cached_us
 8 109.58 925.52 105.68 2.84
 64 731.54 5619.06 121.95 21.04
 ~~~
+
+## 移動区間の補正
+`node diagnostics/haar_motion.mjs`。65536点、64区間、8信号。左右端を逆向きに1〜7点移動。Xeon Platinum 8573C、Node v24.22.3。各方式32評価の平均時間を順番巡回で計測、予熱3標本後9標本中央値。変換、基準計画の初期構築、変更一覧・現区間一覧の作成、累積和による検算は外。rebuild は現区間計画の再構築込み。correct は現在の信号での基準値計算込み。
+
+~~~
+moved separate_us rebuild_us correct_us
+1 14.27 210.00 6.42
+8 14.01 263.05 9.85
+32 15.79 191.45 22.08
+64 15.63 158.92 40.32
+~~~
