@@ -23,3 +23,13 @@ N pattern intervals separate joint
 65536 stripes 64 1088 137
 65536 single 1 32 32
 ~~~
+
+## 区間パターンの再利用
+`node diagnostics/haar_reuse.mjs`。Xeon Platinum 8573C、Node v24.22.3。65536点、stripes 64区間。変換済み8入力を巡回し、個別、毎回集約、各系列で一度構築、構築済みの順に列を示す。実行順を巡回、1標本は16系列の平均、予熱3標本後9標本中央値。単位は系列全体の µs。変換と参照検算は含まない。
+
+~~~
+frames separate_us joint_us compile_apply_us cached_us
+1 20.52 136.36 119.87 1.35
+8 109.58 925.52 105.68 2.84
+64 731.54 5619.06 121.95 21.04
+~~~

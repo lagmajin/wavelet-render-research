@@ -43,7 +43,7 @@ export function sumRange({ levels, dc }, l, r) {
 }
 
 // Sum with multiplicity. Integer endpoints satisfy 0 <= l <= r <= N.
-export function sumRanges({ levels, dc }, ranges) {
+function visitWeights(depth, ranges, visit) {
   const events = new Map();
   let length = 0;
   for (const [l, r] of ranges) {
@@ -52,11 +52,9 @@ export function sumRanges({ levels, dc }, ranges) {
     length += r - l;
   }
   for (const [t, weight] of events) if (!weight) events.delete(t);
-  if (!length) return [0, 0];
-  let sum = length * dc / Math.sqrt(2 ** levels.length);
-  let reads = Number(length > 0);
+  if (!length) return 0;
   let width = 1;
-  for (const details of levels) {
+  for (let level = 0; level < depth; level++) {
     width *= 2;
     const weights = new Map();
     for (const [t, sign] of events) {
@@ -67,9 +65,31 @@ export function sumRanges({ levels, dc }, ranges) {
     }
     for (const [i, weight] of weights) {
       if (!weight) continue;
-      sum += details[i] * weight / Math.sqrt(width);
-      reads++;
+      visit(level, i, weight / Math.sqrt(width));
     }
   }
-  return [sum, reads];
+  return length / Math.sqrt(2 ** depth);
+}
+
+export function sumRanges({ levels, dc }, ranges) {
+  let sum = 0, reads = 0;
+  const scale = visitWeights(levels.length, ranges, (level, i, weight) => {
+    sum += levels[level][i] * weight;
+    reads++;
+  });
+  return [sum + scale * dc, reads + Number(scale !== 0)];
+}
+
+// Reuse a fixed interval pattern across multiple signals of the same length.
+export function compileRanges(depth, ranges) {
+  const terms = [];
+  const scale = visitWeights(depth, ranges, (level, i, weight) => {
+    terms.push({ level, i, weight });
+  });
+  return ({ levels, dc }) => {
+    if (levels.length !== depth) throw new RangeError("Haar depth mismatch");
+    let sum = 0;
+    for (const { level, i, weight } of terms) sum += levels[level][i] * weight;
+    return sum + scale * dc;
+  };
 }
