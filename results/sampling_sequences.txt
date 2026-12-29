@@ -1,0 +1,10 @@
+$ node experiments/expAK_sampling_sequences.mjs   (read-only deterministic MC/QMC convergence; no file writes)
+# Ray-tracing/shading integration sample-sequence study (non-wavelet): iid MC vs jittered stratified vs shifted Halton QMC.
+# Integrand f=L(x)*x^16, L=0.55+0.30 cos(pi x) broad positive lighting x glossy lobe over x in [0,1]; uniform base PDF.
+# Reference I=1.520e-2 midpoint Q=500000. MC/strat RMSE over 2000 jitter trials; Halton RMSE over 64 random CP shifts. Means should track I (unbiased).
+N mcMean mcRMSE stratMean stratRMSE haltonMean haltonRMSE
+N=8 mc[mean=1.501e-2 rmse=0.0143] strat[mean=1.501e-2 rmse=0.0076] halton[mean=1.307e-2 rmse=0.0084]
+N=16 mc[mean=1.528e-2 rmse=0.0104] strat[mean=1.521e-2 rmse=0.0031] halton[mean=1.462e-2 rmse=0.0043]
+N=32 mc[mean=1.530e-2 rmse=0.0072] strat[mean=1.524e-2 rmse=0.0011] halton[mean=1.516e-2 rmse=0.0023]
+N=64 mc[mean=1.523e-2 rmse=0.0052] strat[mean=1.521e-2 rmse=0.0004] halton[mean=1.533e-2 rmse=0.0012]
+# expAK done. Both stratified jitter and shifted Halton beat iid MC at every N; for this smooth low-dimensional integrand stratified is strongest at small/moderate N (Halton small-N shift bias and the finite 64 shifts affect its RMSE). MC ~N^-1/2, strat/QMC steeper; means track reference I. QMC/blue-noise benefit in real renderers also depends on dimension and integrand.
