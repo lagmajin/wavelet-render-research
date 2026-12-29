@@ -1,48 +1,6 @@
 // Discrete box integral from an existing orthonormal Haar pyramid.
 import assert from "node:assert/strict";
-import { dwt1, HAAR } from "../src/wavelets.mjs";
-
-function pyramid(x) {
-  const levels = [];
-  while (x.length > 1) {
-    const { a, d } = dwt1(x, HAAR.h);
-    levels.push(d);
-    x = a;
-  }
-  return { levels, dc: x[0] };
-}
-
-function sumRange({ levels, dc }, l, r) {
-  const n = 2 ** levels.length;
-  if (l === r) return [0, 0];
-  let sum = dc * (r - l) / Math.sqrt(n);
-  let reads = 1;
-  let width = 1;
-  for (const details of levels) {
-    width *= 2;
-    const left = Math.floor(l / width);
-    const right = Math.floor(r / width);
-    const tent = t => Math.min(t % width, width - t % width);
-    // Subtract the two primitive values before fetching a shared detail.
-    const a = tent(l), b = tent(r);
-    if (left === right) {
-      if (a !== b) {
-        sum += details[left] * (b - a) / Math.sqrt(width);
-        reads++;
-      }
-    } else {
-      if (a) {
-        sum -= details[left] * a / Math.sqrt(width);
-        reads++;
-      }
-      if (b) {
-        sum += details[right] * b / Math.sqrt(width);
-        reads++;
-      }
-    }
-  }
-  return [sum, reads];
-}
+import { pyramid, sumRange } from "../src/haar_interval.mjs";
 
 console.log("N queries maxReads symmetricReads fullReads maxAbsError");
 for (const n of [8, 32, 256, 65536]) {

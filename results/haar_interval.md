@@ -9,3 +9,17 @@ N queries maxReads symmetricReads fullReads maxAbsError
 256 33156 16 15 1 1.705e-13
 65536 65539 32 31 1 4.547e-13
 ~~~
+
+## 複数区間の合計
+
+`node diagnostics/haar_ranges.mjs`。N=8 の全2025区間対を累積和で照合。表は区間別と一括の係数読出し回数。tiles は等分割、stripes は [4i+1,4i+3)、single は [1,N−3)。
+
+~~~
+N pattern intervals separate joint
+256 tiles 64 448 1
+256 stripes 64 576 129
+256 single 1 16 16
+65536 tiles 64 448 1
+65536 stripes 64 1088 137
+65536 single 1 32 32
+~~~
