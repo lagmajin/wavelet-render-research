@@ -320,3 +320,9 @@ $\mathrm{Cov}(\hat\mu_g, \text{残差}) / \mathrm{Var}(\hat\mu_g) \approx -1$ �
 - M. Levoy, P. Hanrahan, "Light field rendering", SIGGRAPH 1996.
 - R. Ramamoorthi, P. Hanrahan, "Frequency space environment map rendering", SIGGRAPH 2002.
 - J. Krivanek, P. Gautron, S. Pattanaik, K. Bouatouch, "Radiance caching for efficient global illumination computation", *IEEE TVCG*, 2005.
+
+## Wavelet Integral Skipping — 箱型重みの厳密な区間和
+
+N=2^m の離散列の直交 Haar 変換を保持する。半開区間 [l,r) の和への DC 寄与は (r−l)dc/√N。幅 w の詳細基底は支持区間の左半分で +1/√w、右半分で −1/√w。従って先頭から端点 t までの和には t が内部にある基底だけが寄与し、その重みは u=t mod w として min(u,w−u)/√w となる。右端と左端でこの原始関数を引き算する。同じ支持なら重みを先に引き、ゼロなら係数を読まない。
+
+各段で最大2個、根は最大1個なので DC 込みで 2m 個以下（m≥1）。m≥3 では [1,N−3) が達成する。両端が奇数で根以外は別の支持に入り、根での重みも異なる。[1,N−1) は根が相殺する。非整数境界や区間内部で変動する重みは対象外。
