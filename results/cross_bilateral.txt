@@ -1,0 +1,11 @@
+$ node experiments/expAM_cross_bilateral.mjs   (read-only spatial G-buffer denoise; no external ray tracer)
+# Cross/joint bilateral on albedo*smoothLighting + uniform MC noise, guide=noise-free albedo G-buffer.
+# N=256 sigma=0.08 params radius=4 sigmaS=2 sigmaR=0.08. PSNR dB vs clean R.
+method psnr note
+noisyInput 17.43 (MC estimate, no denoise)
+crossBilateral 33.73 (spatial G-buffer edge-preserving filter)
+wavelet_radOnly_haar 20.68 (expAI VisuShrink-style detail shrink, no guide)
+wavelet_guided_haar 25.00 (expAI G-buffer edge-protected joint shrink)
+wavelet_radOnly_d4 20.76 (expAI VisuShrink-style detail shrink, no guide)
+wavelet_guided_d4 25.52 (expAI G-buffer edge-protected joint shrink)
+# expAM done. Spatial cross-bilateral is the classic G-buffer edge-avoiding baseline for ray-tracing MC denoising; compare to wavelet-domain guided reconstruction on the identical proxy.
