@@ -1,0 +1,9 @@
+$ node experiments/expAQ_anisotropic.mjs   (deterministic anisotropic vs isotropic footprint filtering)
+# Source 512x512 grid/checker (F=64); rectangular footprints kx x ky source texels; SS continuous area reference.
+# PSNR dB vs area reference: nearest, bilinear, anisotropic kx*ky box, isotropic K*K mip box.
+scenario footprint outSize K nearest bilinear aniso iso
+iso8 8x8 out=64x64 K=8 nearest=17.52 bilinear=17.81 aniso=exact iso=exact
+aniso16x2 16x2 out=32x256 K=16 nearest=19.54 bilinear=40.41 aniso=54.22 iso=19.79
+aniso32x2 32x2 out=16x256 K=32 nearest=20.87 bilinear=23.16 aniso=54.22 iso=20.58
+aniso16x4 16x4 out=32x128 K=16 nearest=19.40 bilinear=32.02 aniso=exact iso=27.44
+# expAQ done. The exact rectangular (anisotropic) footprint tracks the SS reference; the major-axis isotropic mip square over-blurs the minor axis (iso PSNR far below aniso). Nearest is consistently poor; bilinear is a single center sample and phase-dependent (high in one aligned case, much lower at stronger elongation), so area footprint filtering is the stable choice.
