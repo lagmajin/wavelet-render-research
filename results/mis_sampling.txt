@@ -1,0 +1,10 @@
+$ node experiments/expAL_mis_sampling.mjs   (read-only deterministic MIS/variance test; no file writes)
+# Direct-lighting-style product f=broad ambient/irradiance + A*glossy lobe x^E over x in [0,1]; uniform p=1 vs lobe p=(E+1)x^E.
+# E=40 A=6 total samples N=32 (M=16 per MIS strategy), trials T=8000, quadrature Q=200000.
+# reference I quadrature=6.963e-1 analytic=6.963e-1 (should match; validates integrand/reference).
+estimator mean rmse   (mean over T trials; all unbiased in expectation; finite-N rare-tail variance differs)
+uniformOnly  mean=6.958e-1 rmse=0.1102
+lobeOnly     mean=2.258e-1 rmse=0.9375
+misBalance   mean=6.966e-1 rmse=0.0564
+misPower     mean=6.967e-1 rmse=0.0603
+# expAL done. Single strategies each have a blind spot (uniform: sharp lobe; lobe: broad ambient tails); balance/power MIS combine both distributions robustly at equal sample budget.
