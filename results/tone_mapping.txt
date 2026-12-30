@@ -1,0 +1,16 @@
+$ node experiments/expAN_tone_mapping.mjs   (synthetic HDR tone-reproduction proxy; no external renderer)
+# Linear HDR radiance = piecewise albedo * smooth lighting + intense specular/emissive blob; scalar grayscale.
+# N=256 exposure=1 (manual ops; linear units, no artistic grade); auto key=0.18; shadow R<0.15, highlight R>5.
+# HDR input: min=0.126 max=40.60 mean=1.194 logAvg=0.500 max/min=322.32; shadow px=2732, highlight px=2738.
+# clipHi/clipLo=% pixels at LDR 1/0; yMean/yStd=global LDR level/contrast; sh/hi Mean/Std=LDR level and spatial variation (detail) in HDR shadow/highlight regions.
+op clipHi% clipLo% yMean yStd shMean shStd hiMean hiStd
+linear_clamp 8.37 0.00 0.481 0.217 0.142/0.005(n2732) 1.000/0.000(n2738)
+exposure_gamma 8.38 0.00 0.699 0.144 0.412/0.007(n2732) 1.000/0.000(n2738)
+reinhard 0.00 0.00 0.336 0.163 0.124/0.004(n2732) 0.923/0.041(n2738)
+aces_filmic 3.46 0.00 0.575 0.173 0.201/0.009(n2732) 0.999/0.003(n2738)
+auto_exposure_reinhard 0.00 0.00 0.174 0.155 0.049/0.002(n2732) 0.818/0.086(n2738)
+# expAN done. Tradeoff, no single winner (fixed manual exposure=1, auto key=0.18):
+#  clamp/gamma hard-clip the intense highlight (clipHi ~8.4%, hiStd 0); gamma lifts shadows (shMean 0.41 vs 0.14).
+#  Reinhard avoids clipping and keeps the most highlight variation (hiStd 0.041); ACES rolls the shoulder (clip 3.5%) but the extreme H=40 peak still nears 1 (hiStd 0.003).
+#  Auto-exposure targets middle gray via scale=key/logAvg; here logAvg=0.500 > key=0.180, so scale=0.360 <1 (stops DOWN): highlight detail is preserved with 0% clipping, but the dim albedo region is darkened further (shMean 0.049). This is log-average metering bright-area/large-highlight bias; percentile/histogram or highlight-aware metering is the usual remedy.
+# Tone reproduction is aesthetic; metrics are clipping/detail proxies on a synthetic scalar proxy, not a perceptual quality score.
