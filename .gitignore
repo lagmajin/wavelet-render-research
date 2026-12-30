@@ -1,3 +1,6 @@
 node_modules/
 *.log
 gpu/haar_gpu.exe
+
+# Command Code local agent state (machine-local taste/plans); not shared
+.commandcode/
