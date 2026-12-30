@@ -1,0 +1,9 @@
+$ node experiments/expAO_texture_filtering.mjs   (deterministic texture-minification anti-aliasing study)
+# Source 512x512 procedural grid/checker texture (F=64 cycles/UV); minify k=2,4,8 -> N=512/k; reference = 8x8 supersampled continuous area integral per texel.
+# PSNR dB vs area reference (higher = less aliasing/blur): nearest point, bilinear point, k x k box/mip average.
+k N nearest_dB bilinear_dB box_dB
+k=2 N=256 nearest=22.11 bilinear=40.03 box=40.03
+k=4 N=128 nearest=20.38 bilinear=24.58 box=54.22
+k=8 N=64 nearest=17.52 bilinear=17.81 box=exact
+# expAO done. Under strong minification point/bilinear undersample the footprint and alias (moire); box/area (mipmap level) prefilters and tracks the SS reference.
+# box=exact at k=8 because the 8x8 SS midpoint grid coincides with the k x k source texel centers (the box is the ideal footprint average). Anisotropic footprints (grazing angle) are the natural extension.
