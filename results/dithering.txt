@@ -1,0 +1,10 @@
+$ node experiments/expAR_dithering.mjs   (deterministic 1-bit dithering / halftone study)
+# Smooth gradient-like 256x256 image quantized to 1 bit; block=4x4 viewing average for the low-pass metric.
+# rawPSNR = per-pixel vs grayscale (not perceptual); blockPSNR = after area integration (halftone tone encoding).
+method raw_dB block_dB
+naive_threshold raw=8.05 block=8.20
+white_noise raw=6.34 block=18.32
+bayer4_ordered raw=6.34 block=34.71
+floyd_steinberg raw=6.34 block=28.40
+# expAR done. Error diffusion / ordered dither distribute quantization error into high-frequency/blue-noise patterns that area integration removes, tracking gray levels; hard threshold bands.
+# Caveat: the 4x4 integration block equals the Bayer4 period, so its block mean encodes tone exactly (highest block PSNR); Floyd-Steinberg spreads error across block boundaries and scores lower on this exact metric while typically showing less periodic texture. Raw PSNR is misleading here (naive is highest raw but worst after integration).
