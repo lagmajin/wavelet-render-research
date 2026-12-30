@@ -1,0 +1,11 @@
+$ node experiments/expAS_firefly_robust.mjs   (deterministic heavy-tail MC estimator study)
+# Mixture: firefly value 40 with prob p=0.02, else base Uniform[0,1] (mean 0.5); N=32 samples/pixel, T=20000 trials.
+# Exact distribution mean mu = (1-p)*0.5 + p*F = 1.2900; P(>=1 firefly in N) = 0.476 (rare-event dominated).
+# meanEst over trials; bias=meanEst-mu; variance of estimator; RMSE=sqrt(bias^2+variance).
+estimator meanEst bias variance RMSE
+mean mean=1.2854 bias=-0.0046 var=0.9468 rmse=0.9730
+median mean=0.5110 bias=-0.7790 var=0.0075 rmse=0.7838
+trim10 mean=0.5162 bias=-0.7738 var=0.0147 rmse=0.7832
+clamp5 mean=0.5899 bias=-0.7001 var=0.0148 rmse=0.7106
+clamp20 mean=0.8880 bias=-0.4020 var=0.2326 rmse=0.6279
+# expAS done. The sample mean is unbiased but rare fireflies dominate its variance; median/trim/clamp lower RMSE by trading bias. Clamp threshold controls the bias-variance tradeoff (clamp20 preserves more firefly energy, clamp5 suppresses more).
