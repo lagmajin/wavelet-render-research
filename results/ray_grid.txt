@@ -1,0 +1,9 @@
+$ node experiments/expAP_ray_grid.mjs   (deterministic 2D ray-box brute vs uniform grid)
+# 4000 small axis-aligned boxes in [0,1]^2, 4000 rays from origin (0.5,0.5); nearest ray-box t.
+# Brute force: 4000 tests/ray = 16000000 total, 161.7 ms.
+G build_ms query_ms avg_tests/ray total_tests mismatch speedup_x
+G=16 build=1.0 query=4.0 avgTests=18.5 totalTests=74054 mismatch=0 speedup=40.36
+G=32 build=0.2 query=1.2 avgTests=7.6 totalTests=30555 mismatch=0 speedup=131.64
+G=64 build=0.4 query=1.5 avgTests=3.6 totalTests=14284 mismatch=0 speedup=110.60
+G=128 build=1.8 query=1.2 avgTests=2.1 totalTests=8475 mismatch=0 speedup=133.73
+# expAP done. mismatch must be 0 (grid nearest t agrees with brute force). Uniform grid cuts candidate tests; resolution trades coarse-cell density vs empty-cell traversal. Production ray tracers use BVH/kd-tree; the slab test and spatial-index principle generalize to 3D.
